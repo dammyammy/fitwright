@@ -3,6 +3,7 @@
 // Pure ES module: no DOM, no three.js, so node tests can exercise the round trip.
 import { CATALOG_SPECS, makeItem, cm, along, wallByKey, settleRoom } from '../../plan-core.js';
 import { normalizeRoom, CATALOGUE as FIT_CATALOGUE } from '../../geometry.js';
+export { FIT_CATALOGUE };
 import { FLOORS, LEGACY_FLOORS, DECOR_KEYS, floorPattern } from './palettes.js';
 
 export const uid=()=>'i'+Math.random().toString(36).slice(2,10);
