@@ -282,58 +282,116 @@ export function roomIssues(room) {
   };
 }
 
-function candidateOk(room, item, others, cells) {
-  const fp = footprint(item);
-  if (fp.x0 < -0.5 || fp.y0 < -0.5 || fp.x1 > room.width + 0.5 || fp.y1 > room.depth + 0.5) return false;
-  if (item.h > room.height + 0.5) return false;
-  if (item.type !== 'rug') {
-    if (cells && cells.some(([x, y]) => x > fp.x0 && x < fp.x1 && y > fp.y0 && y < fp.y1)) return false;
-    for (const o of others) {
-      if (o.type === 'rug') continue;
-      const ofp = footprint(o);
-      if (item.type === 'tv' && o.type === 'tv_stand') continue;
-      if (item.type === 'tv_stand' && o.type === 'tv') {
-        if (!contains(fp, ofp, 1)) return false;
-        continue;
-      }
-      if (overlaps(fp, ofp)) return false;
-    }
-    if (item.type !== 'tv') {
-      for (const o of others) {
-        if (o.type === 'rug' || o.type === 'tv') continue;
-        const min = CLOSE_MIN[pairKey(item.type, o.type)];
-        if (min !== undefined && gapBetween(fp, footprint(o)) < min) return false;
-      }
+/**
+ * O(1) test for "does any 5 cm door-swing cell fall strictly inside this footprint?".
+ * Builds a prefix sum over the door's cell grid once, so a candidate checks one rectangle
+ * instead of scanning every cell (228 cells for an 85 cm door).
+ */
+function doorIndex(room) {
+  const d = room.door;
+  const cells = doorCells(room);
+  if (!cells || !d || !cells.length) return null;
+  const hingeAlong = d.hinge === 'high' ? d.offset + d.width : d.offset;
+  const alongSign = d.hinge === 'high' ? -1 : 1;
+  let hx, hy, ax, ay, ix, iy;
+  if (d.wall === 'north') { hx = hingeAlong; hy = 0; ax = 1; ay = 0; ix = 0; iy = 1; }
+  else if (d.wall === 'south') { hx = hingeAlong; hy = room.depth; ax = 1; ay = 0; ix = 0; iy = -1; }
+  else if (d.wall === 'west') { hx = 0; hy = hingeAlong; ax = 0; ay = 1; ix = 1; iy = 0; }
+  else { hx = room.width; hy = hingeAlong; ax = 0; ay = 1; ix = -1; iy = 0; }
+  const n = Math.ceil((d.width - 2.5) / 5);
+  if (n <= 0) return null;
+  const mask = new Uint8Array(n * n);
+  for (const [x, y] of cells) {
+    const a = ((x - hx) * ax + (y - hy) * ay) * alongSign;
+    const b = (x - hx) * ix + (y - hy) * iy;
+    const i = Math.round((a - 2.5) / 5), j = Math.round((b - 2.5) / 5);
+    if (i >= 0 && i < n && j >= 0 && j < n) mask[i * n + j] = 1;
+  }
+  const pre = new Int32Array((n + 1) * (n + 1));
+  for (let i = 0; i < n; i++) {
+    let row = 0;
+    for (let j = 0; j < n; j++) {
+      row += mask[i * n + j];
+      pre[(i + 1) * (n + 1) + (j + 1)] = pre[i * (n + 1) + (j + 1)] + row;
     }
   }
-  if (item.type === 'tv') {
-    if (!others.some(o => o.type === 'tv_stand' && contains(footprint(o), fp, 1))) return false;
-  }
-  return true;
+  const alongRange = fp => ax
+    ? (alongSign === 1 ? [fp.x0 - hx, fp.x1 - hx] : [hx - fp.x1, hx - fp.x0])
+    : (alongSign === 1 ? [fp.y0 - hy, fp.y1 - hy] : [hy - fp.y1, hy - fp.y0]);
+  const bRange = fp => {
+    if (ix === 1) return [fp.x0 - hx, fp.x1 - hx];
+    if (ix === -1) return [hx - fp.x1, hx - fp.x0];
+    if (iy === 1) return [fp.y0 - hy, fp.y1 - hy];
+    return [hy - fp.y1, hy - fp.y0];
+  };
+  return fp => {
+    const [aLo, aHi] = alongRange(fp), [bLo, bHi] = bRange(fp);
+    let i0 = Math.floor((aLo - 2.5) / 5) + 1, i1 = Math.ceil((aHi - 2.5) / 5) - 1;
+    let j0 = Math.floor((bLo - 2.5) / 5) + 1, j1 = Math.ceil((bHi - 2.5) / 5) - 1;
+    if (i0 < 0) i0 = 0;
+    if (j0 < 0) j0 = 0;
+    if (i1 > n - 1) i1 = n - 1;
+    if (j1 > n - 1) j1 = n - 1;
+    if (i0 > i1 || j0 > j1) return false;
+    return pre[(i1 + 1) * (n + 1) + (j1 + 1)] - pre[i0 * (n + 1) + (j1 + 1)] - pre[(i1 + 1) * (n + 1) + j0] + pre[i0 * (n + 1) + j0] > 0;
+  };
 }
 
 /**
  * Nearest spot (5 cm grid, four rotations) where the item causes no errors.
  * Returns `{ found, item, moved }`; `item` is the placement, unchanged when no spot exists.
+ * Same grid order, scoring and tie-breaking as the original scan: footprints, pair lookups
+ * and the door-swing test are precomputed per call instead of per candidate.
  */
 export function findSpot(room, id, { step = 5 } = {}) {
   const target = room.items.find(i => i.id === id);
   if (!target) throw new Error(`There is no item with id "${id}".`);
-  const others = room.items.filter(i => i.id !== id);
-  const cells = doorCells(room);
+  const others = room.items.filter(i => i.id !== id).map(o => ({ type: o.type, fp: footprint(o) }));
+  const doorHit = doorIndex(room);
   const rotations = [0, 90, 180, 270].map(k => (target.rotation + k) % 360);
+  const isRug = target.type === 'rug', isTv = target.type === 'tv', isStand = target.type === 'tv_stand';
+  const tooTall = target.h > room.height + 0.5;
+  const solids = isRug ? [] : others.filter(o => o.type !== 'rug');
+  const closeCheck = isRug || isTv ? [] : solids
+    .filter(o => o.type !== 'tv')
+    .map(o => ({ fp: o.fp, min: CLOSE_MIN[pairKey(target.type, o.type)] }))
+    .filter(o => o.min !== undefined);
+  const stands = isTv ? others.filter(o => o.type === 'tv_stand').map(o => o.fp) : null;
+  if (tooTall) return { found: false, item: target, moved: false };
   let best = null;
+  const cand = { ...target };
   for (const rotation of rotations) {
-    const cand = { ...target, rotation };
-    const fp = footprint(cand);
-    const hx = (fp.x1 - fp.x0) / 2, hy = (fp.y1 - fp.y0) / 2;
+    cand.rotation = rotation;
+    const fp0 = footprint(cand);
+    const hx = (fp0.x1 - fp0.x0) / 2, hy = (fp0.y1 - fp0.y0) / 2;
     if (hx * 2 > room.width + 0.5 || hy * 2 > room.depth + 0.5) continue;
+    const pen = rotation === target.rotation ? 0 : 5;
     for (let x = Math.ceil(hx); x <= room.width - hx + 1e-6; x += step) {
       for (let y = Math.ceil(hy); y <= room.depth - hy + 1e-6; y += step) {
-        const c = { ...cand, x, y };
-        if (!candidateOk(room, c, others, cells)) continue;
-        const score = Math.hypot(x - target.x, y - target.y) + (rotation === target.rotation ? 0 : 5);
-        if (!best || score < best.score - 1e-9) best = { score, item: c };
+        cand.x = x; cand.y = y;
+        const fp = footprint(cand);
+        if (fp.x0 < -0.5 || fp.y0 < -0.5 || fp.x1 > room.width + 0.5 || fp.y1 > room.depth + 0.5) continue;
+        if (!isRug) {
+          if (doorHit && doorHit(fp)) continue;
+          let bad = false;
+          for (const o of solids) {
+            if (isTv && o.type === 'tv_stand') continue;
+            if (isStand && o.type === 'tv') { if (!contains(fp, o.fp, 1)) { bad = true; break; } continue; }
+            if (overlaps(fp, o.fp)) { bad = true; break; }
+          }
+          if (bad) continue;
+          for (const o of closeCheck) {
+            if (gapBetween(fp, o.fp) < o.min) { bad = true; break; }
+          }
+          if (bad) continue;
+        }
+        if (isTv) {
+          let onStand = false;
+          for (const sfp of stands) if (contains(sfp, fp, 1)) { onStand = true; break; }
+          if (!onStand) continue;
+        }
+        const score = Math.hypot(x - target.x, y - target.y) + pen;
+        if (!best || score < best.score - 1e-9) best = { score, item: { ...cand } };
       }
     }
   }

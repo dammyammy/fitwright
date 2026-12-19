@@ -605,7 +605,9 @@ const hemi=new T.HemisphereLight(lin('#ffffff'),lin('#8d8578'),.65);scene.add(he
 const sun=new T.DirectionalLight(lin('#fff4e6'),2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;sun.shadow.radius=3;scene.add(sun);scene.add(sun.target);
 {const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();scene.environmentIntensity=ENV_I}
 // Render on demand: the loop only draws when something changed. invalidate(true) also refreshes the shadows.
-let dirty=true;function invalidate(sceneChanged){dirty=true;if(sceneChanged){renderer.shadowMap.needsUpdate=true;if(typeof onSceneChange==='function')onSceneChange()}}
+// invalidate(true, {shadows:false}) moves geometry without rebuilding the shadow map; call flushShadows() once the motion ends.
+let dirty=true;function invalidate(sceneChanged,opts){dirty=true;if(sceneChanged){if(!opts||opts.shadows!==false)renderer.shadowMap.needsUpdate=true;if(typeof onSceneChange==='function')onSceneChange()}}
+function flushShadows(){renderer.shadowMap.needsUpdate=true;dirty=true}
 // Floor contact shading: one canvas, drawn top-down in room space, used as the floor's (and rugs') ambient-occlusion
 // map. AO only dims indirect light, so it never doubles up with the sun's shadows.
 const AO={cv:document.createElement('canvas')};AO.cv.width=AO.cv.height=8;AO.tex=new T.CanvasTexture(AO.cv);AO.tex.shared=true;
@@ -790,7 +792,7 @@ function buildRoom(){
 /* ---------- item placement ----------
    The floor a piece covers (fp, localRect, parts) and keeping it in the room are in plan-core.js. */
 function clampItem(it){clampToRoom(room(),it)}
-function placeMesh(it){const o=meshes.get(it.id);if(!o)return;let ox=0,oz=0;if(it.type==='window'&&room().items.some(d=>d.type==='door'&&d.side===it.side&&Math.abs(along(wallByKey(room(),it.side),d.x,d.z)-along(wallByKey(room(),it.side),it.x,it.z))<(d.w+it.w)/2&&(it.elev||0)<d.h)){const w=wallByKey(room(),it.side);ox=w.nx*.03;oz=w.nz*.03}o.g.position.set(it.x+ox,it.elev||0,it.z+oz);o.g.rotation.y=it.rot*DEG;if(it.type==='rug')rugUV(o);invalidate(true)}
+function placeMesh(it,opts){const o=meshes.get(it.id);if(!o)return;let ox=0,oz=0;if(it.type==='window'&&room().items.some(d=>d.type==='door'&&d.side===it.side&&Math.abs(along(wallByKey(room(),it.side),d.x,d.z)-along(wallByKey(room(),it.side),it.x,it.z))<(d.w+it.w)/2&&(it.elev||0)<d.h)){const w=wallByKey(room(),it.side);ox=w.nx*.03;oz=w.nz*.03}o.g.position.set(it.x+ox,it.elev||0,it.z+oz);o.g.rotation.y=it.rot*DEG;if(it.type==='rug')rugUV(o);invalidate(true,opts)}
 const sig=it=>[it.type,it.w,it.d,it.h,it.color,it.pose,it.skin,it.walk,it.mount,it.chaise,it.style,it.md,it.cw,it.recline,it.reclineDepth,it.wallGap,it.curtain,it.curtainColor,it.swing,it.hinge,it.glass,it.lights,it.decor,it.baubleColors].join('|');
 function syncItems(){const r=room(),ids=new Set(r.items.filter(i=>!i.opaque).map(i=>i.id));
   for(const [id,o] of meshes){if(!ids.has(id)){itemsGroup.remove(o.g);dispose(o.g);meshes.delete(id)}}
@@ -810,15 +812,21 @@ function computeWarnings(){({warnings,levels,problems}=checkRoom(room(),store.un
 // Both are depth-tested, so walls and other furniture hide them like anything else.
 let selHelper=null,selFoot=null;const groupFeet=[];const selBox=new T.Box3(),tmpBox=new T.Box3();
 const selColor=()=>lin(cssVar((warnings[selectedId]||[]).length?'--warn':'--accent'));
-function updateSelHelper(){groupFeet.splice(0).forEach(o=>{scene.remove(o);o.geometry.dispose();o.material.dispose()});[selHelper,selFoot].forEach(o=>{if(o){scene.remove(o);o.geometry.dispose();o.material.dispose()}});selHelper=selFoot=null;
+function updateSelHelper(){groupFeet.splice(0).forEach(o=>{o.visible=false});if(selHelper)selHelper.visible=false;if(selFoot)selFoot.visible=false;
   meshes.forEach((o,id)=>o.g.traverse(n=>{if(n.userData.sectionalRecline)n.visible=id===selectedId}));invalidate();
   const o=selectedId&&meshes.get(selectedId),it=selectedId&&getItem(selectedId);if(!o||!it)return;const c=selColor();
-  selHelper=new T.Box3Helper(selBox,c.clone());selHelper.material.transparent=true;selHelper.material.opacity=.6;scene.add(selHelper);
-  if(!isWall(it)){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));selFoot=new T.LineLoop(g,new T.LineBasicMaterial({color:c.clone()}));scene.add(selFoot)}
-  groupMembers(room(),it).filter(m=>m!==it).forEach(m=>{const foot=new T.LineLoop(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(),new T.Vector3(),new T.Vector3()]),new T.LineBasicMaterial({color:c.clone(),transparent:true,opacity:.65}));foot.userData.id=m.id;groupFeet.push(foot);scene.add(foot)});updateSelGeometry();invalidate()}
-function updateSelGeometry(){const o=selectedId&&meshes.get(selectedId),it=selectedId&&getItem(selectedId);if(!o||!it||!selHelper)return;
+  // Helper materials are created once and reused: disposing them here made every select and turn recompile the
+  // shader programs, which stalled the next frame for hundreds of milliseconds.
+  if(!selHelper){selHelper=new T.Box3Helper(selBox,c.clone());selHelper.material.transparent=true;selHelper.material.opacity=.6;scene.add(selHelper)}
+  else{selHelper.visible=true;selHelper.material.color.copy(c)}
+  if(!isWall(it)){if(!selFoot){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));selFoot=new T.LineLoop(g,new T.LineBasicMaterial({color:c.clone()}));scene.add(selFoot)}else{selFoot.visible=true;selFoot.material.color.copy(c)}}
+  const gm=groupMembers(room(),it).filter(m=>m!==it);
+  while(groupFeet.length<gm.length){const foot=new T.LineLoop(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(),new T.Vector3(),new T.Vector3()]),new T.LineBasicMaterial({color:c.clone(),transparent:true,opacity:.65}));groupFeet.push(foot);scene.add(foot)}
+  groupFeet.forEach((foot,i)=>{const m=gm[i];foot.visible=!!m;if(m){foot.userData.id=m.id;foot.material.color.copy(c)}});
+  updateSelGeometry();invalidate()}
+function updateSelGeometry(){const o=selectedId&&meshes.get(selectedId),it=selectedId&&getItem(selectedId);if(!o||!it||!selHelper||!selHelper.visible)return;
   selBox.makeEmpty();groupMembers(room(),it).forEach(m=>{const obj=meshes.get(m.id);if(!obj)return;obj.g.updateMatrixWorld(true);obj.g.traverse(n=>{if(n.isMesh&&!n.userData.noBounds){if(!n.geometry.boundingBox)n.geometry.computeBoundingBox();tmpBox.copy(n.geometry.boundingBox).applyMatrix4(n.matrixWorld);selBox.union(tmpBox)}})});
-  groupFeet.concat(selFoot?[selFoot]:[]).forEach(foot=>{const it=foot===selFoot?getItem(selectedId):getItem(foot.userData.id);if(!it)return;const a=it.rot*DEG,c=Math.cos(a),sn=Math.sin(a),hw=it.w/2,hd=it.d/2,pts=it.type==='sectional'&&it.style==='angled'?sectOutline(it):[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]];
+  groupFeet.concat(selFoot?[selFoot]:[]).forEach(foot=>{if(!foot.visible)return;const it=foot===selFoot?getItem(selectedId):getItem(foot.userData.id);if(!it)return;const a=it.rot*DEG,c=Math.cos(a),sn=Math.sin(a),hw=it.w/2,hd=it.d/2,pts=it.type==='sectional'&&it.style==='angled'?sectOutline(it):[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]];
     if(foot.geometry.attributes.position.count!==pts.length)foot.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(pts.length*3),3));const p=foot.geometry.attributes.position;
     pts.forEach(([lx,lz],i)=>p.setXYZ(i,it.x+lx*c+lz*sn,.012,it.z-lx*sn+lz*c));p.needsUpdate=true;foot.geometry.computeBoundingSphere()})}
 const dimLines=[],dimLabels=[];let dims=[];
@@ -875,11 +883,11 @@ canvas.addEventListener('pointermove',e=>{setNdc(e);
   if(drag){if(drag.locked)return;const it=getItem(drag.id),p=floorHit();if(!p||!it)return;
     if(!drag.moved){if(Math.hypot(e.clientX-down.x,e.clientY-down.y)<3)return;checkpoint();drag.moved=true}
     let nx=p.x+drag.ox,nz=p.z+drag.oz;if(snapOn){const s=snapStep();nx=Math.round(nx/s)*s;nz=Math.round(nz/s)*s}
-    moveTogether(room(),it,nx-it.x,nz-it.z);members(it).forEach(placeMesh);if(it.type==='door'||it.type==='window'||it.type==='opening'){buildWalls();room().items.filter(i=>!i.opaque&&isWall(i)).forEach(placeMesh)}else if(!isWall(it))drawAO();computeWarnings();computeDims();refreshSelColor();updateClearance()}
-  else if(e.pointerType==='mouse'&&!e.buttons)canvas.style.cursor=pickItem()?(isLocked(getItem(pickItem()))?'pointer':'grab'):''});
+    moveTogether(room(),it,nx-it.x,nz-it.z);members(it).forEach(m=>placeMesh(m,{shadows:false}));if(it.type==='door'||it.type==='window'||it.type==='opening'){buildWalls();room().items.filter(i=>!i.opaque&&isWall(i)).forEach(m=>placeMesh(m,{shadows:false}))}else if(!isWall(it))drawAO();computeWarnings();computeDims();refreshSelColor();updateClearance()}
+  else if(e.pointerType==='mouse'&&!e.buttons){const id=pickItem();canvas.style.cursor=id?(isLocked(getItem(id))?'pointer':'grab'):''}});
 // A tap on a wall (not on furniture) picks that wall in the paint controls.
 function pickWall(){if(!wallsGroup)return null;const hits=ray.intersectObjects(wallsGroup.children,true);for(const h of hits){if(!shown(h.object))continue;let o=h.object;while(o&&!walls.some(w=>w.g===o))o=o.parent;if(o)return walls.find(w=>w.g===o).side}return null}
-function endDrag(e){if(drag){if(drag.moved){renderItemList();updateChip();save()}drag=null;controls.enabled=true;canvas.style.cursor=''}
+function endDrag(e){if(drag){if(drag.moved){flushShadows();renderItemList();updateChip();save()}drag=null;controls.enabled=true;canvas.style.cursor=''}
   else if(down&&!down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<4&&!photo){setNdc(e);const side=pickWall();
     if(side){if(selectedId)select(null);paintTarget=side;renderRoomPanel();const pt=$('#roomPanel .paint-target');if(pt)pt.scrollIntoView({block:'nearest',behavior:reduceMotion?'auto':'smooth'});toast(`Painting the ${wallName(side)} wall: pick a colour`);down=null;return}
     if(selectedId)select(null);down=null;return}
