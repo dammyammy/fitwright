@@ -349,6 +349,8 @@ export function checkRoom(r,unit){const warnings=/** @type {Record<string,string
     if(!sup){add(tv.id,'Floating in the air. Set “Off the floor” to the height of what it stands on, or mount it on the wall');issue([tv.id],`${The(tv)} is floating in the air`)}
     else if(span(Fg(tv))>span(Fg(sup))+.02){add(tv.id,`Wider than the ${lbl(sup)} it stands on`,'trade');issue([tv.id],`${The(tv)} is wider than the ${lbl(sup)} it stands on`)}});
   for(let a=0;a<solid.length;a++)for(let b=a+1;b<solid.length;b++){const A=solid[a],Bi=solid[b],pa=Pg(A),pb=Pg(Bi);
+    // A TV on a stand sits on top of it, the same way the fit model exempts that pair.
+    if((A.type==='tv'&&(Bi.type==='console'||Bi.type==='tv_stand'))||(Bi.type==='tv'&&(A.type==='console'||A.type==='tv_stand')))continue;
     if(pa.some(q=>pb.some(u=>rectHit(q,u)&&q.y0<u.y1-.005&&q.y1>u.y0+.005))){add(A.id,`Overlaps the ${lbl(Bi)}`);add(Bi.id,`Overlaps the ${lbl(A)}`);issue([A.id,Bi.id],`${The(A)} and the ${lbl(Bi)} overlap`)}}
   r.items.filter(i=>i.type==='door'&&i.style!=='sliding'&&(i.style==='bifold'||i.swing!=='out')).forEach(d=>{const reach=doorReach(d),z=localRect(d,0,reach/2,d.w/2,reach/2),bi=d.style==='bifold';
     solid.forEach(s=>{if(hitAny(Pg(s),z,.01)){add(s.id,bi?'Sits where the closet doors fold open':'Sits where the door swings open');add(d.id,bi?`The ${lbl(s)} stops the closet doors opening`:`The ${lbl(s)} blocks the door swing`);issue([s.id,d.id],bi?`${The(s)} stops the closet doors opening`:`${The(s)} is where the door swings open`)}})});

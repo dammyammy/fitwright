@@ -10,7 +10,7 @@ import {$,esc} from './dom.js';
 import {room,S,SHARED,store,hooks,getItem,checkpoint,save,undo,redo,isIn,fmt,toUnit,fromUnit,toFit,UNDO} from './state.js';
 import {wallName} from './room-geo.js';
 import {members,isLocked,lockedHint,toggleLock,cancelGroup,select,pickSelection,phone,setSheet,computeDims,refreshSelColor} from './selection.js';
-import {buildRoom,buildWalls,invalidate} from './stage.js';
+import {buildRoom,buildWalls,invalidate,resize} from './stage.js';
 import {placeMesh,syncItems,clampItem} from './items.js';
 import {renderTabs,renderRoomPanel,paintNow,setPaint,filterCatalog,CAT_COLLAPSED_KEY,renderCatalogDims,renderItemList,updateChip,renderChecks,openChecks,closeChecks,focusItem,renderInspector,renderUnits,renderWalls,rebuildAll,applyTheme,toast,updateClearance,fitSpotMessage} from './ui.js';
 import {goView,showHint} from './views.js';
@@ -135,12 +135,24 @@ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-walls]').forEach(b=>b.addEventListener('click',()=>{S.wallMode=b.dataset.walls;renderWalls();closeMenus()}));
 $('#snapBtn').addEventListener('click',()=>{S.snapOn=!S.snapOn;renderWalls();closeMenus();toast(S.snapOn?'Snapping on':'Snapping off. Pieces move freely')});
 
+/* Preview mode: fill the window with the room. Only a class on <body> and inert siblings change, so closing preview
+   restores the header, panels, selection and camera exactly as they were. */
+export function setPreview(on){const active=!!on,btn=$('#previewBtn');
+  document.body.classList.toggle('preview',active);
+  if(btn){btn.setAttribute('aria-pressed',String(active));const lbl=btn.querySelector('.lbl');if(lbl)lbl.textContent=active?'Exit preview':'Preview';btn.title=active?'Exit preview (Esc)':'Expand the room to fill the window'}
+  document.querySelectorAll('header.top,.left,.right,#tabbar').forEach(el=>{if(active)el.setAttribute('inert','');else el.removeAttribute('inert')});
+  if(active)closeMenus();
+  resize()}
+const previewOn=()=>document.body.classList.contains('preview');
+$('#previewBtn').addEventListener('click',()=>setPreview(!previewOn()));
+
 document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey;
 
   if(e.key==='Escape'&&S.groupPick){cancelGroup();return}
   if(e.key==='Escape'&&S.photo){hooks.exitPhoto();return}
   if(e.key==='Escape'&&!$('#checks').hidden){closeChecks(true);return}
   if(e.key==='Escape'&&anyMenuOpen()){closeMenus();return}
+  if(e.key==='Escape'&&previewOn()){setPreview(false);return}
   if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;
   if(SHARED){if(e.key==='Escape')select(null);return}
   if(mod&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();redo();return}
