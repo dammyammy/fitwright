@@ -17,6 +17,8 @@ const publicFiles = {
   '/geometry.js': ['geometry.js', 'text/javascript; charset=utf-8'],
   '/plan-core.js': ['plan-core.js', 'text/javascript; charset=utf-8'],
   '/planner3d.js': ['public/planner3d.js', 'text/javascript; charset=utf-8'],
+  '/planner/palettes.js': ['public/planner/palettes.js', 'text/javascript; charset=utf-8'],
+  '/planner/bridge.js': ['public/planner/bridge.js', 'text/javascript; charset=utf-8'],
   '/logo.svg': ['public/logo.svg', 'image/svg+xml; charset=utf-8'],
 };
 

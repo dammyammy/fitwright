@@ -5,40 +5,18 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 // The room rules (room shapes and walls, where a piece may sit, the fit checks, and reading a room from a rooms file)
 // live in plan-core.js beside this page, so server code can give the same verdicts.
 import {DEG,clamp,isHex,cm,formatLength,TREE_SHAPE,TREE_PALETTES,CATALOG_SPECS,isPerson,personSize,POSES,BED_SIZES,bedSpec,isBed,tvSpec,wallTvElev,isWall,itemLabel,
-  sentenceLabel as lbl,sectMain,sectChaise,sectSide,sectAngled,sectOutline,sectRecline,sectReclineZones,bifoldLeaves,doorReach,makeItem,CORNERS,shapeKind,outline,wallsOf,
+  sentenceLabel as lbl,sectMain,sectChaise,sectSide,sectAngled,sectOutline,sectRecline,sectReclineZones,bifoldLeaves,doorReach,CORNERS,shapeKind,outline,wallsOf,
   wallByKey,along,insideRoom,roomRugSpec,refitRoomRugs,fp,localRect,parts,clampToRoom,checkRoom,measureGaps,assessItem,
-  groupMembers,groupLocked,moveTogether,turnTogether,VERDICT,fitSpotText,findFloorSpot,findWallSpot,sideOf,settleRoom} from './plan-core.js';
+  groupMembers,groupLocked,moveTogether,turnTogether,VERDICT,fitSpotText,findFloorSpot,findWallSpot,sideOf} from './plan-core.js';
 import {normalizeRoom, defaultRoom, CATALOGUE as FIT_CATALOGUE} from './geometry.js';
+import {WALL_PAINTS,FINISHES,FLOORS,floorPatterns,floorPattern,RUG_BORDERS,CURTAINS,TRIMS,DECORS,DECOR_ICONS} from './planner/palettes.js';
+import {uid,FIT_TO_DEC,FIT_GROUPS,FIT_ICON,mk,fitTypeOf,makeFitItem,fromFit,toFit as toFitRoom} from './planner/bridge.js';
 (function(){
 const T=THREE;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
-const uid=()=>'i'+Math.random().toString(36).slice(2,10);
-
-/* ---------- palettes ---------- */
-const WALL_PAINTS=[['Chalk','#efede7'],['Mist','#dfe5e8'],['Linen','#e7dfd0'],['Fog','#d3d8dc'],['Sage','#bcc5aa'],['Dusty blue','#a6b8c8'],['Blush','#e3c8bf'],['Clay','#c99c84'],['Ochre','#d5ac5f'],['Forest','#56685a'],['Navy','#3f4c66'],['Charcoal','#4b4d50']];
-const FINISHES=[['White','#f0eeea'],['Linen','#d9cfbf'],['Oak','#b88a5a'],['Walnut','#6b4a33'],['Black','#2b2b2c'],['Grey','#8d9091'],['Olive','#7d7f52'],['Rust','#a5573a'],['Mustard','#c99a2e'],['Teal','#2f6b6b'],['Navy','#34405a'],['Blush','#d8a9a0']];
-const FLOORS={'oak':{label:'Oak',base:'#c49a6c',seam:'#8a6542',style:'plank',rough:.55},'pale-oak':{label:'Pale oak',base:'#dcc6a3',seam:'#ad9470',style:'plank',rough:.55},
-  'stained-oak':{label:'Stained oak',base:'#7d4b2a',seam:'#3b2214',style:'plank',rows:16,grain:.11,rough:.42},'grey-oak':{label:'Grey oak',base:'#a59c8f',seam:'#6f675c',style:'plank',rough:.55},
-  'walnut':{label:'Walnut',base:'#6e4b33',seam:'#3f2a1c',style:'plank',rough:.5},'stone-tile':{label:'Stone tile',base:'#d6d3cc',seam:'#aea99f',style:'tile',rough:.45},
-  'carpet':{label:'Carpet',base:'#a7a39a',seam:'#8f8b82',style:'noise',rough:.97},'concrete':{label:'Concrete',base:'#b5b3ae',seam:'#9c9a95',style:'noise',rough:.8}};
-const LEGACY_FLOORS={whiteoak:'pale-oak',tile:'stone-tile'};
-// How a floor is laid. Wood and tile have patterns (the first is the default); carpet and concrete have none.
-const FLOOR_PATTERNS={plank:[['straight','Straight'],['across','Across'],['wide','Wide planks'],['herringbone','Herringbone'],['chevron','Chevron']],
-  tile:[['grid','Grid'],['offset','Offset'],['diagonal','Diagonal'],['checker','Checkerboard']]};
-const floorPatterns=floor=>FLOOR_PATTERNS[(FLOORS[floor]||FLOORS.oak).style]||[];
-const floorPattern=(floor,p)=>{const list=floorPatterns(floor);return list.some(([k])=>k===p)?p:(list[0]||[null])[0]};
-// A room-size rug leaves this much floor showing around it, unless it's wall to wall.
-const RUG_BORDERS=[[0,'Wall to wall'],[.3,'30 cm'],[.45,'45 cm'],[.6,'60 cm']];
-const CURTAINS=[['Charcoal','#3f4245'],['Dark grey','#55585b'],['Stone','#8f8a82'],['Linen','#d9d2c4'],['White','#f1efe9'],['Navy','#34405a'],['Sage','#8f9a80']];
-const TRIMS=[['White','#f4f4f1'],['Cream','#ece4d2'],['Soft grey','#c9cccd'],['Black','#2b2b2c']];
-const DECORS=[['none','Plain'],['chair-rail','Chair rail'],['picture-frame','Picture frames'],['board-batten','Board & batten'],['beadboard','Beadboard'],['full-panel','Full panelling']];
-const DECOR_KEYS=DECORS.map(d=>d[0]);
-const DECOR_ICONS=(()=>{const box='<rect x=".6" y=".6" width="40.8" height="25.8" rx="1.5"/><path d="M1 24h40"/>',rail='<path d="M1 13h40" stroke-width="1.6"/>',low=(y0,y1)=>`<rect x="5" y="${y0}" width="13" height="${y1-y0}"/><rect x="24" y="${y0}" width="13" height="${y1-y0}"/>`;
-  return {'none':box,'chair-rail':box+rail,'picture-frame':box+rail+low(15.5,21.5),'board-batten':box+'<path d="M1 9h40" stroke-width="1.6"/><path d="M7 9v15M14 9v15M21 9v15M28 9v15M35 9v15"/>',
-    'beadboard':box+rail+'<path d="M4 13v11M7 13v11M10 13v11M13 13v11M16 13v11M19 13v11M22 13v11M25 13v11M28 13v11M31 13v11M34 13v11M37 13v11" stroke-width=".7"/>','full-panel':box+rail+low(15.5,21.5)+low(3.5,10.5)}})();
 
 /* ---------- geometry helpers ---------- */
 // Colours are authored in sRGB (what the swatches show). three's colour management converts them to linear light
@@ -481,15 +459,6 @@ const ICONS={
 
 /* ---------- state: Fitwright single room <-> planner room ---------- */
 function loadFitRoom(){try{const raw=JSON.parse(localStorage.getItem('fitwright.room.v1'));return normalizeRoom(raw)}catch(e){return defaultRoom()}}
-const roomDefaults=r=>{Object.assign(r,{shape:r.shape&&['cut','l','round'].includes(r.shape.kind)?r.shape:null,lower:/^#[0-9a-f]{6}$/i.test(r.lower||'')?r.lower:null,split:r.split||1,paints:r.paints&&typeof r.paints==='object'?r.paints:{},trim:r.trim||'#f4f4f1',decor:DECOR_KEYS.includes(r.decor)?r.decor:'none',rail:r.rail||.9,crown:!!r.crown,floor:FLOORS[r.floor]?r.floor:(LEGACY_FLOORS[r.floor]||'pale-oak')});r.floorPattern=floorPattern(r.floor,r.floorPattern);return r}
-// One row per Fitwright catalogue type: [fit type, planner type, catalogue icon].
-const FIT_TYPE_ROWS=[['sofa','sofa','sofa'],['loveseat','loveseat','loveseat'],['armchair','armchair','armchair'],['sectional','sectional','sectional'],['chair','chair','chair'],['coffee','coffee','coffee'],['side_table','side','side'],['tv_stand','console','console'],['tv','tv','tv'],['dining_table','dining','dining'],['dining_chair','chair','chair'],['desk','desk','desk'],['bed_double','bed2','bed2'],['bed_king','bed2','bed2'],['wardrobe','wardrobe','wardrobe'],['dresser','dresser','dresser'],['bookshelf','shelf','shelf'],['rug','rug','rug'],['plant','plant','plant'],['floor_lamp','lamp','lamp'],['ottoman','ottoman','ottoman'],['crib','bed1','bed1']];
-const FIT_TO_DEC=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d])=>[f,d]));
-const DEC_TO_FIT=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d])=>[d,f]));
-const FIT_GROUPS=[['Seating',['sofa','loveseat','armchair','sectional','chair','dining_chair']],['Tables',['coffee','side_table','dining_table','desk','ottoman']],['Storage',['tv_stand','wardrobe','dresser','bookshelf']],['Bedroom',['bed_double','bed_king','crib']],['Decor',['rug','plant','floor_lamp']],['TV',['tv']]];
-const FIT_ICON=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d,i])=>[f,i]));
-const WALL_TO_SIDE={north:'n',south:'s',west:'w',east:'e'},SIDE_TO_WALL={n:'north',s:'south',w:'west',e:'east'};
-function mk(type,x,z,rot,extra){return makeItem(type,x,z,rot,extra,uid)}
 function wallName(key,r){const w=wallByKey(r||room(),key);return w?w.name:''}
 function roomArea(r){const p=outline(r);let a=0;for(let i=0;i<p.length;i++){const [x1,z1]=p[i],[x2,z2]=p[(i+1)%p.length];a+=x1*z2-x2*z1}return Math.abs(a)/2}
 // The outline grown outwards by d, with mitred corners: for the base slab and the ceiling.
@@ -501,67 +470,9 @@ function outlineSlab(pts,depth,m,y,round=0){const sh=new T.Shape(pts.map(([x,z])
 // A point inside the room near its front-left, for standing inside.
 function insidePoint(r,inset){const p=outline(r),cx=p.reduce((a,q)=>a+q[0],0)/p.length,cz=p.reduce((a,q)=>a+q[1],0)/p.length,v=p.reduce((a,q)=>(-q[0]+q[1])>(-a[0]+a[1])?q:a,p[0]);
   const dx=cx-v[0],dz=cz-v[1],d=Math.hypot(dx,dz)||1,x=v[0]+dx/d*inset,z=v[1]+dz/d*inset;return insideRoom(r,x,z)?[x,z,cx,cz]:[cx,cz,cx,cz]}
-function fitTypeOf(it){if(it.fitType&&FIT_CATALOGUE[it.fitType])return it.fitType;if(it.type==='bed2')return it.w>=1.8?'bed_king':'bed_double';if(it.type==='bed1')return 'crib';if(it.type==='chair')return 'dining_chair';return DEC_TO_FIT[it.type]||null}
-function makeFitItem(fitType,x,z,rot,extra){const type=FIT_TO_DEC[fitType],c=FIT_CATALOGUE[fitType];if(!type||!c||!CATALOG[type])return null;
-  const ex=Object.assign({},extra||{});
-  if(fitType==='tv')Object.assign(ex,{size:ex.size||c.screen_inches,mount:ex.mount||tvMountPref});
-  else Object.assign(ex,{w:c.w/100,d:c.d/100,h:c.h/100,color:ex.color||c.color});
-  const it=mk(type,x,z,rot,ex);it.fitType=fitType;return it}
-function fromFit(fit){
-  const W=fit.width/100,L=fit.depth/100,H=fit.height/100;
-  const r={id:'fit',name:'My room',w:W,l:L,h:H,wall:'#e9e2d3',floor:'pale-oak',trim:'#f4f4f1',decor:'none',rail:.9,crown:false,floorPattern:null,items:[]};
-  roomDefaults(r);
-  const decItems=[];
-  for(const f of fit.items){
-    const type=FIT_TO_DEC[f.type];if(!type||!CATALOG[type])continue;
-    const x=f.x/100-W/2,z=f.y/100-L/2,rot=f.rotation||0;
-    const extra=f.type==='tv'?{size:f.screen_inches||55,mount:'stand'}:{w:f.w/100,d:f.d/100,h:f.h/100,color:f.color};
-    let it;
-    if(f.type==='tv'){it=mk('tv',x,z,rot,{size:f.screen_inches||55,mount:'stand'});it.elev=0}
-    else it=mk(type,x,z,rot,extra);
-    it.id=f.id;it.fitType=f.type;it.rot=rot;if(f.name)it.name=f.name;
-    decItems.push(it);
-  }
-  const door=fit.door||{wall:'south',offset:40,width:85,swing:'in',hinge:'low'};
-  const side=WALL_TO_SIDE[door.wall]||'s',wallLen=(side==='n'||side==='s')?W:L;
-  const alongWall=(side==='s'||side==='w')?wallLen-(door.offset/100+door.width/200):(door.offset/100+door.width/200);
-  const dw=door.width/100;
-  const hinge=(side==='n'||side==='e')?(door.hinge==='high'?'right':'left'):(door.hinge==='high'?'left':'right');
-  let dx,dz,drot;
-  if(side==='n'){dx=alongWall-W/2;dz=-L/2;drot=0}
-  else if(side==='e'){dx=W/2;dz=alongWall-L/2;drot=90}
-  else if(side==='s'){dx=W/2-alongWall;dz=L/2;drot=180}
-  else{dx=-W/2;dz=L/2-alongWall;drot=270}
-  const dit=mk('door',dx,dz,drot,{w:dw,h:Math.max(1.8,Math.min(H-.1,2.05))});
-  dit.side=side;if(door.swing==='out')dit.swing='out';dit.hinge=hinge;dit.elev=0;
-  decItems.push(dit);
-  r.items=decItems;
-  settleRoom(r);
-  return r;
-}
-function toFit(){
-  const r=room(),W=r.w,L=r.l,H=r.h;
-  const items=[];let doorItem=null;
-  for(const it of r.items){if(it.opaque)continue;if(it.type==='door'){doorItem=it;continue}const t=fitTypeOf(it);if(!t)continue;
-    const out={id:it.id,type:t,x:cm(it.x+W/2),y:cm(it.z+L/2),rotation:Math.round(((it.rot%360)+360)%360)};
-    if(it.name)out.name=it.name;
-    if(t==='tv')out.screen_inches=Math.round(it.size||55);
-    else{out.w=cm(it.w);out.d=cm(it.d);out.h=cm(it.h)}
-    items.push(out);
-  }
-  let door={wall:'south',offset:40,width:85,swing:'in',hinge:'low'};
-  if(doorItem){
-    const side=doorItem.side||'s',wall=SIDE_TO_WALL[side]||'south',wallLen=(side==='n'||side==='s')?W:L;
-    const al=along(wallByKey(r,side),doorItem.x,doorItem.z);
-    const centre=(side==='s'||side==='w')?wallLen-al:al;
-    const width=cm(doorItem.w),offset=cm(centre-doorItem.w/2);
-    const hinge=(side==='n'||side==='e')?(doorItem.hinge==='right'?'high':'low'):(doorItem.hinge==='left'?'high':'low');
-    door={wall,offset,width,swing:doorItem.swing==='out'?'out':'in',hinge};
-  }
-  return normalizeRoom({width:cm(W),depth:cm(L),height:cm(H),door,items});
-}
 let SHARED=false;
 let store={unit:'cm',current:0,rooms:[fromFit(loadFitRoom())]};
+const toFit=()=>toFitRoom(room());
 let onRoomChange=null;
 function save(){if(SHARED)return;let fit;try{fit=toFit();localStorage.setItem('fitwright.room.v1',JSON.stringify(fit))}catch(e){}if(typeof onRoomChange==='function')onRoomChange(fit||toFit())}
 const room=()=>store.rooms[store.current];
