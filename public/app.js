@@ -149,10 +149,10 @@ function renderPlan() {
   const svgEl = $('plan');
   const wrap = svgEl.parentElement;
   const maxW = Math.max(200, wrap.clientWidth - 24), maxH = Math.max(180, wrap.clientHeight - 24);
-  const pad = 34;
-  const scale = Math.min((maxW - pad * 2) / room.width, (maxH - pad * 2) / room.depth);
+  const padX = 34, padTop = 18, padBottom = 44;
+  const scale = Math.min((maxW - padX * 2) / room.width, (maxH - padTop - padBottom) / room.depth);
   const W = room.width * scale, H = room.depth * scale;
-  const ox = (maxW - W) / 2, oy = (maxH - H) / 2;
+  const ox = (maxW - W) / 2, oy = padTop + (maxH - padTop - padBottom - H) / 2;
   svgEl.setAttribute('viewBox', `0 0 ${maxW} ${maxH}`);
   svgEl.textContent = '';
   const { issues } = roomIssues(room);
@@ -196,9 +196,9 @@ function renderPlan() {
   }
 
   // dimensions
-  root.append(svg('text', { class: 'dim', x: W / 2, y: H + 22, 'text-anchor': 'middle' }, `width ${formatCm(room.width)}`));
+  root.append(svg('text', { class: 'dim', x: W / 2, y: H + 20, 'text-anchor': 'middle' }, `width ${formatCm(room.width)}`));
   root.append(svg('text', { class: 'dim', x: -14, y: H / 2, 'text-anchor': 'middle', transform: `rotate(-90 -14 ${H / 2})` }, `depth ${formatCm(room.depth)}`));
-  root.append(svg('text', { class: 'dim', x: 0, y: H + 22 }, 'back-left = (0, 0)'));
+  root.append(svg('text', { class: 'dim', x: 0, y: H + 37 }, 'origin: back-left (0, 0)'));
 
   svgEl.append(root);
 }

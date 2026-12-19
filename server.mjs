@@ -15,6 +15,7 @@ const publicFiles = {
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
   '/geometry.js': ['geometry.js', 'text/javascript; charset=utf-8'],
+  '/logo.svg': ['public/logo.svg', 'image/svg+xml; charset=utf-8'],
 };
 
 function json(res, status, body) {

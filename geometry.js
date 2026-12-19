@@ -269,9 +269,9 @@ export function roomIssues(room) {
     const near = 1.6 * diag, far = 3.2 * diag, ideal = 2.3 * diag;
     const range = `${formatCm(near)}–${formatCm(far)} (about ${formatCm(ideal)} is ideal)`;
     if (dist < near)
-      issues.push(warn('tv_too_close', [tv.id, seat.id], `The ${itemLabel(seat)} is ${formatCm(dist)} from the ${itemLabel(tv)} — inside the recommended ${range}`));
+      issues.push(warn('tv_too_close', [tv.id, seat.id], `The ${itemLabel(seat)} is ${formatCm(dist)} from the ${itemLabel(tv)} — closer than the recommended ${range}`));
     else if (dist > far)
-      issues.push(warn('tv_too_far', [tv.id, seat.id], `The ${itemLabel(seat)} is ${formatCm(dist)} from the ${itemLabel(tv)} — beyond the recommended ${range}`));
+      issues.push(warn('tv_too_far', [tv.id, seat.id], `The ${itemLabel(seat)} is ${formatCm(dist)} from the ${itemLabel(tv)} — farther than the recommended ${range}`));
   }
 
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));

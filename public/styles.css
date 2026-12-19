@@ -26,14 +26,15 @@ body { display: flex; flex-direction: column; min-height: 100dvh; }
 
 .topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 10px 20px; background: var(--ink); color: #f4f1ea;
+  padding: 10px 20px; background: var(--ink); color: #f4f1ea; border-bottom: 3px solid var(--accent);
 }
 .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.mark { width: 26px; height: 26px; align-self: center; }
+.mark { width: 28px; height: 28px; align-self: center; }
 .mark rect { fill: #f4f1ea; }
-.mark path { fill: none; stroke: var(--ink); stroke-width: 2.6; }
-.mark path + path { stroke: var(--accent); }
-.wordmark { font-weight: 700; font-size: 1.15rem; letter-spacing: .01em; }
+.mark .room, .mark .leaf { fill: none; stroke: var(--ink); stroke-width: 2.4; }
+.mark .leaf { stroke-width: 1.8; }
+.mark .arc { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 2.2 2; }
+.wordmark { font-weight: 750; font-size: 1.2rem; letter-spacing: .015em; }
 .tagline { color: #b9c3cc; font-size: .85rem; }
 .provider { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: #d6dde4; white-space: nowrap; }
 .provider .dot { width: 8px; height: 8px; border-radius: 50%; background: #e0a13a; }
@@ -66,7 +67,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
 
-.catalogue { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 232px; overflow: auto; padding-right: 2px; scrollbar-width: thin; }
+.catalogue { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-right: 2px; }
 .catalogue button {
   font: inherit; font-size: .8rem; text-align: left; padding: 7px 8px; cursor: pointer;
   border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink);

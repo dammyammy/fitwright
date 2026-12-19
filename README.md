@@ -6,6 +6,8 @@ Fitwright is a chat-driven floor-plan fit checker. You describe your room and wh
 
 Built for the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026).
 
+![Fitwright planner: a 400 × 360 cm living room with a 75″ TV, sofa, coffee table and floor lamp, fit verdict and tool trace](screenshot.png)
+
 ## Why it is different
 
 - **Measured verdicts, not model guesswork.** The assistant can only change the room through seven tools (`set_room`, `add_item`, `move_item`, `remove_item`, `find_spot`, `get_room`, `check_fit`). Every result is computed by `geometry.js`, a pure ES module shared between browser and server.
