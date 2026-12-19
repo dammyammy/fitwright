@@ -1,0 +1,76 @@
+// API route handlers: /api/config, /api/health, /api/ask and /api/spot.
+// Kept free of server setup so the HTTP server stays a thin static + dispatch layer.
+import { ask, providerConfigured, providerModel, AgentError } from './agent.js';
+import { normalizeRoom, defaultRoom, CATALOGUE, findSpot, tvSize } from './geometry.js';
+
+export const MAX_BODY = 64 * 1024;
+
+export function json(res, status, body) {
+  const text = JSON.stringify(body);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(text);
+}
+
+export async function readBody(req) {
+  const length = Number(req.headers['content-length'] || 0);
+  if (length > MAX_BODY) throw new AgentError('Request is too large.', 413);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new AgentError('Request is too large.', 413);
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); }
+  catch { throw new AgentError('Request body is not valid JSON.', 400); }
+}
+
+export function localAddress(req) {
+  return (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+}
+export const isLoopback = addr => addr === '127.0.0.1' || addr === '::1' || addr === 'localhost';
+
+// Returns true when the request was handled as an API route; false lets the caller fall through.
+export async function handleApi(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/api/config') {
+    const env = process.env;
+    json(res, 200, {
+      provider: providerConfigured(env) ? 'nexus' : 'none',
+      model: providerModel(env),
+      catalogue: Object.entries(CATALOGUE).map(([type, c]) => ({ type, label: c.label, w: c.w, d: c.d, h: c.h, ...(type === 'tv' ? { screen_inches: c.screen_inches } : {}) })),
+      tvSizes: [43, 55, 65, 75, 85].map(inches => ({ inches, ...tvSize(inches) })),
+    });
+    return true;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/health') {
+    json(res, 200, { ok: true });
+    return true;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/ask') {
+    if (!isLoopback(localAddress(req))) {
+      json(res, 403, { error: 'The AI endpoint is only available on localhost in this build.' });
+      return true;
+    }
+    const body = await readBody(req);
+    const result = await ask({ room: body.room, message: body.message, history: body.history });
+    json(res, 200, { room: result.room, reply: result.reply, trace: result.trace, model: result.model, usage: result.usage });
+    return true;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/spot') {
+    const body = await readBody(req);
+    const room = normalizeRoom(body.room && typeof body.room === 'object' ? body.room : defaultRoom());
+    if (!room.items.some(i => i.id === body.id)) {
+      json(res, 404, { error: 'No item with that id.' });
+      return true;
+    }
+    const spot = findSpot(room, body.id);
+    if (!spot.found) {
+      json(res, 200, { found: false, room, message: 'No spot found where it fits without errors.' });
+      return true;
+    }
+    const items = room.items.map(i => i.id === body.id ? { ...i, ...spot.item, id: i.id } : i);
+    json(res, 200, { found: true, moved: spot.moved, room: normalizeRoom({ ...room, items }) });
+    return true;
+  }
+  return false;
+}
