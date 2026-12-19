@@ -1,4 +1,4 @@
-// Decorded's room rules: the shapes of rooms and their walls, where a piece may sit, and whether it fits. The planner
+// Fitwright's room rules: the shapes of rooms and their walls, where a piece may sit, and whether it fits. The planner
 // (index.html) imports this file directly, with no build step, and server code can import the same file, so a fit
 // verdict is worked out one way everywhere. Nothing here touches the page, the 3D scene or the network.
 //
