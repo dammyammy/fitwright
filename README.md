@@ -6,14 +6,15 @@ Fitwright is a chat-driven floor-plan fit checker. You describe your room and wh
 
 Built for the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026).
 
-![Fitwright planner: a 400 × 360 cm living room with a 75″ TV, sofa, coffee table and floor lamp, fit verdict and tool trace](screenshot.png)
+![Fitwright planner: a 420 × 360 cm living room in 3D with a sofa, rug, coffee table, TV on a stand and a plant, geometry verdict, and the Nexus Auto chat with its tool trace](screenshot.png)
 
 ## Why it is different
 
 - **Measured verdicts, not model guesswork.** The assistant can only change the room through seven tools (`set_room`, `add_item`, `move_item`, `remove_item`, `find_spot`, `get_room`, `check_fit`). Every result is computed by `geometry.js`, a pure ES module shared between browser and server.
-- **One geometry module, two runtimes.** The UI recomputes checks locally on every drag, rotate or resize; the server runs the same module when the model calls a tool. No divergence, no second implementation.
+- **Two geometry engines, kept in sync.** The 3D planner (`plan-core.js`) computes detailed clearance, paint, floor and shape rules in the browser; Fitwright's `geometry.js` computes the chat/tool verdicts, and the browser converts between the two room formats. The verdict panel shows the shared `geometry.js` result; the 3D planner shows its own check panel.
+- **3D room, real furniture.** The planner is a full three.js room — drag, rotate, resize, wall paint, floors, room shapes, path-traced photo mode — with 22 furniture types.
 - **The model router is swappable.** Chat calls go to Nexus (`model: auto`), which routes to the right model per request. Nothing in the geometry or UI depends on which model served the turn.
-- **No build step, no framework, no dependencies.** Node 20+ server, vanilla ES modules and SVG in the browser.
+- **No build step, no framework, no npm dependencies.** Node 20+ server, vanilla ES modules, and three.js loaded from jsDelivr through an exact-version import map.
 
 ## Run it
 
@@ -69,11 +70,13 @@ All measurements are centimetres from the back-left corner (x left→right, y ba
 - `tools.js` — tool schemas and `runTool()`; the only way room state changes on the server.
 - `agent.js` — tool-calling loop, prompt, turn budget, summary fallback.
 - `server.mjs` — dependency-free HTTP server: static UI, `/api/config`, `/api/ask`, `/api/spot`, `/api/health`.
-- `public/index.html`, `public/app.js`, `public/styles.css` — planner UI (SVG floor plan, drag/rotate, catalogue, issues, chat + trace).
+- `public/index.html`, `public/app.js`, `public/styles.css` — planner shell: Fitwright header, chat/verdict panels, three.js stage DOM.
+- `public/planner3d.js` — 3D planner (three.js builders, drag/rotate, views, walls, photo mode, inspector, room panel, catalog).
+- `plan-core.js` — room geometry, builders' dimensions, fit checks and placement rules shared by the 3D planner; converted to/from Fitwright's `geometry.js` room format at the planner boundary.
 - `tests/` — `node:test` suites for geometry and the agent loop (scripted provider, no network).
 
 ## Buildathon notes
 
 - Nexus use: chat turns are routed through the Nexus Auto router (`nexus-auto` / `auto`); the served model name and token usage are shown in each reply and returned by `/api/ask`.
 - All geometry is local and deterministic; no room data leaves the machine except the model conversation.
-- Known limits: single rectangular room with one door; no persistence beyond `localStorage`; chat endpoint is loopback-only; no multi-user accounts.
+- Known limits: the chat/tools format is a single rectangular room with one door (the 3D planner also supports shaped rooms and paint, but those are not written back to the chat room format); no persistence beyond `localStorage`; chat endpoint is loopback-only; no multi-user accounts.

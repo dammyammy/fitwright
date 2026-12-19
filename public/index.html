@@ -1,98 +1,136 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fitwright — will it fit? Ask, and check.</title>
-  <meta name="description" content="Fitwright is a chat-driven floor-plan fit checker. Describe your room and the piece you want; Nexus-routed AI places it and deterministic geometry checks every gap, door swing and TV distance.">
-  <meta name="theme-color" content="#1d2733">
-  <meta property="og:title" content="Fitwright — will it fit? Ask, and check.">
-  <meta property="og:description" content="Chat-driven floor-plan fit checks. The model proposes; the geometry decides.">
-  <meta property="og:type" content="website">
-  <meta property="og:image" content="/logo.svg">
-  <meta name="twitter:card" content="summary">
-  <link rel="stylesheet" href="/styles.css">
-  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fitwright — will it fit? Ask, and check.</title>
+<meta name="description" content="Fitwright is a chat-driven floor-plan fit checker. Describe your room and the piece you want; Nexus-routed AI places it and deterministic geometry checks every gap, door swing and TV distance.">
+<meta name="theme-color" content="#1d2733">
+<meta property="og:title" content="Fitwright — will it fit? Ask, and check.">
+<meta property="og:description" content="Chat-driven floor-plan fit checks. The model proposes; the geometry decides.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/logo.svg">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/styles.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+  "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.webgpu.js",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.16/build/index.module.js",
+  "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.27/build/index.module.js"
+},
+  "integrity": {
+    "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.27/build/index.module.js": "sha384-us28FUPrc/qZjcT01vLKejNtShNrZ6j+TF60SIr2Grw4ZuljaAAC7YIRLDT3ER/u",
+    "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.16/build/index.module.js": "sha384-G+hx/I3hYul0/37Q6Ntxn6TLNj8y1E2PC5g4dmBSi2kgY7LjfhT987Xcz+7j2Hb3",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.core.js": "sha384-mdKeCwPEcbDvzaxwhm+MVuLoMou+E7jQqrs4tmu/n8HBYPGI1kZt0MkJxlMR4zFM",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js": "sha384-m8JoFX52V6NGv2usipnlLJKnJfL7IE8dbniPDDCSGSQv3Hm4n6PjfV6syVwfuoRc",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/controls/OrbitControls.js": "sha384-LSqANrugPGTgf0eYsQTloqKWy926dOOXo2iZ9y6wLMIDEQoU9AaCLJF1Vcc7oJXr",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/environments/RoomEnvironment.js": "sha384-/H49oz0ZtMgJNgMZ+OhhuMuKBOsaiC3kY0/PZSvgJJXAOJJwmSBJjzlV5lJul3MB",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/geometries/RoundedBoxGeometry.js": "sha384-gHmgcgYfabbVCqiNiLLSop7dMvxAqZsQsjokoDYKyrHmCD5jCPvDvFaXaAkHtTfM",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/postprocessing/Pass.js": "sha384-927X5fcqlqKPsXZV1w3tv5BZx797OXX3D/TDJk0FHwJd12z58B5aqS77g5LZoprI"
+} }
+</script>
+
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="room" d="M7 23V9h18v14"/><path class="room" d="M7 23h3M17 23h8"/><path class="leaf" d="M17 23v-9"/><path class="arc" d="M17 14a9 9 0 0 0-7 9"/></g></svg>
-      <span class="wordmark">Fitwright</span>
-      <span class="tagline">Will it fit? Ask, and check.</span>
-    </div>
+<header class="top">
+  <div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="room" d="M7 23V9h18v14"/><path class="room" d="M7 23h3M17 23h8"/><path class="leaf" d="M17 23v-9"/><path class="arc" d="M17 14a9 9 0 0 0-7 9"/></g></svg>Fitwright<span class="tagline">Will it fit? Ask, and check.</span></div>
+  <div class="menu-wrap room-switch"><button class="room-btn" id="roomBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="roomMenu"><span id="roomBtnName">My room</span></button></div>
+  <div class="actions-top">
+    <div class="seg undo-redo" role="group" aria-label="Undo and redo">
+      <button id="undoBtn" disabled title="Undo (⌘/Ctrl Z)" aria-label="Undo"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 3L2 6l3 3"/><path d="M2 6h7a4 4 0 010 8H6"/></svg></button>
+      <button id="redoBtn" disabled title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 3l3 3-3 3"/><path d="M14 6H7a4 4 0 000 8h3"/></svg></button></div>
+    <div class="seg sm" role="group" aria-label="Units"><button data-unit="cm" aria-pressed="true">cm</button><button data-unit="in" aria-pressed="false">in</button></div>
     <div class="provider" id="provider" title="The model router used for chat">
       <span class="dot" aria-hidden="true"></span>
       <span id="provider-label">checking provider…</span>
     </div>
-  </header>
+  </div>
+</header>
 
-  <main class="layout">
-    <aside class="sidebar" aria-label="Room setup">
-      <section class="panel">
-        <h2>Room</h2>
-        <div class="grid2">
-          <label>Width (cm) <input id="room-width" type="number" min="150" max="1200" step="10" inputmode="numeric"></label>
-          <label>Depth (cm) <input id="room-depth" type="number" min="150" max="1200" step="10" inputmode="numeric"></label>
-          <label>Ceiling (cm) <input id="room-height" type="number" min="200" max="400" step="5" inputmode="numeric"></label>
-          <label>Door wall
-            <select id="door-wall">
-              <option value="south">South</option>
-              <option value="north">North</option>
-              <option value="west">West</option>
-              <option value="east">East</option>
-            </select>
-          </label>
-        </div>
-      </section>
+<main class="app">
+  <aside class="left"><button class="grabber" type="button" data-grab aria-label="Make the panel taller or shorter"></button><button class="sheet-close" type="button" data-sheet-close aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    <section class="panel"><div class="panel-head"><h3>Add to the room</h3><span class="muted small">Tap to place</span></div>
+      <label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><input id="catSearch" type="search" placeholder="Search: sofa, rug, lamp…" aria-label="Search things to add" autocomplete="off"></label>
+      <div id="catalog" style="display:flex;flex-direction:column;gap:12px"></div></section>
+    <section class="panel"><div class="panel-head"><h3>In this room</h3><span class="chip mono" id="itemCount"></span></div><ul class="items" id="itemList"></ul></section>
+    <section class="panel tips"><details open><summary>Spacing rules of thumb</summary>
+      <ul style="margin-top:10px">
+        <li><b>Walkways:</b> keep 90 cm (36″) for main paths, 60 cm (24″) at the very least.</li>
+        <li><b>Sofa to coffee table:</b> 40–45 cm (16–18″), close enough to reach a cup.</li>
+        <li><b>Coffee table length:</b> about two-thirds of the sofa’s length.</li>
+        <li><b>Rug size:</b> big enough that at least the front legs of every seat rest on it.</li>
+        <li><b>TV distance:</b> sit roughly 1.5–2.5× the screen diagonal away. A 55″ TV suits 2.1–3.5 m, a 75″ 2.9–4.8 m, a 100″ 3.8–6.4 m.</li>
+        <li><b>Wall-mounted TV:</b> put the centre of the screen about 105–110 cm (42″) off the floor, roughly eye level when seated.</li>
+        <li><b>Beds:</b> 60 cm (24″) beside each side you get in from.</li>
+        <li><b>Dining:</b> 90 cm (36″) from the table edge to a wall so chairs can slide out.</li>
+        <li><b>Doors:</b> keep the swing clear. The planner flags anything inside it.</li>
+        <li><b>Recliners:</b> leave about 50 cm in front for the footrests and 10–30 cm behind (less for wall-hugger models).</li>
+      </ul></details></section>
+  </aside>
 
-      <section class="panel">
-        <h2>Catalogue</h2>
-        <p class="hint">Click to place at the room centre, then drag it on the plan.</p>
-        <div class="catalogue" id="catalogue"></div>
-        <label class="tv-size">TV size for new TV
-          <select id="tv-size"></select>
-        </label>
-      </section>
+  <section class="stage" id="stage">
+    <div id="canvasHost"></div>
+    <div id="overlay"></div>
+    <div class="busy on boot" id="busy" role="status" aria-live="polite"><div class="busy-pill"><span class="spinner" aria-hidden="true"></span><span class="busy-word" id="busyWord">Loading the planner…</span></div></div>
+    <div class="hud tl"><div class="seg" role="group" aria-label="Camera">
+      <button data-view="overview">3D</button><button data-view="plan"><span class="long">Floor plan</span><span class="short">Plan</span></button><button data-view="eye"><span class="long">Stand inside</span><span class="short">Walk</span></button></div></div>
+    <div class="hud tr">
+      <div class="menu-wrap"><button class="btn" id="wallsBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="wallsMenu"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 13V5l6-3 6 3v8"/><path d="M2 13h12"/></svg>Walls<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+        <div class="menu" id="wallsMenu" role="menu" hidden>
+          <button data-walls="auto" role="menuitemradio">Hide the walls in front</button>
+          <button data-walls="low" role="menuitemradio">Low walls</button>
+          <button data-walls="full" role="menuitemradio">All walls</button>
+          <hr>
+          <button id="snapBtn" role="menuitemcheckbox" aria-pressed="true"></button>
+        </div></div>
+      <button class="btn" id="photoBtn" aria-pressed="false" title="Render a photo-quality picture of this view"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 5h2.5L6 3h4l1.5 2H14v8H2z"/><circle cx="8" cy="9" r="2.5"/></svg>Photo</button>
+    </div>
+    <div class="hud bl"><span class="hint" id="hint"></span></div>
+    <div class="hud br"><span class="chip size-chip" id="roomChip"></span><button class="status-pill" id="checksBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="checks"></button></div>
+    <div class="checks" id="checks" hidden role="dialog" aria-label="Things to check"><div class="checks-head"><div><b id="checksTitle">To fix</b><br><small>Pick one to see it in the room.</small></div><button class="btn sm" id="checksClose" type="button">Close</button></div><ul id="checksList"></ul></div>
+    <div class="hud photo-bar" id="photoBar" hidden><span id="photoMsg" aria-live="polite"></span><button class="btn" id="photoSave" type="button" disabled>Save image</button><button class="btn primary" id="photoDone" type="button">Done</button></div>
+    <div class="toast" id="toast" hidden></div>
+    <div class="selbar" id="selbar" hidden role="toolbar" aria-label="Selected piece"><span class="sb-name" id="sbName"></span>
+      <button type="button" data-sb="turn" title="Turn 90° (R)" aria-label="Turn 90 degrees"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M13 8a5 5 0 11-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg></button>
+      <button type="button" data-sb="lock" title="Lock piece" aria-label="Lock piece" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 016 0v2"/></svg></button>
+      <button type="button" data-sb="dup" title="Duplicate (⌘D)" aria-label="Duplicate"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.5A1.5 1.5 0 014.5 2h6"/></svg></button>
+      <button type="button" data-sb="del" class="sb-del" title="Remove (Delete)" aria-label="Remove"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg></button></div>
+  </section>
 
-      <section class="panel grow">
-        <h2>Pieces <span class="count" id="item-count">0</span></h2>
-        <ul class="items" id="item-list"></ul>
-      </section>
-    </aside>
-
-    <section class="stage" aria-label="Floor plan">
-      <div class="stage-head">
-        <div class="verdict" id="verdict" role="status" aria-live="polite">
-          <span class="badge" id="verdict-badge">—</span>
-          <span id="verdict-text"></span>
-        </div>
-        <button class="ghost" id="reset-room" type="button">Reset room</button>
-      </div>
-      <div class="plan-wrap">
-        <svg id="plan" role="img" aria-label="Floor plan of the room" xmlns="http://www.w3.org/2000/svg"></svg>
-      </div>
-      <div class="issues" id="issues" aria-live="polite"></div>
-    </section>
-
-    <aside class="chat" aria-label="Assistant">
-      <div class="chat-head">
-        <h2>Room assistant</h2>
-        <span class="hint">e.g. “Add a 75-inch TV on the back wall facing a sofa 3 m away”</span>
-      </div>
+  <aside class="right"><button class="grabber" type="button" data-grab aria-label="Make the panel taller or shorter"></button><button class="sheet-close" type="button" data-sheet-close aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    <section class="panel" id="verdictPanel" aria-live="polite"><div class="panel-head"><div><div class="eyebrow">Geometry verdict</div><h3>Measured, not guessed</h3></div></div>
+      <div class="verdict" id="verdict"><b id="verdict-badge">—</b><span id="verdict-text"></span></div>
+      <div class="issues" id="issues"></div></section>
+    <section class="panel chat" id="chatPanel" aria-label="Assistant">
+      <div class="panel-head"><div><div class="eyebrow">Nexus Auto</div><h3>Room assistant</h3></div></div>
       <div class="messages" id="messages" aria-live="polite">
-        <div class="msg assistant">
-          <p><strong>Fitwright</strong> checks whether a room layout really fits. Tell me your room and what you want in it: I place pieces with tools, and the geometry engine measures overlaps, walkways, the door swing and TV viewing distance — so the verdict is measured, not guessed.</p>
-        </div>
+        <div class="msg assistant"><p><strong>Fitwright</strong> checks whether a room layout really fits. Tell me your room and what you want in it: I place pieces with tools, and the geometry engine measures overlaps, walkways, the door swing and TV viewing distance — so the verdict is measured, not guessed.</p></div>
       </div>
       <form class="composer" id="composer">
         <label class="sr-only" for="prompt">Message</label>
         <textarea id="prompt" rows="2" placeholder="Ask for a layout or a change…" maxlength="2000" required></textarea>
         <button id="send" type="submit">Ask</button>
       </form>
-    </aside>
-  </main>
+    </section>
+    <section class="panel" id="inspector"></section>
+    <section class="panel" id="roomPanel" hidden></section></aside>
+</main>
+<nav class="tabbar" id="tabbar" aria-label="Planner">
+  <button type="button" data-tab="add"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6.5v7M6.5 10h7"/></svg>Add</button>
+  <button type="button" data-tab="room"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8.5L10 4l7 4.5V16H3z"/><path d="M8 16v-4h4v4"/></svg>Room</button>
+  <button type="button" data-tab="list"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2.5 4h2l1.8 8.2h8.4L16.8 6.5H5.6"/><circle cx="8" cy="15.6" r="1.1"/><circle cx="14.2" cy="15.6" r="1.1"/></svg>List</button>
+  <button type="button" data-tab="checks"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M6.8 10.2l2.2 2.2 4.2-4.6"/></svg><span id="tabChecks">All clear</span></button>
+  <button type="button" data-tab="chat"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4.5h14v9H8l-4 3.5v-3.5H3z"/></svg>Ask</button>
+</nav>
 
-  <script type="module" src="/app.js"></script>
+<script type="module" src="/planner3d.js"></script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>
