@@ -47,9 +47,50 @@ test('a sofa in the middle of a large room keeps its position in cm', () => {
 test('planner-only items do not leak into Fitwright output', () => {
   const fit = normalizeRoom(add(room(), 'sofa', 500, 600, { w: 200, d: 90, h: 85 }));
   const dec = fromFit(fit);
-  dec.items.push({ id: 'extra', type: 'door', x: 0, z: 0, rot: 0, w: 1, d: 1, h: 2 });
+  dec.items.push({ id: 'extra', type: 'table', opaque: true, x: 0, z: 0, rot: 0, w: 1, d: 1, h: 0.75, color: '#888888' });
   const back = toFit(dec);
   assert.deepEqual(back.items.map(i => i.type), ['sofa']);
+});
+
+test('extra doors and finishes survive the round trip', () => {
+  const fit = normalizeRoom({ ...defaultRoom(), width: 600, depth: 500, wall: '#bcc5aa', lower: '#3f4c66', split: 110, trim: '#2b2b2c', decor: 'board-batten', rail: 95, crown: true, floor: 'walnut', floorPattern: 'herringbone',
+    paints: { west: { wall: '#c99c84', lower: null } },
+    items: [
+      { id: 'd1', type: 'door', wall: 'north', x: 150, y: 0, w: 90, h: 205, style: 'double', glass: 'full', swing: 'out', hinge: 'high' },
+      { id: 'd2', type: 'door', wall: 'east', x: 600, y: 250, w: 85, h: 205, style: 'sliding' },
+    ] });
+  const dec = fromFit(fit);
+  assert.equal(dec.wall, '#bcc5aa');
+  assert.equal(dec.lower, '#3f4c66');
+  assert.equal(dec.split, 1.1);
+  assert.equal(dec.trim, '#2b2b2c');
+  assert.equal(dec.decor, 'board-batten');
+  assert.equal(dec.rail, 0.95);
+  assert.equal(dec.crown, true);
+  assert.equal(dec.floor, 'walnut');
+  assert.equal(dec.floorPattern, 'herringbone');
+  assert.deepEqual(dec.paints, { w: { wall: '#c99c84', lower: null } });
+  // The main door plus the two extra door items.
+  assert.equal(dec.items.filter(i => i.type === 'door').length, 3);
+  const back = toFit(dec);
+  assert.equal(back.wall, '#bcc5aa');
+  assert.equal(back.lower, '#3f4c66');
+  assert.equal(back.trim, '#2b2b2c');
+  assert.equal(back.decor, 'board-batten');
+  assert.equal(back.crown, true);
+  assert.equal(back.floor, 'walnut');
+  assert.equal(back.floorPattern, 'herringbone');
+  assert.deepEqual(back.paints, fit.paints);
+  const d1 = back.items.find(i => i.id === 'd1');
+  assert.equal(d1.wall, 'north');
+  assert.equal(d1.style, 'double');
+  assert.equal(d1.glass, 'full');
+  assert.equal(d1.swing, 'out');
+  assert.equal(d1.hinge, 'high');
+  const d2 = back.items.find(i => i.id === 'd2');
+  assert.equal(d2.wall, 'east');
+  assert.equal(d2.style, 'sliding');
+  assert.deepEqual(back.door, fit.door);
 });
 
 test('a planner chair reports as dining_chair unless tagged, and beds split by width', () => {
@@ -103,20 +144,22 @@ test('locked and group survive the round trip', () => {
   assert.equal(back.group, 'living');
 });
 
-test('fromFitPreserving keeps planner paints, floor and planner-only pieces across an AI edit', () => {
+test('fromFitPreserving takes finishes from the fit room and keeps planner-only pieces across an AI edit', () => {
   const fit = normalizeRoom(add(room(), 'sofa', 500, 600, { w: 200, d: 90, h: 85 }));
   const current = fromFit(fit);
   current.paints = { n: { wall: '#aa3322', lower: null } };
   current.floor = 'walnut';
   current.trim = '#111111';
   current.decor = 'plant';
+  current.name = 'Studio';
   current.items.push({ id: 'p1', type: 'table', opaque: true, x: 1, z: 1, rot: 0, w: 1, d: 1, h: 0.75, color: '#888888' });
-  const nextFit = normalizeRoom(add(fit, 'armchair', 300, 300, { w: 85, d: 85, h: 85 }));
+  const nextFit = normalizeRoom({ ...add(fit, 'armchair', 300, 300, { w: 85, d: 85, h: 85 }), wall: '#bcc5aa', floor: 'stained-oak', trim: '#2b2b2c', decor: 'chair-rail', paints: { west: { wall: '#c99c84', lower: null } } });
   const merged = fromFitPreserving(nextFit, current);
-  assert.deepEqual(merged.paints, current.paints);
-  assert.equal(merged.floor, 'walnut');
-  assert.equal(merged.trim, '#111111');
-  assert.equal(merged.decor, 'plant');
+  assert.deepEqual(merged.paints, { w: { wall: '#c99c84', lower: null } });
+  assert.equal(merged.floor, 'stained-oak');
+  assert.equal(merged.trim, '#2b2b2c');
+  assert.equal(merged.decor, 'chair-rail');
+  assert.equal(merged.name, 'Studio');
   assert.ok(merged.items.some(i => i.id === 'p1' && i.opaque));
   assert.equal(merged.items.filter(i => i.type === 'door').length, 1);
   assert.ok(merged.items.some(i => i.type === 'armchair'));

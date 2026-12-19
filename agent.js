@@ -14,7 +14,11 @@ Rules:
 - Shapes: set_room accepts shape_kind "cut" (one corner clipped, shape_size), "l" (notch_width × notch_depth out of a corner), "round" or "rect". Corners are bl, br, fl, fr. A shaped room's usable floor is the polygon, not the full rectangle.
 - Wall pieces (window, opening, wall_cabinet, wall_art, wreath) take wall (north, south, west, east) and an along-wall coordinate: x for north/south, y for west/east; they snap onto that wall. A window and a door may share space; a window or opening must not overlap other wall pieces, and nothing solid may block the 60 cm in front of an opening.
 - Raised pieces (soundbar, speaker, table_lamp and wall pieces) sit at their catalogue height or the elev you pass, and do not count as floor obstacles. People (man, woman) never count as obstacles.
-- Locked pieces cannot be moved or removed; only pass locked: false to unlock before moving one.
+- Locked pieces cannot be moved or removed; only pass locked: false to unlock before moving one. Use set_lock to lock or unlock pieces.
+- Groups: group_items joins two or more floor items; grouped pieces move, rotate and remove together, and locking any member locks the group. Use ungroup_items to split them. Wall pieces cannot be grouped.
+- Finishes: set_finishes changes wall paint (hex colour), optional two-tone lower colour, split height, trim, wall decor (chair-rail, picture-frame, board-batten, beadboard, full-panel), crown moulding, floor material and floor pattern. Use wall_side to paint one wall only.
+- Doors: the main room door is edited with set_room door_* fields or set_door without an id. Add extra doors with add_door (wall + offset from the wall start), edit them with set_door and an id, and remove them with remove_door. Door items support style (hinged, sliding, double, bifold), glass, swing and hinge.
+- Photo: when the user asks for a photo, picture or render of the room, call request_photo. The browser renders it after your reply; tell the user the photo is rendering.
 - Keep replies short and concrete: say what you changed, where it is, and any remaining warnings in plain words with numbers.
 - If the user gives dimensions in metres, convert to cm (e.g. 3.5 m = 350 cm).
 - Do not invent catalogue types or tool names.`;
@@ -51,8 +55,16 @@ export function providerModel(env = process.env) {
 
 function traceSummary(result) {
   if (result.error) return result.error;
+  if (result.photo) return `photo requested (${result.photo.samples} samples)`;
   if (result.moved === true) return `moved ${result.placed ? result.placed.label : 'item'} to (${result.placed.x}, ${result.placed.y})`;
   if (result.added) return `added ${result.added.label} at (${result.added.x}, ${result.added.y})`;
+  if (result.removed) return `removed ${Array.isArray(result.removed) ? result.removed.join(', ') : result.removed}`;
+  if (result.door) return `updated ${result.door.label} on the ${result.door.wall} wall`;
+  if (result.finishes) return `finishes: ${result.finishes.floor} floor, ${result.finishes.wall} walls`;
+  if (result.group && result.members) return `grouped ${result.members.join(', ')} as ${result.group}`;
+  if (result.group && result.moved) return `moved group (${result.moved.label})`;
+  if (result.ungrouped) return `ungrouped ${result.ungrouped.join(', ') || 'pieces'}`;
+  if (Array.isArray(result.items) && result.locked !== undefined) return `${result.locked ? 'locked' : 'unlocked'} ${result.items.join(', ')}`;
   const errs = (result.issues || []).filter(i => i.level === 'error');
   const warns = (result.issues || []).filter(i => i.level === 'warning');
   return `${errs.length} error${errs.length === 1 ? '' : 's'}, ${warns.length} warning${warns.length === 1 ? '' : 's'}`;
@@ -78,6 +90,8 @@ export async function ask({
     { role: 'user', content: message.trim() },
   ];
   const trace = [];
+  const steps = [];
+  let photo = null;
   const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   let servedModel = model;
   let reply = '';
@@ -128,8 +142,12 @@ export async function ask({
         if (raw && typeof raw === 'object') args = raw;
         else if (typeof raw === 'string' && raw.trim()) args = JSON.parse(raw);
       } catch { parseError = 'Tool arguments were not valid JSON.'; }
+      const before = state;
       const out = parseError ? { room: state, result: { ok: false, error: parseError } } : runTool(state, name, args);
       state = out.room;
+      const changed = out.room !== before;
+      if (changed) steps.push({ name, room: state });
+      if (out.result && out.result.photo && out.result.photo.requested) photo = out.result.photo;
       const event = { type: 'tool', name, args, ok: !out.result.error, summary: traceSummary(out.result) };
       trace.push(event);
       onEvent(event);
@@ -165,7 +183,7 @@ export async function ask({
   const final = { type: 'final', text: reply };
   trace.push(final);
   onEvent(final);
-  return { room: state, reply, trace, model: servedModel, usage, turns: turns + 1 };
+  return { room: state, reply, trace, steps, ...(photo ? { photo } : {}), model: servedModel, usage, turns: turns + 1 };
 }
 
 export { formatCm };

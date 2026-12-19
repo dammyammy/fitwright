@@ -53,6 +53,7 @@ export const CATALOGUE = {
   single_bed: { label: 'single bed', w: 100, d: 205, h: 90, color: '#7d7f52' },
   window: { label: 'window', w: 120, d: 15, h: 130, color: '#f4f4f2', elev: 90, wall: true },
   opening: { label: 'wall opening', w: 213, d: 15, h: 210, color: '#d6d3cc', wall: true },
+  door: { label: 'door', w: 85, d: 15, h: 205, color: '#f0eeea', wall: true, noElev: true },
   man: { label: 'man (scale figure)', w: 48, d: 28, h: 176, color: '#4a6fa5', person: true },
   woman: { label: 'woman (scale figure)', w: 44, d: 26, h: 163, color: '#b5534a', person: true },
 };
@@ -63,6 +64,26 @@ const WALL_TYPES = new Set(Object.entries(CATALOGUE).filter(([, c]) => c.wall).m
 const NON_SOLID = new Set(Object.entries(CATALOGUE).filter(([, c]) => c.solid === false).map(([t]) => t));
 const SHAPE_KINDS = new Set(['cut', 'l', 'round']);
 const CORNERS = new Set(['bl', 'br', 'fr', 'fl']);
+const WALL_PAINTS = new Set(['#efede7','#dfe5e8','#e7dfd0','#d3d8dc','#bcc5aa','#a6b8c8','#e3c8bf','#c99c84','#d5ac5f','#56685a','#3f4c66','#4b4d50']);
+const FLOOR_KEYS = new Set(['oak','pale-oak','stained-oak','grey-oak','walnut','stone-tile','carpet','concrete']);
+const LEGACY_FLOORS = { whiteoak: 'pale-oak', tile: 'stone-tile' };
+const FLOOR_PATTERNS = {
+  plank: ['straight','across','wide','herringbone','chevron'],
+  tile: ['grid','offset','diagonal','checker'],
+};
+const DECOR_KEYS = new Set(['none','chair-rail','picture-frame','board-batten','beadboard','full-panel']);
+const TRIM_KEYS = new Set(['#f4f4f1','#ece4d2','#c9cccd','#2b2b2c']);
+const DOOR_STYLES = new Set(['hinged','sliding','double','bifold']);
+const DOOR_GLASS = new Set(['panel','full']);
+const isHex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const floorStyle = floor => floor === 'stone-tile' ? 'tile' : (floor === 'carpet' || floor === 'concrete') ? 'noise' : 'plank';
+export const floorPatterns = floor => FLOOR_PATTERNS[floorStyle(floor)] || [];
+export const floorPattern = (floor, p) => { const list = floorPatterns(floor); return list.includes(p) ? p : (list[0] || null); };
+export const FINISH_PAINTS = [...WALL_PAINTS];
+export const FINISH_FLOORS = [...FLOOR_KEYS];
+export const FINISH_DECORS = [...DECOR_KEYS];
+export const FINISH_TRIMS = [...TRIM_KEYS];
+export const FINISH_PATTERNS = FLOOR_PATTERNS;
 const CORNER_ALIAS = { 'back-left': 'bl', 'back-right': 'br', 'front-right': 'fr', 'front-left': 'fl' };
 
 const SEATS = new Set(['sofa', 'loveseat', 'armchair', 'sectional', 'recliner']);
@@ -86,6 +107,21 @@ const CLOSE_OK = {
   'bed_king|dresser': 30,
 };
 const WALKWAY = 45;
+
+/** Group members of a non-wall item: everything sharing its group id. */
+export function groupMembers(room, it) {
+  if (!it || isWallItem(it) || !it.group) return it ? [it] : [];
+  return room.items.filter(o => !isWallItem(o) && o.group === it.group);
+}
+export function groupLocked(room, it) {
+  return groupMembers(room, it).some(o => o.locked === true);
+}
+export function moveGroup(room, it, dx, dy) {
+  const members = groupMembers(room, it);
+  if (members.some(o => o.locked === true)) return false;
+  for (const o of members) { o.x = r1(o.x + dx); o.y = r1(o.y + dy); }
+  return true;
+}
 
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const CLOSE_MIN = Object.fromEntries(Object.entries(CLOSE_OK).map(([k, v]) => {
@@ -135,6 +171,8 @@ export function defaultRoom(width = 420, depth = 360, height = 240) {
   return {
     width, depth, height,
     door: { wall: 'south', offset: 40, width: 85, swing: 'in', hinge: 'low' },
+    wall: '#efede7', lower: null, split: 100, paints: {}, trim: '#f4f4f1', decor: 'none', rail: 90, crown: false,
+    floor: 'pale-oak', floorPattern: 'straight',
     items: [], nextId: 1,
   };
 }
@@ -143,21 +181,46 @@ export function normalizeRoom(raw) {
   return buildRoom(raw && typeof raw === 'object' ? raw : {});
 }
 
+/** A door's wall/offset/width/swing/hinge record, clamped to the room. */
+function normalizeDoor(d, width, depth) {
+  const wall = WALLS.has(d.wall) ? d.wall : 'south';
+  const wallLen = wall === 'north' || wall === 'south' ? width : depth;
+  const doorWidth = Math.min(Math.min(140, wallLen), Math.max(60, Math.round(num(d.width, 85))));
+  const doorOffset = Math.min(wallLen - doorWidth, Math.max(0, Math.round(num(d.offset, Math.min(40, wallLen - doorWidth)))));
+  return { wall, offset: doorOffset, width: doorWidth, swing: d.swing === 'out' ? 'out' : 'in', hinge: d.hinge === 'high' ? 'high' : 'low' };
+}
+
+function normalizeFinishes(src) {
+  const wall = WALL_PAINTS.has(String(src.wall).toLowerCase()) ? String(src.wall).toLowerCase() : '#efede7';
+  const lower = isHex(src.lower) ? src.lower.toLowerCase() : null;
+  const split = Math.min(399, Math.max(30, Math.round(num(src.split, 100))));
+  const paints = {};
+  if (src.paints && typeof src.paints === 'object') {
+    for (const [k, v] of Object.entries(src.paints)) {
+      if (!WALLS.has(k) || !v || typeof v !== 'object' || !isHex(v.wall)) continue;
+      paints[k] = { wall: v.wall.toLowerCase(), lower: isHex(v.lower) ? v.lower.toLowerCase() : null };
+    }
+  }
+  const trim = TRIM_KEYS.has(String(src.trim).toLowerCase()) ? String(src.trim).toLowerCase() : '#f4f4f1';
+  const decor = DECOR_KEYS.has(src.decor) ? src.decor : 'none';
+  const rail = Math.min(399, Math.max(30, Math.round(num(src.rail, 90))));
+  const crown = src.crown === true;
+  const rawFloor = LEGACY_FLOORS[src.floor] || src.floor;
+  const floor = FLOOR_KEYS.has(rawFloor) ? rawFloor : 'pale-oak';
+  return { wall, lower, split, paints, trim, decor, rail, crown, floor, floorPattern: floorPattern(floor, src.floorPattern) };
+}
+
 function buildRoom(src) {
   const clampN = (v, lo, hi, fb) => Math.min(hi, Math.max(lo, Math.round(num(v, fb))));
   const width = clampN(src.width, 150, 1200, 420);
   const depth = clampN(src.depth, 150, 1200, 360);
   const height = clampN(src.height, 200, 400, 240);
-  const d = src.door && typeof src.door === 'object' ? src.door : {};
-  const wall = WALLS.has(d.wall) ? d.wall : 'south';
-  const wallLen = wall === 'north' || wall === 'south' ? width : depth;
-  const doorWidth = clampN(d.width, 60, Math.min(140, wallLen), 85);
-  const doorOffset = clampN(d.offset, 0, wallLen - doorWidth, Math.min(40, wallLen - doorWidth));
-  const door = {
-    wall, offset: doorOffset, width: doorWidth,
-    swing: d.swing === 'out' ? 'out' : 'in',
-    hinge: d.hinge === 'high' ? 'high' : 'low',
-  };
+  const door = normalizeDoor(src.door && typeof src.door === 'object' ? src.door : {}, width, depth);
+  const doors = [];
+  if (Array.isArray(src.doors) && src.doors.length) {
+    for (const d of src.doors) if (d && typeof d === 'object') doors.push(normalizeDoor(d, width, depth));
+  }
+  const finishes = normalizeFinishes(src);
   const shape = normalizeShape(src.shape);
   const items = [];
   const seen = new Set();
@@ -173,7 +236,15 @@ function buildRoom(src) {
     } catch { /* skip invalid item */ }
   }
   while (seen.has(`i${nextId}`)) nextId++;
-  return { width, depth, height, door, shape, items, nextId };
+  // Derive the door list from the door items when the caller did not pass a non-empty list.
+  if (!doors.length) {
+    for (const it of items.filter(i => i.type === 'door')) {
+      const wall = it.wall || 'north';
+      const centre = wall === 'north' || wall === 'south' ? it.x : it.y;
+      doors.push(normalizeDoor({ wall, offset: Math.round(centre - it.w / 2), width: it.w, swing: it.swing === 'out' ? 'out' : 'in', hinge: it.hinge === 'high' ? 'high' : 'low' }, width, depth));
+    }
+  }
+  return { width, depth, height, door, doors, ...finishes, shape, items, nextId };
 }
 
 /**
@@ -280,6 +351,12 @@ export function normalizeItem(raw, room) {
   }
   if (raw.locked === true) it.locked = true;
   if (typeof raw.group === 'string' && raw.group.trim()) it.group = cleanName(raw.group);
+  if (raw.type === 'door') {
+    if (DOOR_STYLES.has(raw.style) && raw.style !== 'hinged') it.style = raw.style;
+    if (DOOR_GLASS.has(raw.glass)) it.glass = raw.glass;
+    if (raw.swing === 'out') it.swing = 'out';
+    if (raw.hinge === 'high') it.hinge = 'high';
+  }
   return it;
 }
 
@@ -310,9 +387,28 @@ export function gapBetween(a, b) {
 }
 
 const sectorCache = new Map();
+/** Door swing records for every door item in the room (the room door is separate). */
+function doorItemRecords(room) {
+  const out = [];
+  for (const it of room.items) {
+    if (it.type !== 'door' || it.style === 'sliding') continue;
+    const wall = it.wall || 'north';
+    const centre = wall === 'north' || wall === 'south' ? it.x : it.y;
+    if (it.style === 'double') {
+      const leaf = it.w / 2;
+      out.push({ wall, offset: centre - it.w / 2, width: leaf, swing: it.swing === 'out' ? 'out' : 'in', hinge: 'low' });
+      out.push({ wall, offset: centre, width: leaf, swing: it.swing === 'out' ? 'out' : 'in', hinge: 'high' });
+    } else {
+      const width = it.style === 'bifold' ? it.w / 2 : it.w;
+      out.push({ wall, offset: centre - it.w / 2, width, swing: it.swing === 'out' ? 'out' : 'in', hinge: it.hinge === 'high' ? 'high' : 'low' });
+    }
+  }
+  return out;
+}
+
 /** Grid points (5 cm) inside the door's interior swing sector, or null when the door opens outward. */
-export function doorCells(room) {
-  const d = room.door;
+export function doorCells(room, door = room.door) {
+  const d = door;
   if (!d || d.swing === 'out') return null;
   const key = `${room.width}|${room.depth}|${d.wall}|${d.offset}|${d.width}|${d.hinge}`;
   if (sectorCache.has(key)) return sectorCache.get(key);
@@ -341,7 +437,8 @@ export function roomIssues(room) {
   const issues = [];
   const items = room.items;
   const fps = new Map(items.map(i => [i.id, footprint(i)]));
-  const cells = doorCells(room);
+  const doorList = (Array.isArray(room.doors) && room.doors.length ? room.doors : (room.door ? [room.door] : [])).concat(doorItemRecords(room));
+  const cells = doorList.map(d => doorCells(room, d)).filter(Boolean).flat();
 
   const shaped = room.shape != null;
   for (const it of items) {
@@ -364,8 +461,21 @@ export function roomIssues(room) {
       const A = wallItems[a], B = wallItems[b];
       if (A.wall !== B.wall) continue;
       if ((A.type === 'window' && B.type === 'door') || (A.type === 'door' && B.type === 'window')) continue;
+      if (A.type === 'door' && B.type === 'door') continue;
       if (overlaps(fps.get(A.id), fps.get(B.id)))
         issues.push(err('wall_overlap', [A.id, B.id], `The ${itemLabel(A)} overlaps the ${itemLabel(B)} on the same wall`));
+    }
+  }
+
+  for (const d of items.filter(i => i.type === 'door')) {
+    const wallLen = d.wall === 'north' || d.wall === 'south' ? room.width : room.depth;
+    const centre = d.wall === 'north' || d.wall === 'south' ? d.x : d.y;
+    if (centre - d.w / 2 < -0.5 || centre + d.w / 2 > wallLen + 0.5)
+      issues.push(err('door_off_wall', [d.id], `The ${itemLabel(d)} extends past the end of its wall`));
+    if (room.door && room.door.wall === d.wall) {
+      const a0 = room.door.offset, a1 = room.door.offset + room.door.width;
+      if (centre + d.w / 2 > a0 + 0.5 && centre - d.w / 2 < a1 - 0.5)
+        issues.push(err('door_overlap', [d.id], `The ${itemLabel(d)} overlaps the room door on the same wall`));
     }
   }
 
@@ -443,9 +553,9 @@ export function roomIssues(room) {
  * Builds a prefix sum over the door's cell grid once, so a candidate checks one rectangle
  * instead of scanning every cell (228 cells for an 85 cm door).
  */
-function doorIndex(room) {
-  const d = room.door;
-  const cells = doorCells(room);
+function doorIndex(room, door = room.door) {
+  const d = door;
+  const cells = doorCells(room, d);
   if (!cells || !d || !cells.length) return null;
   const hingeAlong = d.hinge === 'high' ? d.offset + d.width : d.offset;
   const alongSign = d.hinge === 'high' ? -1 : 1;
@@ -502,10 +612,12 @@ function doorIndex(room) {
 export function findSpot(room, id, { step = 5 } = {}) {
   const target = room.items.find(i => i.id === id);
   if (!target) throw new Error(`There is no item with id "${id}".`);
-  if (target.locked) return { found: false, item: target, moved: false };
+  if (target.locked || groupLocked(room, target)) return { found: false, item: target, moved: false };
+  if (!isWallItem(target) && groupMembers(room, target).length > 1) return { found: false, item: target, moved: false };
   const skip = i => i.type === 'rug' || isPerson(i) || isWallItem(i) || isElevated(i);
   const others = room.items.filter(i => i.id !== id).map(o => ({ type: o.type, fp: footprint(o), skip: skip(o) }));
-  const doorHit = doorIndex(room);
+  const doorList = (Array.isArray(room.doors) && room.doors.length ? room.doors : (room.door ? [room.door] : [])).concat(doorItemRecords(room));
+  const doorHits = doorList.map(d => doorIndex(room, d)).filter(Boolean);
   const rotations = [0, 90, 180, 270].map(k => (target.rotation + k) % 360);
   const isRug = target.type === 'rug', isTv = target.type === 'tv', isStand = target.type === 'tv_stand', isWall = isWallItem(target);
   const wallOthers = isWall ? room.items.filter(i => i.id !== id && isWallItem(i) && i.wall === target.wall).map(i => ({ type: i.type, fp: footprint(i) })) : [];
@@ -552,7 +664,7 @@ export function findSpot(room, id, { step = 5 } = {}) {
         } else if (fp.x0 < -0.5 || fp.y0 < -0.5 || fp.x1 > room.width + 0.5 || fp.y1 > room.depth + 0.5) continue;
         if (roomShape && !isWall && !footprintInRoom(room, fp)) continue;
         if (!isRug && !isWall && !isElevated(target)) {
-          if (doorHit && doorHit(fp)) continue;
+          if (doorHits.some(hit => hit(fp))) continue;
           let bad = false;
           for (const o of solids) {
             if (isTv && o.type === 'tv_stand') continue;

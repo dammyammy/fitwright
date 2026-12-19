@@ -53,7 +53,7 @@ export async function handleApi(req, res, url) {
     }
     const body = await readBody(req);
     const result = await ask({ room: body.room, message: body.message, history: body.history });
-    json(res, 200, { room: result.room, reply: result.reply, trace: result.trace, model: result.model, usage: result.usage });
+    json(res, 200, { room: result.room, reply: result.reply, trace: result.trace, steps: result.steps || [], ...(result.photo ? { photo: result.photo } : {}), model: result.model, usage: result.usage });
     return true;
   }
   if (req.method === 'POST' && url.pathname === '/api/spot') {

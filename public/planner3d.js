@@ -11,7 +11,7 @@ import {loop,onDown} from './planner/interact.js';
 import {goView,showHint} from './planner/views.js';
 import {renderCatalog,renderWalls,rebuildAll,openChecks,closeChecks,toast,renderInspector,renderItemList} from './planner/ui.js';
 import {addItem,closeMenus,rotate,duplicate,removeSel,afterItemChange} from './planner/actions.js';
-import {onSceneChange,enterPhoto,exitPhoto,photoFrame} from './planner/photo.js';
+import {onSceneChange,enterPhoto,exitPhoto,photoFrame,renderPhoto} from './planner/photo.js';
 
 // Wire the callbacks higher layers need, then create the camera controls (pointerdown before OrbitControls).
 Object.assign(hooks,{rebuildAll,toast,onSceneChange,updateSelHelper,rotate,duplicate,removeSel,afterItemChange,renderInspector,renderItemList,showHint,exitPhoto,photoFrame});
@@ -56,4 +56,5 @@ window.__fitwrightPlanner={
   addFitItem(type,extra){addItem(type,extra)},
   toDec(){return room()},
   get selectedId(){return S.selectedId},
+  renderPhoto,
 };

@@ -154,7 +154,13 @@ async function sendPrompt(text) {
     }
     history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply }].slice(-8);
     lastAsk = data;
-    if (data.room) {
+    if (Array.isArray(data.steps) && data.steps.length) {
+      // One checkpoint per mutating tool call, so Undo steps back through the AI's changes.
+      for (const step of data.steps) {
+        if (step && step.room) planner.setDecRoom(fromFitPreserving(step.room, planner.toDec()));
+      }
+      renderVerdict();
+    } else if (data.room) {
       planner.setDecRoom(fromFitPreserving(data.room, planner.toDec()));
       renderVerdict();
     }
@@ -165,6 +171,14 @@ async function sendPrompt(text) {
     const div = pushMessage('assistant', data.reply || 'Done.', traceDetails(data.trace || []));
     div.append(meta);
     scrollMessages();
+    if (data.photo && data.photo.requested) {
+      const note = pushMessage('assistant', 'Rendering a photo of the room…');
+      note.classList.add('thinking');
+      const result = planner.renderPhoto ? await planner.renderPhoto({ samples: data.photo.samples || 64 }) : { ok: false, error: 'Photo rendering is not available in this planner.' };
+      note.remove();
+      if (result.ok) pushMessage('assistant', `Photo rendered (${result.samples} passes) and saved as a PNG.`);
+      else pushMessage('error', result.error || 'Could not render the photo.');
+    }
   } catch (e) {
     pending.remove();
     pushMessage('error', `Could not reach the server: ${e.message}`);

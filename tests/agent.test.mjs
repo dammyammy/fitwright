@@ -43,7 +43,7 @@ test('ask executes tool calls in order and returns the updated room', async () =
   assert.equal(calls[0].url, 'https://nexus.example.test/v1/chat/completions');
   assert.equal(calls[0].headers.Authorization, 'Bearer test-key');
   assert.equal(calls[0].body.model, 'auto');
-  assert.equal(calls[0].body.tools.length, 7);
+  assert.equal(calls[0].body.tools.length, 15);
   assert.equal(calls[1].body.messages.filter(m => m.role === 'tool').length, 2);
   assert.equal(out.room.width, 300);
   assert.equal(out.room.items.length, 1);
@@ -157,4 +157,31 @@ test('CLIPROXY_URL derives the /v1 base and nexus-auto model when NEXUS_BASE_URL
   assert.equal(calls[0].url, 'http://proxy.test:8317/v1/chat/completions');
   assert.equal(calls[0].body.model, 'nexus-auto');
   assert.equal(calls[0].headers.Authorization, 'Bearer k');
+});
+
+test('ask returns one step per mutating tool call and a photo request without a step', async () => {
+  const { fetchImpl } = scripted([
+    reply({ content: null, tool_calls: [
+      { id: 'c1', type: 'function', function: { name: 'set_room', arguments: '{"width":300,"depth":280}' } },
+      { id: 'c2', type: 'function', function: { name: 'add_item', arguments: '{"type":"bed_king","x":150,"y":80}' } },
+      { id: 'c3', type: 'function', function: { name: 'check_fit', arguments: '{}' } },
+      { id: 'c4', type: 'function', function: { name: 'move_item', arguments: '{"id":"nope","x":10}' } },
+      { id: 'c5', type: 'function', function: { name: 'request_photo', arguments: '{"samples":32}' } },
+    ] }),
+    reply({ content: 'Placed the bed and started a photo.' }),
+  ]);
+  const out = await ask({ room: defaultRoom(), message: 'bed and a photo', env, fetchImpl });
+  assert.deepEqual(out.steps.map(s => s.name), ['set_room', 'add_item']);
+  assert.equal(out.steps[0].room.width, 300);
+  assert.equal(out.steps[0].room.items.length, 0);
+  assert.equal(out.steps[1].room.items.length, 1);
+  assert.equal(out.room.items.length, 1);
+  assert.deepEqual(out.photo, { requested: true, samples: 32 });
+});
+
+test('ask omits photo when no render was requested', async () => {
+  const { fetchImpl } = scripted([reply({ content: 'ok' })]);
+  const out = await ask({ room: defaultRoom(), message: 'hi', env, fetchImpl });
+  assert.equal(out.photo, undefined);
+  assert.deepEqual(out.steps, []);
 });

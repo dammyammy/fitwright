@@ -22,7 +22,7 @@ export const FIT_TYPE_ROWS=[
   ['soundbar','soundbar','soundbar'],['speaker','speaker','speaker'],['subwoofer','subwoofer','subwoofer'],['tower_speaker','tower','tower'],['bookshelf_speaker','bookshelf','bookshelf'],
   ['table_lamp','tablelamp','tablelamp'],['floor_lamp','lamp','lamp'],['wall_art','art','art'],
   ['rug','rug','rug'],['plant','plant','plant'],['christmas_tree','xmastree','xmastree'],['wreath','wreath','wreath'],['gifts','gifts','gifts'],
-  ['window','window','window'],['opening','opening','opening'],
+  ['window','window','window'],['opening','opening','opening'],['door','door','door'],
   ['man','man','man'],['woman','woman','woman'],
 ];
 export const FIT_TO_DEC=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d])=>[f,d]));
@@ -35,7 +35,7 @@ export const FIT_GROUPS=[
   ['Bedroom',['bed_double','bed_king','single_bed','crib']],
   ['TV & sound',['tv','soundbar','speaker','subwoofer','tower_speaker','bookshelf_speaker']],
   ['Decor',['rug','plant','floor_lamp','table_lamp','wall_art','christmas_tree','wreath','gifts']],
-  ['Doors & windows',['window','opening']],
+  ['Doors & windows',['window','opening','door']],
   ['People',['man','woman']],
 ];
 export const FIT_ICON=Object.fromEntries(FIT_TYPE_ROWS.map(([f,,i])=>[f,i]));
@@ -46,6 +46,34 @@ export const SIDE_TO_WALL={n:'north',s:'south',w:'west',e:'east'};
 export function mk(type,x,z,rot,extra){return makeItem(type,x,z,rot,extra,uid)}
 
 export const roomDefaults=r=>{Object.assign(r,{shape:r.shape&&['cut','l','round'].includes(r.shape.kind)?r.shape:null,lower:/^#[0-9a-f]{6}$/i.test(r.lower||'')?r.lower:null,split:r.split||1,paints:r.paints&&typeof r.paints==='object'?r.paints:{},trim:r.trim||'#f4f4f1',decor:DECOR_KEYS.includes(r.decor)?r.decor:'none',rail:r.rail||.9,crown:!!r.crown,floor:FLOORS[r.floor]?r.floor:(LEGACY_FLOORS[r.floor]||'pale-oak')});r.floorPattern=floorPattern(r.floor,r.floorPattern);return r}
+
+// Planner paint keys are compass sides (n/e/s/w); the fit format uses wall names (north/east/...).
+const PAINT_TO_SIDE=WALL_TO_SIDE, SIDE_TO_PAINT=SIDE_TO_WALL;
+const fitFinishes=fit=>{
+  const out={};
+  if(/^#[0-9a-f]{6}$/i.test(fit.wall||''))out.wall=fit.wall.toLowerCase();
+  if(/^#[0-9a-f]{6}$/i.test(fit.lower||''))out.lower=fit.lower.toLowerCase();
+  if(Number.isFinite(fit.split))out.split=fit.split/100;
+  if(fit.paints&&typeof fit.paints==='object'){
+    out.paints={};
+    for(const [k,v] of Object.entries(fit.paints)){
+      const side=PAINT_TO_SIDE[k];
+      if(!side||!v||typeof v!=='object'||!/^#[0-9a-f]{6}$/i.test(v.wall||''))continue;
+      out.paints[side]={wall:v.wall.toLowerCase(),lower:/^#[0-9a-f]{6}$/i.test(v.lower||'')?v.lower.toLowerCase():null};
+    }
+  }
+  if(/^#[0-9a-f]{6}$/i.test(fit.trim||''))out.trim=fit.trim.toLowerCase();
+  if(DECOR_KEYS.includes(fit.decor))out.decor=fit.decor;
+  if(Number.isFinite(fit.rail))out.rail=fit.rail/100;
+  if(typeof fit.crown==='boolean')out.crown=fit.crown;
+  if(FLOORS[fit.floor]||LEGACY_FLOORS[fit.floor])out.floor=FLOORS[fit.floor]?fit.floor:LEGACY_FLOORS[fit.floor];
+  if(fit.floorPattern)out.floorPattern=fit.floorPattern;
+  return out;
+};
+const toFitFinishes=r=>({
+  wall:r.wall,lower:r.lower??null,split:Math.round((r.split??1)*100),paints:Object.fromEntries(Object.entries(r.paints||{}).map(([k,v])=>[SIDE_TO_PAINT[k]||k,v])),
+  trim:r.trim,decor:r.decor,rail:Math.round((r.rail??.9)*100),crown:r.crown,floor:r.floor,floorPattern:r.floorPattern,
+});
 
 export function fitTypeOf(it){if(it.fitType&&FIT_CATALOGUE[it.fitType])return it.fitType;if(it.type==='bed2')return it.w>=1.8?'bed_king':'bed_double';if(it.type==='bed1')return it.w>=1.2?'crib':'single_bed';if(it.type==='chair')return 'dining_chair';return DEC_TO_FIT[it.type]||null}
 
@@ -91,7 +119,8 @@ function wallSpot(f,W,L){
 
 export function fromFit(fit){
   const W=fit.width/100,L=fit.depth/100,H=fit.height/100;
-  const r={id:'fit',name:'My room',w:W,l:L,h:H,wall:'#e9e2d3',floor:'pale-oak',trim:'#f4f4f1',decor:'none',rail:.9,crown:false,floorPattern:null,items:[]};
+  const r={id:'fit',name:'My room',w:W,l:L,h:H,wall:'#efede7',floor:'pale-oak',trim:'#f4f4f1',decor:'none',rail:.9,crown:false,floorPattern:null,items:[]};
+  Object.assign(r,fitFinishes(fit));
   roomDefaults(r);
   const shape=shapeFromFit(fit.shape);
   if(shape)r.shape=shape;
@@ -115,21 +144,34 @@ export function fromFit(fit){
     it.id=f.id;it.fitType=f.type;if(f.name)it.name=f.name;
     if(f.locked===true)it.locked=true;
     if(typeof f.group==='string'&&f.group.trim())it.group=f.group.trim();
+    if(f.type==='door'){
+      it.elev=0;
+      if(['bifold','sliding','double'].includes(f.style))it.style=f.style;
+      if(['panel','full'].includes(f.glass))it.glass=f.glass;
+      if(f.swing==='out')it.swing='out';
+      if(f.hinge==='high'||f.hinge==='right')it.hinge=(f.wall==='north'||f.wall==='east')?'right':'left';
+      else if(f.hinge==='low'||f.hinge==='left')it.hinge=(f.wall==='north'||f.wall==='east')?'left':'right';
+      else it.hinge=null;
+    }
     decItems.push(it);
   }
-  const door=fit.door||{wall:'south',offset:40,width:85,swing:'in',hinge:'low'};
-  const side=WALL_TO_SIDE[door.wall]||'s',wallLen=(side==='n'||side==='s')?W:L;
-  const alongWall=(side==='s'||side==='w')?wallLen-(door.offset/100+door.width/200):(door.offset/100+door.width/200);
-  const dw=door.width/100;
-  const hinge=(side==='n'||side==='e')?(door.hinge==='high'?'right':'left'):(door.hinge==='high'?'left':'right');
-  let dx,dz,drot;
-  if(side==='n'){dx=alongWall-W/2;dz=-L/2;drot=0}
-  else if(side==='e'){dx=W/2;dz=alongWall-L/2;drot=90}
-  else if(side==='s'){dx=W/2-alongWall;dz=L/2;drot=180}
-  else{dx=-W/2;dz=L/2-alongWall;drot=270}
-  const dit=mk('door',dx,dz,drot,{w:dw,h:Math.max(1.8,Math.min(H-.1,2.05))});
-  dit.side=side;if(door.swing==='out')dit.swing='out';dit.hinge=hinge;dit.elev=0;
-  decItems.push(dit);
+  // The main room door comes from fit.door; extra doors are items in the list above.
+  {
+    const door=fit.door||{wall:'south',offset:40,width:85,swing:'in',hinge:'low'};
+    const side=WALL_TO_SIDE[door.wall]||'s',wallLen=(side==='n'||side==='s')?W:L;
+    const alongWall=(side==='s'||side==='w')?wallLen-(door.offset/100+door.width/200):(door.offset/100+door.width/200);
+    const dw=door.width/100;
+    const hinge=(side==='n'||side==='e')?(door.hinge==='high'?'right':'left'):(door.hinge==='high'?'left':'right');
+    let dx,dz,drot;
+    if(side==='n'){dx=alongWall-W/2;dz=-L/2;drot=0}
+    else if(side==='e'){dx=W/2;dz=alongWall-L/2;drot=90}
+    else if(side==='s'){dx=W/2-alongWall;dz=L/2;drot=180}
+    else{dx=-W/2;dz=L/2-alongWall;drot=270}
+    const dit=mk('door',dx,dz,drot,{w:dw,h:Math.max(1.8,Math.min(H-.1,2.05))});
+    dit.side=side;if(door.swing==='out')dit.swing='out';dit.hinge=hinge;dit.elev=0;
+    dit.fitDoor=true;
+    decItems.push(dit);
+  }
   r.items=decItems;
   settleRoom(r);
   return r;
@@ -137,22 +179,26 @@ export function fromFit(fit){
 
 /**
  * Run the AI's room change without losing what the planner can do and chat cannot.
- * `current` is the planner room before the edit: its paints, trim, decor, floor, shape, and any planner-only
- * pieces (or pieces the AI did not name) are kept; the AI's items win where both name the same id.
+ * `current` is the planner room before the edit: its name, shape and any planner-only pieces
+ * (or pieces the AI did not name) are kept; fit-provided finishes, doors and items win.
  */
 export function fromFitPreserving(fit,current){
   const next=fromFit(fit);
   if(!current||typeof current!=='object')return next;
-  for(const k of ['name','wall','lower','split','paints','trim','decor','rail','crown','floor','floorPattern'])
-    if(current[k]!==undefined)next[k]=structuredClone(current[k]);
+  next.name=current.name||next.name;
   if(!fit.shape&&current.shape)next.shape=structuredClone(current.shape);
   const aiIds=new Set(next.items.map(i=>i.id));
-  const doorId=next.items.find(i=>i.type==='door')?.id;
+  // Keep the planner's main door identity on the derived main door.
+  const prevMain=(current.items||[]).find(i=>i.type==='door'&&i.fitDoor);
+  const nextMain=next.items.find(i=>i.type==='door'&&i.fitDoor);
+  if(prevMain&&nextMain){nextMain.id=prevMain.id;if(prevMain.name)nextMain.name=prevMain.name;if(prevMain.locked)nextMain.locked=true;aiIds.add(prevMain.id)}
+  // fit.door is the main door; fit.items only lists extras, so an AI that removed an extra door must not
+  // get it back from the planner's previous room.
+  const fitDoorIds=new Set((fit.items||[]).filter(f=>f.type==='door').map(f=>f.id));
   for(const it of current.items||[]){
     if(aiIds.has(it.id))continue;
     if(!CATALOG_SPECS[it.type]&&!it.opaque)continue;
-    // The planner door comes from fit.door; a planner-only door item would duplicate it.
-    if(it.type==='door'&&doorId!==undefined)continue;
+    if(it.type==='door'&&!it.fitDoor&&!fitDoorIds.has(it.id))continue;
     if(it.opaque||isPlannerOnly(it))next.items.push(structuredClone(it));
   }
   settleRoom(next);
@@ -161,8 +207,11 @@ export function fromFitPreserving(fit,current){
 
 export function toFit(r){
   const W=r.w,L=r.l,H=r.h;
-  const items=[];let doorItem=null;
-  for(const it of r.items){if(it.opaque)continue;if(it.type==='door'){doorItem=it;continue}const t=fitTypeOf(it);if(!t)continue;
+  const items=[];
+  // One door is the room's main door (the fit `door` field); the rest go in `items`.
+  const mainDoor=r.items.find(i=>!i.opaque&&i.type==='door'&&i.fitDoor)||r.items.find(i=>!i.opaque&&i.type==='door')||null;
+  for(const it of r.items){if(it.opaque)continue;const t=fitTypeOf(it);if(!t)continue;
+    if(it===mainDoor)continue;
     const out={id:it.id,type:t};
     if(it.name)out.name=it.name;
     if(it.locked===true)out.locked=true;
@@ -183,9 +232,17 @@ export function toFit(r){
     }
     if(t==='tv')out.screen_inches=Math.round(it.size||55);
     else{out.w=cm(it.w);out.d=cm(it.d);out.h=cm(it.h)}
+    if(t==='door'){
+      if(['bifold','sliding','double'].includes(it.style))out.style=it.style;
+      if(['panel','full'].includes(it.glass))out.glass=it.glass;
+      if(it.swing==='out')out.swing='out';
+      out.hinge=(out.wall==='north'||out.wall==='east')?(it.hinge==='right'?'high':'low'):(it.hinge==='left'?'high':'low');
+    }
     items.push(out);
   }
+  // The main room door is the fit room's door field; extra door items are emitted in `items`.
   let door={wall:'south',offset:40,width:85,swing:'in',hinge:'low'};
+  const doorItem=mainDoor;
   if(doorItem){
     const dw=wallByKey(r,doorItem.side||'s'),side=sideOfWall(dw),wall=SIDE_TO_WALL[side]||'south',wallLen=(side==='n'||side==='s')?W:L;
     const al=dw?along(dw,doorItem.x,doorItem.z):0;
@@ -195,5 +252,5 @@ export function toFit(r){
     door={wall,offset,width,swing:doorItem.swing==='out'?'out':'in',hinge};
   }
   const shape=shapeToFit(r.shape);
-  return normalizeRoom({width:cm(W),depth:cm(L),height:cm(H),door,shape,items});
+  return normalizeRoom({width:cm(W),depth:cm(L),height:cm(H),door,shape,items,...toFitFinishes(r)});
 }

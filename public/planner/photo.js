@@ -43,3 +43,24 @@ export function photoFrame(moving){if(!S.photo)return false;if(!S.photo.pt)retur
     const url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=`${room().name.replace(/[^\w\- ]+/g,'').trim()||'Room'} photo.png`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Image saved')},'image/png')}
   return true}
 $('#photoBtn').addEventListener('click',enterPhoto);$('#photoDone').addEventListener('click',exitPhoto);$('#photoSave').addEventListener('click',()=>{if(S.photo)S.photo.save=true});
+
+/* Render a photo on request (from chat): enter photo mode, wait for the target samples, then save the PNG.
+   Resolves { ok: true, samples } or { ok: false, error } — never throws. */
+export async function renderPhoto({samples=64,timeoutMs=120000}={}){
+  try{
+    if(S.photo)exitPhoto();
+    await enterPhoto();
+    if(!S.photo||!S.photo.pt)return {ok:false,error:'This device can’t render photos. It needs WebGL 2 with float textures.'};
+    const target=Math.min(512,Math.max(1,Math.round(Number(samples)||64)));
+    const start=performance.now();
+    while(S.photo&&S.photo.pt&&S.photo.pt.samples<target){
+      if(performance.now()-start>timeoutMs)return {ok:false,error:'The photo render timed out before it finished.'};
+      await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,16)));
+    }
+    if(!S.photo||!S.photo.pt)return {ok:false,error:'Photo mode closed before the render finished.'};
+    const got=Math.floor(S.photo.pt.samples);
+    S.photo.save=true;
+    for(let i=0;i<20&&S.photo&&S.photo.save;i++)await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,16)));
+    return {ok:true,samples:got};
+  }catch(e){console.error(e);if(S.photo)exitPhoto();return {ok:false,error:'Could not render the photo.'}}
+}
