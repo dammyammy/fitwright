@@ -11,8 +11,9 @@ Built for the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026).
 ## Why it is different
 
 - **Measured verdicts, not model guesswork.** The assistant can only change the room through seven tools (`set_room`, `add_item`, `move_item`, `remove_item`, `find_spot`, `get_room`, `check_fit`). Every result is computed by `geometry.js`, a pure ES module shared between browser and server.
+- **Shapes, wall openings and locks.** Rooms can be rectangular, a rectangle with one clipped corner, an L, or round. Windows, openings, wall cabinets, art and wreaths sit on a named wall; a window may share a wall stretch with a door, and a 60 cm zone in front of an opening must stay clear. Raised pieces (soundbars, speakers, lamps, wall pieces) and people never count as floor obstacles. Any piece can be locked so later chat steps leave it alone, and floor pieces can be grouped to move and turn together.
 - **Two geometry engines, kept in sync.** The 3D planner (`plan-core.js`) computes detailed clearance, paint, floor and shape rules in the browser; Fitwright's `geometry.js` computes the chat/tool verdicts, and the browser converts between the two room formats. The verdict panel shows the shared `geometry.js` result; the 3D planner shows its own check panel.
-- **3D room, real furniture.** The planner is a full three.js room — drag, rotate, resize, wall paint, floors, room shapes, path-traced photo mode — with 22 furniture types.
+- **3D room, real furniture.** The planner is a full three.js room — drag, rotate, resize, wall paint, floors, room shapes, path-traced photo mode — with 51 catalogue types grouped into Seating, Tables, Storage, Kitchen, Bedroom, TV & sound, Decor, Doors & windows and People. Save the room to a JSON file and open it again later; chat changes keep the planner's paint, trim, decor and planner-only pieces.
 - **The model router is swappable.** Chat calls go to Nexus (`model: auto`), which routes to the right model per request. Nothing in the geometry or UI depends on which model served the turn.
 - **No build step, no framework, no npm dependencies.** Node 20+ server, vanilla ES modules, and three.js loaded from jsDelivr through an exact-version import map.
 
@@ -30,7 +31,7 @@ node server.mjs
 Without a provider configured the planner still works fully (drag, rotate, fit checks); only the chat box reports that Nexus is not configured.
 
 ```sh
-node --test tests/*.test.mjs   # 24 tests, geometry + agent loop
+node --test tests/*.test.mjs   # 41 tests, geometry + bridge + agent loop
 ```
 
 The chat endpoint (`POST /api/ask`) only accepts loopback clients in this build.
@@ -49,8 +50,10 @@ All measurements are centimetres from the back-left corner (x left→right, y ba
 
 | Check | Level | Rule |
 | --- | --- | --- |
-| Out of room | error | footprint must lie inside the room |
-| Overlap | error | solid footprints may not overlap (TV on its stand excepted) |
+| Out of room | error | footprint must lie inside the room, including the usable polygon of a shaped room |
+| Overlap | error | solid footprints may not overlap (TV on its stand excepted); raised pieces, people and wall pieces are excluded |
+| Wall overlap | error | two wall pieces on the same wall may not overlap (a window sharing a door is exempt) |
+| Blocked opening | error | no solid piece may sit in the 60 cm zone on the room side of a window or opening |
 | Door swing | error | nothing may sit inside the door's interior quarter-circle sector (hinge side, wall, swing direction and width all matter) |
 | TV support | error | a TV must sit within the width of a `tv_stand` footprint |
 | Too tall | warning | piece height above ceiling height |
@@ -58,11 +61,13 @@ All measurements are centimetres from the back-left corner (x left→right, y ba
 | Too close | warning | natural pairs have their own minimum: sofa/loveseat/armchair↔coffee 25 cm, dining chair↔table 15 cm, chair↔desk 15 cm, bed/crib↔side table 10 cm, sofa↔side table 10 cm, coffee↔side table 10 cm, bed↔dresser 30 cm |
 | TV viewing distance | warning | nearest seat to TV screen: recommended 1.6×–3.2× screen diagonal, ideal 2.3× |
 
+Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wall` (north, south, west, east) and an along-wall coordinate — `x` on north/south walls, `y` on west/east — and snap onto that wall facing into the room. A missing `wall` defaults to north; an unknown wall drops the item.
+
 `findSpot()` searches a 5 cm grid in four rotations for the nearest position that causes no errors and is what the **Find a spot** button and the `find_spot` tool use.
 
 ## Catalogue
 
-`sofa`, `loveseat`, `armchair`, `sectional`, `coffee`, `side_table`, `tv_stand`, `tv` (43/55/65/75/85″ and custom, computed from screen diagonal), `dining_table`, `dining_chair`, `desk`, `chair`, `bed_double`, `bed_king`, `wardrobe`, `dresser`, `bookshelf`, `rug`, `plant`, `floor_lamp`, `ottoman`, `crib`. Custom width/depth/height can be passed for any non-TV piece.
+51 types: `sofa`, `loveseat`, `armchair`, `sectional`, `coffee`, `side_table`, `tv_stand`, `tv` (50/55/75/85/100″ and custom, computed from screen diagonal), `dining_table`, `dining_chair`, `desk`, `chair`, `bed_double`, `bed_king`, `single_bed`, `crib`, `wardrobe`, `dresser`, `bookshelf`, `nightstand`, `rug`, `plant`, `floor_lamp`, `ottoman`, `recliner`, `end_table`, `sofa_table`, `counter`, `sink_unit`, `cooker`, `fridge`, `dishwasher`, `wall_cabinet`, `island`, `stool`, `fireplace`, `soundbar`, `speaker`, `subwoofer`, `tower_speaker`, `bookshelf_speaker`, `table_lamp`, `wall_art`, `christmas_tree`, `wreath`, `gifts`, `window`, `opening`, `man`, `woman`. Custom width/depth/height can be passed for any non-TV piece; `elev` raises a piece off the floor.
 
 ## Files
 
@@ -81,4 +86,4 @@ All measurements are centimetres from the back-left corner (x left→right, y ba
 
 - Nexus use: chat turns are routed through the Nexus Auto router (`nexus-auto` / `auto`); the served model name and token usage are shown in each reply and returned by `/api/ask`.
 - All geometry is local and deterministic; no room data leaves the machine except the model conversation.
-- Known limits: the chat/tools format is a single rectangular room with one door (the 3D planner also supports shaped rooms and paint, but those are not written back to the chat room format); no persistence beyond `localStorage`; chat endpoint is loopback-only; no multi-user accounts.
+- Known limits: the chat/tools format has one door and does not carry planner styling (paint, trim, decor) — the browser preserves the planner's styling and planner-only pieces across chat turns, but the tool payload itself is a plain room; no persistence beyond `localStorage` and room-file save/open; chat endpoint is loopback-only; no multi-user accounts or collaboration.
