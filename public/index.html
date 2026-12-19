@@ -99,7 +99,26 @@
       <button class="btn" id="photoBtn" aria-pressed="false" title="Render a photo-quality picture of this view"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 5h2.5L6 3h4l1.5 2H14v8H2z"/><circle cx="8" cy="9" r="2.5"/></svg>Photo</button>
       <button class="btn" id="previewBtn" aria-pressed="false" title="Expand the room to fill the window"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5L7 9"/></svg><span class="lbl">Preview</span></button>
     </div>
-    <div class="hud bl"><span class="hint" id="hint"></span></div>
+    <div class="hud bl"><div class="wright" id="wright" data-wright="ready" role="button" tabindex="0" aria-label="Wright — what to look at" title="Wright — silent guide: the glow shows what the planner is doing">
+      <svg class="w-mark" viewBox="-130 -92 260 184" focusable="false">
+        <defs><radialGradient id="wright-body" cx=".33" cy=".23" r=".85">
+          <stop offset="0" stop-color="var(--wright-b1)"/><stop offset=".3" stop-color="var(--wright-b2)"/><stop offset=".68" stop-color="var(--wright-b3)"/><stop offset=".9" stop-color="var(--wright-b4)"/><stop offset="1" stop-color="var(--wright-b5)"/>
+        </radialGradient></defs>
+        <ellipse class="w-halo" rx="115" ry="82"/>
+        <g class="w-ring w-ring-a"><ellipse rx="86" ry="29"/><circle class="w-node" cx="86" r="4.6"/></g>
+        <g class="w-ring w-ring-b"><ellipse rx="86" ry="29"/><circle class="w-node" cx="-86" r="4.6"/></g>
+        <path class="w-outline" d="M-85 39V-43H86V39H42M-85 39H-41M53 -43V-14H86"/>
+        <path class="w-body" d="M-47 -5Q-47 -16 -37 -24L-12 -45Q0 -55 12 -45L37 -24Q47 -16 47 -5V22Q47 43 25 44H-25Q-47 43 -47 22Z"/>
+        <path class="w-shine" d="M-40 -9Q-39 -16 -29 -23L-8 -40Q0 -46 8 -40"/>
+        <path class="w-sheen" d="M-42 15Q-8 44 43 -7Q36 36 13 37Q-33 42 -42 15"/>
+        <rect class="w-eye w-eye-a" x="-17" y="-5" width="8" height="16" rx="4"/>
+        <rect class="w-eye w-eye-b" x="9" y="-5" width="8" height="16" rx="4"/>
+        <g class="w-frame"><path d="M-74 -46V-34M-74 -46h12M74 -46V-34M74 -46H62M-74 46V34M-74 46h12M74 46V34M74 46H62"/></g>
+        <path class="w-spark" d="M59 -57Q60 -39 76 -39Q60 -38 59 -21Q58 -38 42 -39Q58 -40 59 -57"/>
+        <g class="w-badge"><circle cx="52" cy="-32" r="20"/><text x="52" y="-24.5">?</text></g>
+        <g class="w-check"><path d="M-16 2L-3 15L21 -11"/></g>
+      </svg>
+    </div><span class="hint" id="hint"></span></div>
     <div class="hud br"><span class="chip size-chip" id="roomChip"></span><button class="status-pill" id="checksBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="checks"></button></div>
     <div class="checks" id="checks" hidden role="dialog" aria-label="Things to check"><div class="checks-head"><div><b id="checksTitle">To fix</b><br><small>Pick one to see it in the room.</small></div><button class="btn sm" id="checksClose" type="button">Close</button></div><ul id="checksList"></ul></div>
     <div class="hud photo-bar" id="photoBar" hidden><span id="photoMsg" aria-live="polite"></span><button class="btn" id="photoSave" type="button" disabled>Save image</button><button class="btn primary" id="photoDone" type="button">Done</button></div>

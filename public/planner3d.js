@@ -12,9 +12,10 @@ import {goView,showHint} from './planner/views.js';
 import {renderCatalog,renderWalls,rebuildAll,openChecks,closeChecks,toast,renderInspector,renderItemList} from './planner/ui.js';
 import {addItem,closeMenus,rotate,duplicate,removeSel,afterItemChange} from './planner/actions.js';
 import {onSceneChange,enterPhoto,exitPhoto,photoFrame,renderPhoto} from './planner/photo.js';
+import {wrightSaved} from './planner/wright.js';
 
 // Wire the callbacks higher layers need, then create the camera controls (pointerdown before OrbitControls).
-Object.assign(hooks,{rebuildAll,toast,onSceneChange,updateSelHelper,rotate,duplicate,removeSel,afterItemChange,renderInspector,renderItemList,showHint,exitPhoto,photoFrame});
+Object.assign(hooks,{rebuildAll,toast,onSceneChange,updateSelHelper,rotate,duplicate,removeSel,afterItemChange,renderInspector,renderItemList,showHint,exitPhoto,photoFrame,saved:wrightSaved});
 setRugAO(AO.rug);
 initControls(onDown);
 

@@ -14,6 +14,7 @@ import {buildRoom,buildWalls,invalidate,resize} from './stage.js';
 import {placeMesh,syncItems,clampItem} from './items.js';
 import {renderTabs,renderRoomPanel,paintNow,setPaint,filterCatalog,CAT_COLLAPSED_KEY,renderCatalogDims,renderItemList,updateChip,renderChecks,openChecks,closeChecks,focusItem,renderInspector,renderUnits,renderWalls,rebuildAll,applyTheme,toast,updateClearance,fitSpotMessage} from './ui.js';
 import {goView,showHint} from './views.js';
+import {wrightSaved} from './wright.js';
 
 /* ---------- actions ---------- */
 export function afterItemChange(){syncItems();computeDims();updateClearance();renderItemList();updateChip();refreshSelColor();save()}
@@ -167,7 +168,7 @@ document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey;
   if(mv){e.preventDefault();if(isLocked(it)){lockedHint(it);return}checkpoint();moveTogether(room(),it,...mv);afterItemChange()}});
 
 /* ---------- room file save / load ---------- */
-$('#saveFileBtn').addEventListener('click',()=>{closeMenus();const fit=toFit();const blob=new Blob([JSON.stringify(fit,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='fitwright-room.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Saved the room to a file')});
+$('#saveFileBtn').addEventListener('click',()=>{closeMenus();const fit=toFit();const blob=new Blob([JSON.stringify(fit,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='fitwright-room.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);wrightSaved();toast('Saved the room to a file')});
 $('#loadFileBtn').addEventListener('click',()=>{closeMenus();$('#loadFileInput').click()});
 $('#loadFileInput').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];e.target.value='';if(!file)return;
   try{const raw=JSON.parse(await file.text());if(!raw||typeof raw!=='object')throw new Error('That file is not a room');checkpoint();S.selectedId=null;store.rooms=[fromFit(normalizeRoom(raw))];store.current=0;hooks.rebuildAll();save();toast('Opened the room file',UNDO)}

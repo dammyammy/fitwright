@@ -1,6 +1,7 @@
 /* Fitwright chat + geometry verdict glue around the 3D planner (planner3d.js). */
 import { normalizeRoom, roomIssues } from '/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
+import { wrightBusy } from '/planner/wright.js';
 
 const $ = id => document.getElementById(id);
 let planner = null;
@@ -135,6 +136,7 @@ async function sendPrompt(text) {
   const message = text.trim();
   if (!message) return;
   sending = true;
+  wrightBusy('ai', true);
   const sendBtn = $('send');
   if (sendBtn) sendBtn.disabled = true;
   pushMessage('user', message);
@@ -184,6 +186,7 @@ async function sendPrompt(text) {
     pushMessage('error', `Could not reach the server: ${e.message}`);
   } finally {
     sending = false;
+    wrightBusy('ai', false);
     if (sendBtn) sendBtn.disabled = false;
     const prompt = $('prompt');
     if (prompt) prompt.focus();

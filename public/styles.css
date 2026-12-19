@@ -7,16 +7,29 @@
   --font-display:"Bricolage Grotesque","Avenir Next",system-ui,sans-serif;
   --font-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  /* Wright, the silent companion: warm-paper glow instead of the reference orb's cool blue */
+  --wright-b1:#fffdf8; --wright-b2:#f4ddd2; --wright-b3:#e89b73; --wright-b4:#c9552c; --wright-b5:#a3421e;
+  --wright-halo:color-mix(in srgb,var(--accent) 24%,transparent);
+  --wright-ring:#a24424; --wright-node:#c9552c; --wright-eye:#1d2733; --wright-stroke:#fffdf8; --wright-line:#1d2733;
+  --wright-ask:#d99a2b; --wright-ask-ink:#5c3d10;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#171b21; --panel:#1f242c; --sunken:#1a1f26; --ink:#ece8df; --muted:#a3a095; --line:#363b43;
   --accent:#e57a52; --accent-soft:#3a241b; --accent-ink:#1a0f0a; --warn:#e8b25a; --warn-soft:#3a2c16; --ok:#63b886;
   --scene:#23282f; --slab:#343a42; --hud:rgba(31,36,44,.92); color-scheme:dark;
+  --wright-b1:#f2ded2; --wright-b2:#e2a37e; --wright-b3:#e57a52; --wright-b4:#b5562f; --wright-b5:#7c3717;
+  --wright-halo:color-mix(in srgb,var(--accent) 34%,transparent);
+  --wright-ring:#e57a52; --wright-node:#f0a680; --wright-eye:#1a0f0a; --wright-stroke:#171b21; --wright-line:#a3a095;
+  --wright-ask:#e8b25a; --wright-ask-ink:#3a2c16;
 }}
 :root[data-theme="dark"]{
   --bg:#171b21; --panel:#1f242c; --sunken:#1a1f26; --ink:#ece8df; --muted:#a3a095; --line:#363b43;
   --accent:#e57a52; --accent-soft:#3a241b; --accent-ink:#1a0f0a; --warn:#e8b25a; --warn-soft:#3a2c16; --ok:#63b886;
   --scene:#23282f; --slab:#343a42; --hud:rgba(31,36,44,.92); color-scheme:dark;
+  --wright-b1:#f2ded2; --wright-b2:#e2a37e; --wright-b3:#e57a52; --wright-b4:#b5562f; --wright-b5:#7c3717;
+  --wright-halo:color-mix(in srgb,var(--accent) 34%,transparent);
+  --wright-ring:#e57a52; --wright-node:#f0a680; --wright-eye:#1a0f0a; --wright-stroke:#171b21; --wright-line:#a3a095;
+  --wright-ask:#e8b25a; --wright-ask-ink:#3a2c16;
 }
 html{height:100%;box-sizing:border-box}
 *,*::before,*::after{box-sizing:inherit}
@@ -232,6 +245,58 @@ button{cursor:pointer}
 .status-pill.bad:hover{background:var(--warn-soft)}
 .status-pill:not(.bad){cursor:default}
 .hint{transition:opacity .6s}.hint.faded{opacity:0;pointer-events:none}
+/* ---------- Wright, the silent companion ----------
+   An orb that speaks only in glow and motion, in the paper-and-terracotta palette rather than the
+   reference sheet's cool blue. It sits beside the hint line in the bottom-left corner of the room and
+   mirrors what the planner is doing: a breathing halo when ready, corner brackets when a piece is
+   picked, a traced room outline while the model or the renderer works, crossing rings on a view
+   change, a gold ? while the geometry engine has something to fix, a check when the room saves.
+   Wright never speaks and never judges; the geometry engine stays the only judge. */
+.hud.bl{pointer-events:none}
+.wright{pointer-events:auto;width:64px;height:46px;flex:none;display:grid;place-items:center;border-radius:12px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.wright:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.w-mark{width:60px;height:42px;overflow:visible;display:block;filter:drop-shadow(0 2px 7px color-mix(in srgb,var(--accent) 38%,transparent))}
+.w-halo{fill:var(--wright-halo);transform-box:fill-box;transform-origin:center;animation:w-breathe 4s ease-in-out infinite}
+@keyframes w-breathe{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
+.w-ring-a{transform:rotate(-22deg)}.w-ring-b{transform:rotate(22deg)}
+.w-ring ellipse{fill:none;stroke:var(--wright-ring);stroke-width:1.5}
+.w-node{fill:var(--wright-node)}
+.w-body{fill:url(#wright-body);stroke:var(--wright-stroke);stroke-width:2}
+.w-shine{fill:none;stroke:var(--wright-stroke);stroke-opacity:.8;stroke-width:4;stroke-linecap:round}
+.w-sheen{fill:var(--wright-stroke);opacity:.22}
+.w-eye{fill:var(--wright-eye)}
+.w-spark{fill:var(--wright-node);animation:w-twinkle 4s ease-in-out infinite}
+@keyframes w-twinkle{0%,100%{opacity:.7}50%{opacity:1}}
+.w-outline{fill:none;stroke:var(--wright-line);stroke-width:1.7;stroke-linecap:round;stroke-dasharray:620;opacity:0}
+.w-frame{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round;opacity:0}
+.w-badge,.w-check{opacity:0}
+.w-badge{transform-box:fill-box;transform-origin:center}
+.w-badge circle{fill:var(--wright-ask);stroke:var(--wright-stroke);stroke-width:3}
+.w-badge text{font:700 24px var(--font-display);fill:var(--wright-ask-ink);text-anchor:middle}
+.w-check path{fill:none;stroke:var(--ok);stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:54}
+[data-wright="drafting"] .w-outline{opacity:1;animation:w-trace 1.6s linear infinite}
+[data-wright="drafting"] .w-ring,[data-wright="drafting"] .w-spark,[data-wright="drafting"] .w-halo{opacity:0;animation:none}
+[data-wright="drafting"] .w-body{fill:color-mix(in srgb,var(--accent) 14%,var(--panel))}
+@keyframes w-trace{from{stroke-dashoffset:620}to{stroke-dashoffset:0}}
+[data-wright="selected"] .w-frame{animation:w-frame .2s ease-out forwards}
+@keyframes w-frame{from{opacity:0}to{opacity:1}}
+[data-wright="comparing"] .w-ring-a{animation:w-cross-a .44s cubic-bezier(.2,.8,.3,1)}
+[data-wright="comparing"] .w-ring-b{animation:w-cross-b .44s cubic-bezier(.2,.8,.3,1)}
+@keyframes w-cross-a{from{transform:rotate(-70deg)}to{transform:rotate(-22deg)}}
+@keyframes w-cross-b{from{transform:rotate(70deg)}to{transform:rotate(22deg)}}
+[data-wright="ask"] .w-badge{animation:w-pop .18s ease-out forwards}
+[data-wright="ask"] .w-halo{animation-duration:1.5s;fill:color-mix(in srgb,var(--wright-ask) 30%,transparent)}
+@keyframes w-pop{from{opacity:0;transform:scale(.4)}60%{opacity:1;transform:scale(1.08)}to{opacity:1;transform:scale(1)}}
+[data-wright="saved"] .w-check{animation:w-check .9s ease forwards}
+@keyframes w-check{0%{opacity:0;stroke-dashoffset:54}15%{opacity:1;stroke-dashoffset:54}45%{stroke-dashoffset:0}70%{opacity:1}100%{opacity:0;stroke-dashoffset:0}}
+@media (prefers-reduced-motion: reduce){
+  .w-halo,.w-spark{animation:none}
+  [data-wright="drafting"] .w-outline{animation:none;stroke-dasharray:none}
+  [data-wright="comparing"] .w-ring-a,[data-wright="comparing"] .w-ring-b{animation:none}
+  [data-wright="ask"] .w-badge{animation:none;opacity:1}
+  [data-wright="saved"] .w-check{animation:none;opacity:1}
+  [data-wright="selected"] .w-frame{animation:none;opacity:1}
+}
 .selbar{position:absolute;left:0;top:0;display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:0 8px 24px rgba(10,14,20,.18);z-index:12}
 .selbar[hidden]{display:none}
 .selbar .sb-name{font-size:12.5px;font-weight:600;padding:0 8px 0 6px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -494,7 +559,8 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
   .app{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "right" "left"}
   .stage{height:62vh;min-height:360px}
   .left,.right{overflow:visible}
-  .bl{display:none}
+  .bl .hint{display:none}
+  .wright{width:56px;height:40px}.w-mark{width:52px;height:37px}
 }
 @media (max-width: 520px){
   .fstat span{display:none}

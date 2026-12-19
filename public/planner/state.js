@@ -13,7 +13,7 @@ export const store={unit:'cm',current:0,rooms:[fromFit(loadFitRoom())]};
 export const toFit=()=>toFitRoom(room());
 let onRoomChange=null;
 export function setRoomChange(fn){onRoomChange=fn}
-export function save(){if(SHARED)return;let fit;try{fit=toFit();localStorage.setItem('fitwright.room.v1',JSON.stringify(fit))}catch(e){}if(typeof onRoomChange==='function')onRoomChange(fit||toFit())}
+export function save(){if(SHARED)return;let fit;try{fit=toFit();localStorage.setItem('fitwright.room.v1',JSON.stringify(fit))}catch(e){}if(typeof onRoomChange==='function')onRoomChange(fit||toFit());if(typeof hooks.saved==='function')hooks.saved()}
 export const room=()=>store.rooms[store.current];
 export const getItem=id=>room().items.find(i=>i.id===id);
 // Mutable UI state shared across modules. One object so each field has a single owner and modules can read or set it.

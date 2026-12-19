@@ -32,6 +32,7 @@ const publicFiles = {
   '/planner/ui.js': ['public/planner/ui.js', 'text/javascript; charset=utf-8'],
   '/planner/actions.js': ['public/planner/actions.js', 'text/javascript; charset=utf-8'],
   '/planner/photo.js': ['public/planner/photo.js', 'text/javascript; charset=utf-8'],
+  '/planner/wright.js': ['public/planner/wright.js', 'text/javascript; charset=utf-8'],
   '/logo.svg': ['public/logo.svg', 'image/svg+xml; charset=utf-8'],
 };
 

@@ -11,6 +11,7 @@ import {dimLines,dims,LOCK_ICON,members,isLocked,computeDims,refreshSelColor} fr
 import {scene,slabMat,grid,planCam,activeCam,controls,buildRoom,invalidate,resize,framePlan} from './stage.js';
 import {tweenTo,goView} from './views.js';
 import {syncItems} from './items.js';
+import {wrightRoom} from './wright.js';
 
 
 /* ---------- theme ---------- */
@@ -97,6 +98,7 @@ export function updateChip(){const r=room(),n=S.problems.length,b=$('#checksBtn'
   b.textContent=n?`${n} ${n===1?'thing':'things'} to fix`:'All clear';b.classList.toggle('bad',!!n);b.setAttribute('aria-disabled',String(!n));
   b.title=n?'See what to fix':'No clashes, blocked doors, windows or walkways';
   const tc=$('#tabChecks');if(tc){tc.textContent=n?`${n} to fix`:'All clear';tc.parentElement.classList.toggle('bad',!!n)}
+  wrightRoom();
   if(!n)closeChecks();else if(!$('#checks').hidden)renderChecks()}
 /* The "to check" list: every piece with a problem, and what the problem is. Picking one selects it and turns the camera to it. */
 /* ---------- "Will it fit?" ----------

@@ -5,6 +5,7 @@ import {$,cssVar} from './dom.js';
 import {T,lin} from './mesh-util.js';
 import {room,S,SHARED,hooks,getItem,checkpoint,fmt,UNDO} from './state.js';
 import {meshes,scene,overlay,canvasHost,activeCam,invalidate} from './stage.js';
+import {wrightSelected} from './wright.js';
 
 /* ---------- selection, outline, dimension lines ---------- */
 // The selection shows as a faint box around the piece's solid parts and an outline of its footprint on the floor.
@@ -63,7 +64,7 @@ export function joinGroup(a,b){if(SHARED)return;if(!a||!b||a===b){cancelGroup('P
   const all=[...new Set([...members(a),...members(b)])];checkpoint();const id=a.group||b.group||uid();all.forEach(o=>o.group=id);S.groupPick=null;hooks.afterItemChange();hooks.renderInspector();if(phone.matches)setSheet('piece','peek');hooks.showHint('Drag any grouped piece to move them together');hooks.toast(`Grouped ${all.length} pieces. They move, turn and remove together.`,UNDO)}
 export function pickSelection(id,shift){const it=id&&getItem(id),from=S.groupPick&&getItem(S.groupPick);if(S.groupPick){if(it)joinGroup(from,it);else cancelGroup('No piece picked. Grouping cancelled.');return true}
   if(shift&&it&&S.selectedId&&S.selectedId!==id){joinGroup(getItem(S.selectedId),it);return true}select(id);return false}
-export function select(id){S.selectedId=id;computeDims();updateSelHelper();hooks.renderInspector();hooks.renderItemList();
+export function select(id){S.selectedId=id;computeDims();updateSelHelper();wrightSelected();hooks.renderInspector();hooks.renderItemList();
   if(phone.matches){if(id)setSheet('piece','peek');else if(document.body.dataset.sheet==='piece')setSheet('')}}
 // Phones: one sheet at a time (Add, Room, or the selected piece), at a short or tall height.
 export const phone=matchMedia('(max-width: 700px), (orientation: landscape) and (max-height: 500px)');

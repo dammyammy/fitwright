@@ -4,6 +4,7 @@ import {$} from './dom.js';
 import {room,S} from './state.js';
 import {insidePoint} from './room-geo.js';
 import {activeCam,controls,planCam,framePlan,grid} from './stage.js';
+import {wrightView} from './wright.js';
 
 /* ---------- camera views ---------- */
 export const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -16,7 +17,7 @@ export function goView(v,ms){S.view=v;const r=room(),size=Math.max(r.w,r.l);let 
   else{controls.enableRotate=true;controls.mouseButtons.LEFT=T.MOUSE.ROTATE;controls.touches.ONE=T.TOUCH.ROTATE;
     if(v==='eye'){const [ex,ez,cx,cz]=insidePoint(r,.5);pos=new T.Vector3(ex,1.6,ez);tgt=new T.Vector3(cx+(cx-ex)*.35,1.05,cz+(cz-ez)*.35)}
     else{pos=new T.Vector3(r.w*.4,size*.95+1.3,r.l*.95+size*.35+1.6);tgt=new T.Vector3(0,.3,0)}}
-  if(grid)grid.visible=v==='plan';tweenTo(pos,tgt,ms==null?650:ms);
+  if(grid)grid.visible=v==='plan';wrightView();tweenTo(pos,tgt,ms==null?650:ms);
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===v)));
   showHint(v==='plan'?'Drag furniture to move it · Drag empty floor to slide the view · Scroll or pinch to zoom'
     :v==='eye'?'You are standing in the corner at eye height (1.6 m) · Drag empty space to look around'
