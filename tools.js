@@ -8,6 +8,25 @@ import {
 
 const WALL_ENUM = ['north', 'south', 'west', 'east'];
 const DOOR_STYLE_ENUM = ['hinged', 'sliding', 'double', 'bifold'];
+const STYLE_PROPS = {
+  color: { type: 'string', description: 'Body colour as hex "#rrggbb" (clothes for a person)' },
+  curtain: { type: 'string', enum: ['none', 'open', 'closed'], description: 'For a window or door: curtains off, open or closed' },
+  curtain_color: { type: 'string', description: 'Curtain colour as hex "#rrggbb"' },
+  mount: { type: 'string', enum: ['stand', 'wall'], description: 'For a TV: on a TV stand or mounted on the wall' },
+  chaise: { type: 'string', enum: ['left', 'right'], description: 'For a sectional: which side the chaise/long side is on, as you sit on it' },
+  recline: { type: 'string', enum: ['none', 'ends', 'left', 'right'], description: 'For a sectional: which seats recline' },
+  recline_depth: { type: 'number', description: 'For a sectional with recline: footrest reach, cm (30–100)' },
+  wall_gap: { type: 'number', description: 'For a sectional with recline: clearance behind it, cm (0–80)' },
+  lights: { type: 'boolean', description: 'For a Christmas tree: lights on or off' },
+  tree_decor: { type: 'string', enum: ['none', 'baubles', 'garland'], description: 'For a Christmas tree: decorations' },
+  bauble_colors: { type: 'string', enum: ['red-gold', 'silver-blue', 'gold', 'multicolour', 'white-silver'], description: 'For a decorated Christmas tree: bauble palette' },
+  pose: { type: 'string', enum: ['stand', 'walk', 'sit'], description: 'For a person: standing, walking or sitting' },
+  skin: { type: 'string', description: 'For a person: skin tone as hex "#rrggbb"' },
+  walk: { type: 'number', description: 'For a walking person: walk distance, cm (30–1200)' },
+  bed_size: { type: 'string', enum: ['twin', 'twinxl', 'full', 'queen', 'king', 'calking'], description: 'For a bed: mattress size; sets the frame size to match' },
+  room_border: { type: 'number', description: 'For a rug: fit it to the room with this much floor showing around it, cm (0 = wall to wall); changes the rug size to fill the room' },
+};
+const BED_FRAME = { twin: ['single_bed', 105, 206], twinxl: ['single_bed', 105, 218], full: ['bed_double', 145, 206], queen: ['bed_double', 160, 218], king: ['bed_double', 201, 218], calking: ['bed_double', 191, 228] };
 
 export const TOOL_DEFINITIONS = [
   {
@@ -92,6 +111,7 @@ export const TOOL_DEFINITIONS = [
           glass: { type: 'string', enum: ['panel', 'full'], description: 'For a door: glazed panel or full glass' },
           swing: { type: 'string', enum: ['in', 'out'], description: 'For a door: swings into or out of the room' },
           hinge: { type: 'string', enum: ['low', 'high'], description: 'For a door: hinge side along the wall' },
+          ...STYLE_PROPS,
         },
       },
     },
@@ -117,6 +137,7 @@ export const TOOL_DEFINITIONS = [
           glass: { type: 'string', enum: ['panel', 'full'], description: 'For a door' },
           swing: { type: 'string', enum: ['in', 'out'], description: 'For a door' },
           hinge: { type: 'string', enum: ['low', 'high'], description: 'For a door' },
+          ...STYLE_PROPS,
         },
       },
     },
@@ -274,6 +295,20 @@ export function roomSummary(room) {
       ...(it.locked ? { locked: true } : {}),
       ...(it.group ? { group: it.group } : {}),
       ...(it.type === 'door' ? { ...(it.style ? { style: it.style } : {}), ...(it.glass ? { glass: it.glass } : {}), ...(it.swing ? { swing: it.swing } : {}), ...(it.hinge ? { hinge: it.hinge } : {}) } : {}),
+      ...(it.color ? { color: it.color } : {}),
+      ...(it.curtain ? { curtain: it.curtain } : {}),
+      ...(it.curtain_color ? { curtain_color: it.curtain_color } : {}),
+      ...(it.mount ? { mount: it.mount } : {}),
+      ...(it.chaise ? { chaise: it.chaise } : {}),
+      ...(it.recline ? { recline: it.recline, recline_depth: it.recline_depth ?? 64, wall_gap: it.wall_gap ?? 10 } : {}),
+      ...(it.lights === false ? { lights: false } : {}),
+      ...(it.tree_decor ? { tree_decor: it.tree_decor } : {}),
+      ...(it.bauble_colors ? { bauble_colors: it.bauble_colors } : {}),
+      ...(it.pose ? { pose: it.pose } : {}),
+      ...(it.skin ? { skin: it.skin } : {}),
+      ...(it.walk != null ? { walk: it.walk } : {}),
+      ...(it.bed_size ? { bed_size: it.bed_size } : {}),
+      ...(it.room_border != null ? { room_border: it.room_border } : {}),
     })),
     issues: issues.map(({ level, code, items, message }) => ({ level, code, items, message })),
     ok: issues.filter(i => i.level === 'error').length === 0,
@@ -282,6 +317,40 @@ export function roomSummary(room) {
 
 function fail(message) {
   return { ok: false, error: message };
+}
+
+// Tool styling arguments → fit item fields. Unset arguments keep the current item's value (or nothing on add).
+function styleFields(a, cur, room) {
+  const out = {};
+  if (a.color != null) out.color = a.color;
+  if (a.curtain != null) out.curtain = a.curtain === 'none' ? undefined : a.curtain;
+  if (a.curtain_color != null) out.curtain_color = a.curtain_color;
+  if (a.mount != null) out.mount = a.mount;
+  if (a.chaise != null) out.chaise = a.chaise;
+  if (a.recline != null) out.recline = a.recline === 'none' ? undefined : a.recline;
+  if (a.recline_depth != null) out.recline_depth = a.recline_depth;
+  if (a.wall_gap != null) out.wall_gap = a.wall_gap;
+  if (a.lights != null) out.lights = a.lights === false ? false : undefined;
+  if (a.tree_decor != null) out.tree_decor = a.tree_decor === 'none' ? undefined : a.tree_decor;
+  if (a.bauble_colors != null) out.bauble_colors = a.bauble_colors;
+  if (a.pose != null) out.pose = a.pose;
+  if (a.skin != null) out.skin = a.skin;
+  if (a.walk != null) out.walk = a.walk;
+  const type = cur ? cur.type : a.type;
+  if (a.bed_size != null && BED_FRAME[a.bed_size]) {
+    const [t, w, d] = BED_FRAME[a.bed_size];
+    if (type && ['bed_double', 'bed_king', 'single_bed', 'crib'].includes(type)) {
+      out.type = t; out.w = w; out.d = d; out.bed_size = a.bed_size;
+      if (cur && cur.type !== t) out.h = t === 'bed_double' ? 50 : 95;
+    }
+  }
+  if (a.room_border != null && type === 'rug') {
+    const border = Math.min(100, Math.max(0, Number(a.room_border) || 0));
+    out.room_border = border;
+    out.w = Math.max(2, room.width - 2 * border);
+    out.d = Math.max(2, room.depth - 2 * border);
+  }
+  return out;
 }
 
 const wallCentre = it => it.wall === 'north' || it.wall === 'south' ? it.x : it.y;
@@ -403,6 +472,7 @@ export function runTool(room, name, args = {}) {
         w: a.width, d: a.depth, h: a.height, screen_inches: a.screen_inches,
         wall: a.wall, elev: a.elev, locked: a.locked, group: a.group,
         style: a.style, glass: a.glass, swing: a.swing, hinge: a.hinge,
+        ...styleFields(a, null, room),
       };
       let it;
       try { it = normalizeItem(raw, room); } catch (e) { return { room, result: fail(e.message) }; }
@@ -429,7 +499,7 @@ export function runTool(room, name, args = {}) {
         if (typeof merged === 'string') return { room, result: fail(merged) };
         Object.assign(cur, merged);
         const items = room.items.slice();
-        items[idx] = normalizeItem({ ...cur, style: a.style ?? cur.style, glass: a.glass ?? cur.glass, swing: a.swing ?? cur.swing, hinge: a.hinge ?? cur.hinge, locked: a.locked ?? cur.locked, group: undefined }, room);
+        items[idx] = normalizeItem({ ...cur, style: a.style ?? cur.style, glass: a.glass ?? cur.glass, swing: a.swing ?? cur.swing, hinge: a.hinge ?? cur.hinge, locked: a.locked ?? cur.locked, group: undefined, ...styleFields(a, cur, room) }, room);
         items[idx].id = cur.id;
         const next = normalizeRoom({ ...room, items });
         const sum = roomSummary(next);
@@ -464,6 +534,7 @@ export function runTool(room, name, args = {}) {
         wall: a.wall ?? cur.wall, elev: a.elev ?? cur.elev,
         locked: a.locked ?? cur.locked,
         group: a.group !== undefined ? (a.group === '' || a.group == null ? undefined : a.group) : cur.group,
+        ...styleFields(a, cur, room),
       };
       let it;
       try { it = normalizeItem(raw, room); } catch (e) { return { room, result: fail(e.message) }; }

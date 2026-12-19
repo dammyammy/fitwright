@@ -10,9 +10,10 @@ Built for the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026).
 
 ## Why it is different
 
-- **Measured verdicts, not model guesswork.** The assistant can only change the room through seven tools (`set_room`, `add_item`, `move_item`, `remove_item`, `find_spot`, `get_room`, `check_fit`). Every result is computed by `geometry.js`, a pure ES module shared between browser and server.
+- **Measured verdicts, not model guesswork.** The assistant can only change the room through 15 tools (`get_room`, `set_room`, `set_finishes`, `add_item`, `move_item`, `remove_item`, `add_door`, `set_door`, `remove_door`, `group_items`, `ungroup_items`, `set_lock`, `find_spot`, `check_fit`, `request_photo`). Every result is computed by `geometry.js`, a pure ES module shared between browser and server.
 - **Shapes, wall openings, doors and locks.** Rooms can be rectangular, a rectangle with one clipped corner, an L, or round. Windows, openings, wall cabinets, art and wreaths sit on a named wall; a window may share a wall stretch with a door, and a 60 cm zone in front of an opening must stay clear. Extra doors are wall items with a style (hinged, sliding, double, bifold), glass, swing and hinge side; the main door stays editable too. Raised pieces (soundbars, speakers, lamps, wall pieces) and people never count as floor obstacles. Any piece can be locked so later chat steps leave it alone, and floor pieces can be grouped so chat moves, turns and removes them together.
 - **Finishes through chat.** Wall paint (including per-wall paints and two-tone lower colours), trim, wall decor, crown moulding, floor material and floor pattern are part of the shared room format, so chat can read and change them and the planner shows the result.
+- **Per-piece styling through chat.** Furniture, rug and clothing colours, window and door curtains, TV stand vs wall mount, sectional chaise and recline, Christmas tree lights and decorations, person pose/skin/walk, bed size and room-sized rugs are part of the shared item format. Chat can set them on `add_item` and change them on `move_item`, and styling the AI did not mention survives an AI edit instead of resetting.
 - **Per-step undo and photo on request.** Each mutating chat tool call is its own planner checkpoint, so Undo steps back through an AI turn one change at a time. Asking for a photo makes the browser render the current view with the path tracer and save a PNG; it needs WebGL 2 with float textures.
 - **Two geometry engines, kept in sync.** The 3D planner (`plan-core.js`) computes detailed clearance, paint, floor and shape rules in the browser; Fitwright's `geometry.js` computes the chat/tool verdicts, and the browser converts between the two room formats. The verdict panel shows the shared `geometry.js` result; the 3D planner shows its own check panel.
 - **3D room, real furniture.** The planner is a full three.js room — drag, rotate, resize, wall paint, floors, room shapes, path-traced photo mode — with 51 catalogue types grouped into Seating, Tables, Storage, Kitchen, Bedroom, TV & sound, Decor, Doors & windows and People. Save the room to a JSON file and open it again later; chat changes keep the planner's paint, trim, decor and planner-only pieces.
@@ -33,7 +34,7 @@ node server.mjs
 Without a provider configured the planner still works fully (drag, rotate, fit checks); only the chat box reports that Nexus is not configured.
 
 ```sh
-node --test tests/*.test.mjs   # 42 tests, geometry + bridge + agent loop
+node --test tests/*.test.mjs   # 57 tests, geometry + tools + bridge + agent loop
 ```
 
 The chat endpoint (`POST /api/ask`) only accepts loopback clients in this build.
@@ -57,7 +58,7 @@ All measurements are centimetres from the back-left corner (x left→right, y ba
 | Wall overlap | error | two wall pieces on the same wall may not overlap (a window sharing a door is exempt) |
 | Blocked opening | error | no solid piece may sit in the 60 cm zone on the room side of a window or opening |
 | Door swing | error | nothing may sit inside the door's interior quarter-circle sector (hinge side, wall, swing direction and width all matter) |
-| TV support | error | a TV must sit within the width of a `tv_stand` footprint |
+| TV support | error | a TV must sit within the width of a `tv_stand` footprint, unless it is wall-mounted (`mount: 'wall'`) |
 | Too tall | warning | piece height above ceiling height |
 | Walkway | warning | unrelated pieces closer than 45 cm edge-to-edge |
 | Too close | warning | natural pairs have their own minimum: sofa/loveseat/armchair↔coffee 25 cm, dining chair↔table 15 cm, chair↔desk 15 cm, bed/crib↔side table 10 cm, sofa↔side table 10 cm, coffee↔side table 10 cm, bed↔dresser 30 cm |

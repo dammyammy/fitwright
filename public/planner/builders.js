@@ -1,7 +1,7 @@
 // Furniture builders: one three.js builder per catalogue type, plus people rigs, poses and catalog icons.
 // Builders draw at the floor origin with the front facing +z; placement and fit rules stay in plan-core.js.
 import {T,lin,ENV_I,WOOD,FABRIC,PAINTED,METAL,mat,shade,B,RB,noBounds,noPick,C,corners,BOOKS,sharedTex,RUG_TEX,WEAVE_TEX,GRAIN_TEX,SOFT_TEX,FADE_TEX,GLOW_TEX,mulberry,hashStr} from './mesh-util.js';
-import {CATALOG_SPECS,TREE_SHAPE,TREE_PALETTES,isPerson,bifoldLeaves,doorReach,sectMain,sectChaise,sectSide,sectAngled,sectOutline,sectRecline,sectReclineZones} from '../../plan-core.js';
+import {CATALOG_SPECS,TREE_SHAPE,TREE_PALETTES,isPerson,bifoldLeaves,doorReach,sectMain,sectChaise,sectSide,sectAngled,sectOutline,sectRecline,sectReclineZones,clamp} from '../../plan-core.js';
 import {outlineSlab} from './room-geo.js';
 
 // The rug builder samples the floor contact map, created by stage.js after this module loads.

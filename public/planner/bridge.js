@@ -1,7 +1,7 @@
 // Conversion between Fitwright's room format (geometry.js: cm from the back-left corner, catalogue types)
 // and the 3D planner's room format (plan-core.js: metres from the room centre, planner types).
 // Pure ES module: no DOM, no three.js, so node tests can exercise the round trip.
-import { CATALOG_SPECS, makeItem, cm, along, wallByKey, settleRoom } from '../../plan-core.js';
+import { CATALOG_SPECS, makeItem, cm, along, wallByKey, settleRoom, personSize } from '../../plan-core.js';
 import { normalizeRoom, CATALOGUE as FIT_CATALOGUE } from '../../geometry.js';
 export { FIT_CATALOGUE };
 import { FLOORS, LEGACY_FLOORS, DECOR_KEYS, floorPattern } from './palettes.js';
@@ -127,21 +127,43 @@ export function fromFit(fit){
   const decItems=[];
   for(const f of fit.items){
     const type=FIT_TO_DEC[f.type];if(!type||!CATALOG_SPECS[type])continue;
-    const cat=CATALOG_SPECS[type];
-    const extra=f.type==='tv'?{size:f.screen_inches||55,mount:'stand'}:{w:f.w/100,d:f.d/100,h:f.h/100,color:f.color};
+    const cat=CATALOG_SPECS[type],fc=FIT_CATALOGUE[f.type];
+    const color=f.color||(fc&&fc.color);
+    const extra=f.type==='tv'?{size:f.screen_inches||55,mount:f.mount==='wall'?'wall':'stand'}:{w:f.w/100,d:f.d/100,h:f.h/100,color};
     let it;
-    if(cat.wall){
+    if(cat.wall||(f.type==='tv'&&f.mount==='wall'&&f.wall)){
       const pos=wallSpot(f,W,L);
       it=mk(type,pos.x,pos.z,pos.rot,extra);
       it.side=pos.side;it.rot=pos.rot;
       if(f.elev!=null)it.elev=Math.min(Math.max(0,H-it.h),f.elev/100);
     }else{
       const x=f.x/100-W/2,z=f.y/100-L/2,rot=f.rotation||0;
-      if(f.type==='tv'){it=mk('tv',x,z,rot,{size:f.screen_inches||55,mount:'stand'});it.elev=0}
+      if(f.type==='tv'){it=mk('tv',x,z,rot,extra);it.elev=it.mount==='wall'?it.elev:0}
       else it=mk(type,x,z,rot,extra);
-      if(f.elev!=null&&cat.elev)it.elev=Math.min(Math.max(0,H-it.h),f.elev/100);
+      if(f.elev!=null&&(cat.elev||f.type==='tv'))it.elev=Math.min(Math.max(0,H-it.h),f.elev/100);
     }
     it.id=f.id;it.fitType=f.type;if(f.name)it.name=f.name;
+    // Styling the planner inspector offers, carried in the fit item when present.
+    if(f.curtain==='open'||f.curtain==='closed'){it.curtain=f.curtain;if(f.curtain_color)it.curtainColor=f.curtain_color}
+    if(type==='sectional'){
+      if(f.chaise==='left'||f.chaise==='right')it.chaise=f.chaise;
+      if(['ends','left','right'].includes(f.recline))it.recline=f.recline;
+      if(f.recline_depth!=null)it.reclineDepth=f.recline_depth/100;
+      if(f.wall_gap!=null)it.wallGap=f.wall_gap/100;
+    }
+    if(type==='xmastree'){
+      if(f.lights===false)it.lights=false;
+      if(f.tree_decor==='baubles'||f.tree_decor==='garland')it.decor=f.tree_decor;
+      if(f.bauble_colors)it.baubleColors=f.bauble_colors;
+    }
+    if(cat.person){
+      if(['stand','walk','sit'].includes(f.pose))it.pose=f.pose;
+      if(f.skin)it.skin=f.skin;
+      if(f.walk!=null)it.walk=f.walk/100;
+      Object.assign(it,personSize(it.h));it.elev=0;
+    }
+    if(f.bed_size&&(type==='bed1'||type==='bed2'))it.bedSize=f.bed_size;
+    if(type==='rug'&&f.room_border!=null)it.roomRug=Math.min(1,Math.max(0,f.room_border/100));
     if(f.locked===true)it.locked=true;
     if(typeof f.group==='string'&&f.group.trim())it.group=f.group.trim();
     if(f.type==='door'){
@@ -196,13 +218,36 @@ export function fromFitPreserving(fit,current){
   // get it back from the planner's previous room.
   const fitDoorIds=new Set((fit.items||[]).filter(f=>f.type==='door').map(f=>f.id));
   for(const it of current.items||[]){
-    if(aiIds.has(it.id))continue;
+    if(aiIds.has(it.id)){
+      // A piece both rooms have keeps planner-only styling the fit item did not mention.
+      const n=next.items.find(i=>i.id===it.id),f=(fit.items||[]).find(i=>i.id===it.id);
+      if(n&&f&&!it.opaque&&!isPlannerOnly(it))preserveStyle(n,it,f);
+      continue;
+    }
     if(!CATALOG_SPECS[it.type]&&!it.opaque)continue;
     if(it.type==='door'&&!it.fitDoor&&!fitDoorIds.has(it.id))continue;
     if(it.opaque||isPlannerOnly(it))next.items.push(structuredClone(it));
   }
   settleRoom(next);
   return next;
+}
+
+// Planner styling the fit format has no field for (or that an AI turn did not touch) survives an edit.
+// Each entry: [planner key, fit key it maps to (null if unexpressible), planner value considered default].
+const STYLE_KEEP=[
+  ['color','color',null],['curtain','curtain',undefined],['curtainColor','curtain_color',undefined],
+  ['mount','mount','stand'],['chaise','chaise','left'],['recline','recline',undefined],
+  ['reclineDepth','recline_depth',undefined],['wallGap','wall_gap',undefined],
+  ['lights','lights',true],['decor','tree_decor',undefined],['baubleColors','bauble_colors',undefined],
+  ['pose','pose','stand'],['skin','skin',undefined],['walk','walk',undefined],
+  ['bedSize','bed_size',undefined],['roomRug','room_border',undefined],
+];
+function preserveStyle(n,cur,f){
+  for(const [pk,fk,dflt] of STYLE_KEEP){
+    const v=cur[pk];
+    if(v===undefined||v===dflt)continue;
+    if(fk==null||f[fk]==null)n[pk]=v;
+  }
 }
 
 export function toFit(r){
@@ -216,7 +261,7 @@ export function toFit(r){
     if(it.name)out.name=it.name;
     if(it.locked===true)out.locked=true;
     if(typeof it.group==='string'&&it.group.trim())out.group=it.group.trim();
-    if(CATALOG_SPECS[it.type].wall){
+    if(CATALOG_SPECS[it.type].wall||(t==='tv'&&it.mount==='wall'&&it.side)){
       const w=wallByKey(r,it.side||'s'),side=sideOfWall(w);
       const al=w?along(w,it.x,it.z):0;
       const wallLen=(side==='n'||side==='s')?W:L;
@@ -230,8 +275,28 @@ export function toFit(r){
       out.x=cm(it.x+W/2);out.y=cm(it.z+L/2);out.rotation=Math.round(((it.rot%360)+360)%360);
       if(CATALOG_SPECS[it.type].elev!=null||(it.elev||0)>=40)out.elev=cm(it.elev||0);
     }
-    if(t==='tv')out.screen_inches=Math.round(it.size||55);
+    if(t==='tv'){out.screen_inches=Math.round(it.size||55);if(it.mount==='wall')out.mount='wall'}
     else{out.w=cm(it.w);out.d=cm(it.d);out.h=cm(it.h)}
+    if(it.color&&!CATALOG_SPECS[it.type].fixedColor)out.color=String(it.color).toLowerCase();
+    if(t==='window'||t==='door'){
+      if(it.curtain==='open'||it.curtain==='closed'){out.curtain=it.curtain;if(it.curtainColor)out.curtain_color=String(it.curtainColor).toLowerCase()}
+    }
+    if(t==='sectional'){
+      if(it.chaise==='left'||it.chaise==='right')out.chaise=it.chaise;
+      if(['ends','left','right'].includes(it.recline)){out.recline=it.recline;out.recline_depth=cm(it.reclineDepth??.64);out.wall_gap=cm(it.wallGap??.1)}
+    }
+    if(t==='christmas_tree'){
+      if(it.lights===false)out.lights=false;
+      if(it.decor==='baubles'||it.decor==='garland')out.tree_decor=it.decor;
+      if(it.baubleColors)out.bauble_colors=it.baubleColors;
+    }
+    if(CATALOG_SPECS[it.type].person){
+      if(['stand','walk','sit'].includes(it.pose))out.pose=it.pose;
+      if(it.skin)out.skin=String(it.skin).toLowerCase();
+      if(it.pose==='walk')out.walk=cm(it.walk??1.5);
+    }
+    if(it.bedSize&&(it.type==='bed1'||it.type==='bed2'))out.bed_size=it.bedSize;
+    if(it.type==='rug'&&it.roomRug!=null)out.room_border=cm(it.roomRug);
     if(t==='door'){
       if(['bifold','sliding','double'].includes(it.style))out.style=it.style;
       if(['panel','full'].includes(it.glass))out.glass=it.glass;

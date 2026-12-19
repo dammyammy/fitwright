@@ -167,3 +167,99 @@ test('roomSummary exposes doors, finishes and group fields', () => {
   assert.equal(summary.items.find(i => i.type === 'door').style, 'sliding');
   assert.equal(summary.items.find(i => i.type === 'door').wall, 'north');
 });
+
+test('styling fields on add_item and move_item are stored, type-gated and exposed in roomSummary', () => {
+  let out = runTool(base(), 'add_item', { type: 'sofa', x: 150, y: 150, color: '#3F4C66', curtain: 'closed', bed_size: 'king' });
+  assert.equal(out.result.added.color, '#3f4c66');
+  assert.equal(out.result.added.curtain, undefined, 'curtain is not a sofa field');
+  assert.equal(out.result.added.bed_size, undefined, 'bed_size is not a sofa field');
+  let room = out.room;
+
+  // Invalid values are dropped rather than stored.
+  out = runTool(room, 'add_item', { type: 'window', wall: 'north', x: 150, y: 0, curtain: 'ajar', curtain_color: 'blue' });
+  assert.equal(out.result.added.curtain, undefined);
+  assert.equal(out.result.added.curtain_color, undefined);
+  room = out.room;
+
+  out = runTool(room, 'move_item', { id: out.result.added.id, curtain: 'closed', curtain_color: '#D9C7A7' });
+  assert.equal(out.result.moved.curtain, 'closed');
+  assert.equal(out.result.moved.curtain_color, '#d9c7a7');
+  room = out.room;
+
+  // Restyling with move_item keeps fields that were not passed.
+  out = runTool(room, 'move_item', { id: out.result.moved.id, color: '#222222' });
+  assert.equal(out.result.moved.curtain, 'closed');
+  assert.equal(out.result.moved.color, '#222222');
+  room = out.room;
+
+  // A wall-mounted TV does not need a TV stand.
+  out = runTool(room, 'add_item', { type: 'tv', x: 300, y: 300, screen_inches: 65, mount: 'wall' });
+  assert.equal(out.result.added.mount, 'wall');
+  assert.equal(out.result.issues.some(i => i.code === 'tv_off_stand'), false);
+  room = out.room;
+  out = runTool(room, 'move_item', { id: out.result.added.id, mount: 'stand' });
+  assert.equal(out.result.moved.mount, 'stand');
+  assert.ok(out.result.issues.some(i => i.code === 'tv_off_stand'));
+  room = out.room;
+
+  // Sectional chaise/recline, clamped to their ranges.
+  out = runTool(room, 'add_item', { type: 'sectional', x: 200, y: 200, chaise: 'right', recline: 'ends', recline_depth: 500, wall_gap: -10 });
+  assert.equal(out.result.added.chaise, 'right');
+  assert.equal(out.result.added.recline, 'ends');
+  assert.equal(out.result.added.recline_depth, 100);
+  assert.equal(out.result.added.wall_gap, 0);
+  room = out.room;
+
+  // Tree, person, bed and rug styling.
+  out = runTool(room, 'add_item', { type: 'christmas_tree', x: 80, y: 80, lights: false, tree_decor: 'garland', bauble_colors: 'gold' });
+  assert.equal(out.result.added.lights, false);
+  assert.equal(out.result.added.tree_decor, 'garland');
+  assert.equal(out.result.added.bauble_colors, 'gold');
+  room = out.room;
+
+  out = runTool(room, 'add_item', { type: 'man', x: 250, y: 250, pose: 'walk', skin: '#B27A52', walk: 200 });
+  assert.equal(out.result.added.pose, 'walk');
+  assert.equal(out.result.added.skin, '#b27a52');
+  assert.equal(out.result.added.walk, 200);
+  room = out.room;
+
+  out = runTool(room, 'add_item', { type: 'bed_double', x: 150, y: 150, bed_size: 'king' });
+  assert.equal(out.result.added.bed_size, 'king');
+  assert.equal(out.result.added.width, 201);
+  assert.equal(out.result.added.depth, 218);
+  room = out.room;
+
+  out = runTool(room, 'add_item', { type: 'rug', x: 150, y: 150, room_border: 30 });
+  assert.equal(out.result.added.room_border, 30);
+  assert.equal(out.result.added.width, 360);
+  assert.equal(out.result.added.depth, 300);
+  room = out.room;
+
+  const summary = roomSummary(room);
+  assert.ok(summary.items.some(i => i.type === 'sofa' && i.color === '#3f4c66'));
+  assert.ok(summary.items.some(i => i.type === 'sectional' && i.chaise === 'right' && i.recline === 'ends'));
+  assert.ok(summary.items.some(i => i.type === 'man' && i.pose === 'walk' && i.walk === 200));
+  assert.ok(summary.items.some(i => i.type === 'bed_double' && i.bed_size === 'king'));
+});
+
+test('a wall-mounted TV with a wall snaps onto that wall and stays out of stand and door checks', () => {
+  let out = runTool(base(), 'add_item', { type: 'tv_stand', x: 240, y: 25 });
+  out = runTool(out.room, 'add_item', { type: 'tv', x: 240, y: 12, screen_inches: 65, mount: 'wall', wall: 'north' });
+  const tv = out.result.added;
+  assert.equal(tv.mount, 'wall');
+  assert.equal(tv.wall, 'north');
+  assert.equal(tv.y, 0);
+  assert.equal(tv.rotation, 0);
+  assert.equal(tv.elev, 69.5); // 110 cm screen centre minus half the 81 cm height
+  assert.equal(out.result.issues.some(i => i.level === 'error'), false);
+
+  // Restyling onto a stand returns it to free positioning and it needs a stand again.
+  out = runTool(out.room, 'move_item', { id: tv.id, mount: 'stand' });
+  assert.equal(out.result.moved.mount, 'stand');
+  assert.ok(out.result.issues.some(i => i.code === 'tv_off_stand'));
+  out = runTool(out.room, 'move_item', { id: tv.id, mount: 'wall', wall: 'north' });
+  assert.equal(out.result.moved.wall, 'north');
+  assert.equal(out.result.moved.y, 0);
+  assert.equal(out.result.issues.some(i => i.level === 'error'), false);
+});
+

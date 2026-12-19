@@ -75,6 +75,9 @@ const DECOR_KEYS = new Set(['none','chair-rail','picture-frame','board-batten','
 const TRIM_KEYS = new Set(['#f4f4f1','#ece4d2','#c9cccd','#2b2b2c']);
 const DOOR_STYLES = new Set(['hinged','sliding','double','bifold']);
 const DOOR_GLASS = new Set(['panel','full']);
+const BED_TYPES = new Set(['bed_double','bed_king','single_bed','crib']);
+const BED_SIZE_KEYS = new Set(['twin','twinxl','full','queen','king','calking']);
+const BAUBLE_COLORS = new Set(['red-gold','silver-blue','gold','multicolour','white-silver']);
 const isHex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const floorStyle = floor => floor === 'stone-tile' ? 'tile' : (floor === 'carpet' || floor === 'concrete') ? 'noise' : 'plank';
 export const floorPatterns = floor => FLOOR_PATTERNS[floorStyle(floor)] || [];
@@ -357,6 +360,45 @@ export function normalizeItem(raw, room) {
     if (raw.swing === 'out') it.swing = 'out';
     if (raw.hinge === 'high') it.hinge = 'high';
   }
+  // Styling the planner inspector offers. Optional; kept only when the value is one the planner understands.
+  if (isHex(raw.color)) it.color = raw.color.toLowerCase();
+  if (raw.type === 'window' || raw.type === 'door') {
+    if (raw.curtain === 'open' || raw.curtain === 'closed') it.curtain = raw.curtain;
+    if (isHex(raw.curtain_color)) it.curtain_color = raw.curtain_color.toLowerCase();
+  }
+  if (raw.type === 'tv' && (raw.mount === 'stand' || raw.mount === 'wall')) it.mount = raw.mount;
+  // A wall-mounted TV hangs on the named wall like a window: keep it flat on that wall at the requested height.
+  if (raw.type === 'tv' && it.mount === 'wall') {
+    const ceil = Number.isFinite(room.height) ? room.height : 400;
+    it.elev = r1(Math.min(Math.max(0, ceil - it.h), Math.max(0, num(raw.elev, 110 - it.h / 2))));
+    if (WALLS.has(raw.wall)) {
+      const wallLen = raw.wall === 'north' || raw.wall === 'south' ? room.width : room.depth, half = it.w / 2;
+      it.wall = raw.wall;
+      if (raw.wall === 'north') { it.y = 0; it.x = Math.min(wallLen - half, Math.max(half, it.x)); }
+      else if (raw.wall === 'south') { it.y = room.depth; it.x = Math.min(wallLen - half, Math.max(half, it.x)); }
+      else if (raw.wall === 'west') { it.x = 0; it.y = Math.min(wallLen - half, Math.max(half, it.y)); }
+      else { it.x = room.width; it.y = Math.min(wallLen - half, Math.max(half, it.y)); }
+      it.rotation = raw.wall === 'north' ? 0 : raw.wall === 'south' ? 180 : raw.wall === 'west' ? 90 : 270;
+    }
+  }
+  if (raw.type === 'sectional') {
+    if (raw.chaise === 'left' || raw.chaise === 'right') it.chaise = raw.chaise;
+    if (raw.recline === 'ends' || raw.recline === 'left' || raw.recline === 'right') it.recline = raw.recline;
+    if (raw.recline_depth != null) it.recline_depth = Math.min(100, Math.max(30, r1(num(raw.recline_depth, 64))));
+    if (raw.wall_gap != null) it.wall_gap = Math.min(80, Math.max(0, r1(num(raw.wall_gap, 10))));
+  }
+  if (raw.type === 'christmas_tree') {
+    if (raw.lights === false) it.lights = false;
+    if (raw.tree_decor === 'baubles' || raw.tree_decor === 'garland') it.tree_decor = raw.tree_decor;
+    if (BAUBLE_COLORS.has(raw.bauble_colors)) it.bauble_colors = raw.bauble_colors;
+  }
+  if (base.person) {
+    if (raw.pose === 'stand' || raw.pose === 'walk' || raw.pose === 'sit') it.pose = raw.pose;
+    if (isHex(raw.skin)) it.skin = raw.skin.toLowerCase();
+    if (raw.walk != null) it.walk = Math.min(1200, Math.max(30, r1(num(raw.walk, 150))));
+  }
+  if (BED_TYPES.has(raw.type) && BED_SIZE_KEYS.has(raw.bed_size)) it.bed_size = raw.bed_size;
+  if (raw.type === 'rug' && raw.room_border != null) it.room_border = Math.min(100, Math.max(0, r1(num(raw.room_border, 0))));
   return it;
 }
 
@@ -368,7 +410,7 @@ export function footprint(it) {
 }
 
 export function isPerson(it) { return PERSONS.has(it.type); }
-export function isWallItem(it) { return WALL_TYPES.has(it.type); }
+export function isWallItem(it) { return WALL_TYPES.has(it.type) || (it.type === 'tv' && it.mount === 'wall'); }
 export function isElevated(it) { return (it.elev || 0) >= 40; }
 export function isSolid(it) { return !NON_SOLID.has(it.type) && !PERSONS.has(it.type) && !WALL_TYPES.has(it.type) && !isElevated(it); }
 
@@ -480,6 +522,7 @@ export function roomIssues(room) {
   }
 
   for (const tv of items.filter(i => i.type === 'tv')) {
+    if (tv.mount === 'wall') continue;
     const onStand = items.some(i => i.type === 'tv_stand' && contains(fps.get(i.id), fps.get(tv.id), 1));
     if (!onStand) issues.push(err('tv_off_stand', [tv.id], `The ${itemLabel(tv)} is not standing on a TV stand`));
   }

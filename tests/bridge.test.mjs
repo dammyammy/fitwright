@@ -178,3 +178,97 @@ test('wall pieces and the door on a shaped planner room map to their compass wal
   assert.ok(Math.abs(back.items.find(i => i.type === 'wall_art').y - 200) < 1);
   assert.equal(back.door.wall, 'south');
 });
+
+test('per-item styling survives the round trip between planner and fit format', () => {
+  const fit = normalizeRoom({ ...room(), items: [
+    { id: 's1', type: 'sofa', x: 200, y: 200, w: 200, d: 90, h: 85, color: '#3f4c66' },
+    { id: 'w1', type: 'window', wall: 'north', x: 300, y: 0, w: 120, h: 120, curtain: 'closed', curtain_color: '#d9c7a7' },
+    { id: 't1', type: 'tv', x: 600, y: 50, w: 145, d: 10, h: 82, screen_inches: 65, mount: 'wall' },
+    { id: 'c1', type: 'sectional', x: 800, y: 200, w: 260, d: 170, h: 85, chaise: 'right', recline: 'ends', recline_depth: 72, wall_gap: 20 },
+    { id: 'x1', type: 'christmas_tree', x: 1000, y: 300, w: 130, d: 130, h: 213, lights: false, tree_decor: 'garland', bauble_colors: 'gold' },
+    { id: 'm1', type: 'man', x: 300, y: 800, w: 48, d: 28, h: 176, pose: 'walk', skin: '#b27a52', walk: 200 },
+    { id: 'b1', type: 'bed_double', x: 700, y: 800, w: 201, d: 218, h: 50, bed_size: 'king' },
+    { id: 'r1', type: 'rug', x: 600, y: 600, w: 1000, d: 1000, h: 1, room_border: 30 },
+  ] });
+  const dec = fromFit(fit);
+  const got = id => dec.items.find(i => i.id === id);
+  assert.equal(got('s1').color, '#3f4c66');
+  assert.equal(got('w1').curtain, 'closed');
+  assert.equal(got('w1').curtainColor, '#d9c7a7');
+  assert.equal(got('t1').mount, 'wall');
+  assert.ok(got('t1').elev > 0, 'wall TV sits above the floor');
+  assert.equal(got('c1').chaise, 'right');
+  assert.equal(got('c1').recline, 'ends');
+  assert.equal(got('c1').reclineDepth, 0.72);
+  assert.equal(got('c1').wallGap, 0.2);
+  assert.equal(got('x1').lights, false);
+  assert.equal(got('x1').decor, 'garland');
+  assert.equal(got('x1').baubleColors, 'gold');
+  assert.equal(got('m1').pose, 'walk');
+  assert.equal(got('m1').skin, '#b27a52');
+  assert.equal(got('m1').walk, 2);
+  assert.equal(got('b1').bedSize, 'king');
+  assert.equal(got('r1').roomRug, 0.3);
+
+  const back = toFit(dec);
+  const b = id => back.items.find(i => i.id === id);
+  assert.equal(b('s1').color, '#3f4c66');
+  assert.equal(b('w1').curtain, 'closed');
+  assert.equal(b('w1').curtain_color, '#d9c7a7');
+  assert.equal(b('t1').mount, 'wall');
+  assert.equal(b('c1').chaise, 'right');
+  assert.equal(b('c1').recline, 'ends');
+  assert.equal(b('c1').recline_depth, 72);
+  assert.equal(b('c1').wall_gap, 20);
+  assert.equal(b('x1').lights, false);
+  assert.equal(b('x1').tree_decor, 'garland');
+  assert.equal(b('x1').bauble_colors, 'gold');
+  assert.equal(b('m1').pose, 'walk');
+  assert.equal(b('m1').skin, '#b27a52');
+  assert.equal(b('m1').walk, 200);
+  assert.equal(b('b1').bed_size, 'king');
+  assert.equal(b('r1').room_border, 30);
+});
+
+test('a fit sofa without a color gets its catalogue color in the planner', () => {
+  const fit = normalizeRoom(add(room(), 'sofa', 500, 600, { w: 200, d: 90, h: 85 }));
+  const dec = fromFit(fit);
+  assert.equal(dec.items[0].color, CATALOGUE.sofa.color);
+  assert.equal(toFit(dec).items[0].color, CATALOGUE.sofa.color.toLowerCase());
+});
+
+test('fromFitPreserving keeps planner styling the AI did not change', () => {
+  const fit = normalizeRoom(add(room(), 'sectional', 500, 600, { w: 260, d: 170, h: 85 }));
+  const current = fromFit(fit);
+  current.items[0].chaise = 'right';
+  current.items[0].recline = 'ends';
+  current.items[0].reclineDepth = 0.8;
+  current.items[0].wallGap = 0.25;
+  current.items[0].color = '#556677';
+  // An AI edit that adds another piece and leaves the sectional as it was in the fit room.
+  const nextFit = normalizeRoom({ ...fit, items: [...fit.items, { id: 'i9', type: 'armchair', x: 200, y: 200, w: 85, d: 85, h: 85 }] });
+  const merged = fromFitPreserving(nextFit, current);
+  const s = merged.items.find(i => i.id === fit.items[0].id);
+  assert.equal(s.chaise, 'right');
+  assert.equal(s.recline, 'ends');
+  assert.equal(s.reclineDepth, 0.8);
+  assert.equal(s.wallGap, 0.25);
+  assert.equal(s.color, '#556677');
+  assert.ok(merged.items.some(i => i.type === 'armchair'));
+});
+
+test('a wall-mounted TV with a wall snaps to that wall and round-trips its wall, position and height', () => {
+  const fit = normalizeRoom(add(room(), 'tv', 400, 0, { screen_inches: 65, mount: 'wall', wall: 'north' }));
+  const dec = fromFit(fit);
+  const tv = dec.items.find(i => i.type === 'tv');
+  assert.equal(tv.mount, 'wall');
+  assert.equal(tv.side, 'n');
+  assert.equal(tv.rot, 0);
+  assert.equal(tv.elev, 0.695);
+  const back = toFit(dec).items.find(i => i.id === fit.items[0].id);
+  assert.equal(back.mount, 'wall');
+  assert.equal(back.wall, 'north');
+  assert.equal(back.x, 400);
+  assert.equal(back.y, 0);
+  assert.equal(back.elev, 69.5);
+});
