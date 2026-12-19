@@ -18,5 +18,6 @@ All 3200×1800 at 2× DPR unless noted. Originals also live in the browser artif
 | `12-user-prompt-reply-verdict.png` | Six-piece prompt: user bubble, assistant reply, All clear verdict and chip |
 | `13-chat-top-verdict.png` | Chat at top: greeting, user prompt, All clear verdict |
 | `14-all-clear-trace-and-metadata-end.png` | Six-piece room: end of reply, 11-call tool trace, model + 59,758 tokens |
+| `15-wright-persona-fitwright.png` | Wright persona sheet in Fitwright's design tokens (6 states); editable source `15-wright-persona-fitwright.svg` |
 
 Hero image for the README is `../screenshot.png` (1600×900 downscale of the six-piece All clear capture).
