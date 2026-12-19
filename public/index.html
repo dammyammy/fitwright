@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fitwright — will it fit? Ask, and check.</title>
+  <meta name="description" content="Describe your room and the piece you want. An AI assistant places it; deterministic geometry checks every gap, door swing and TV distance.">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d2733'/%3E%3Cpath d='M7 23V9h18v14' fill='none' stroke='%23f4f1ea' stroke-width='2.5'/%3E%3Cpath d='M13 23v-7h6v7' fill='none' stroke='%23e0653a' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M7 23V9h18v14M13 23v-7h6v7"/></svg>
+      <span class="wordmark">Fitwright</span>
+      <span class="tagline">Will it fit? Ask, and check.</span>
+    </div>
+    <div class="provider" id="provider" title="The model router used for chat">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="provider-label">checking provider…</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar" aria-label="Room setup">
+      <section class="panel">
+        <h2>Room</h2>
+        <div class="grid2">
+          <label>Width (cm) <input id="room-width" type="number" min="150" max="1200" step="10" inputmode="numeric"></label>
+          <label>Depth (cm) <input id="room-depth" type="number" min="150" max="1200" step="10" inputmode="numeric"></label>
+          <label>Ceiling (cm) <input id="room-height" type="number" min="200" max="400" step="5" inputmode="numeric"></label>
+          <label>Door wall
+            <select id="door-wall">
+              <option value="south">South</option>
+              <option value="north">North</option>
+              <option value="west">West</option>
+              <option value="east">East</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Catalogue</h2>
+        <p class="hint">Click to place at the room centre, then drag it on the plan.</p>
+        <div class="catalogue" id="catalogue"></div>
+        <label class="tv-size">TV size
+          <select id="tv-size"></select>
+        </label>
+      </section>
+
+      <section class="panel grow">
+        <h2>Pieces <span class="count" id="item-count">0</span></h2>
+        <ul class="items" id="item-list"></ul>
+      </section>
+    </aside>
+
+    <section class="stage" aria-label="Floor plan">
+      <div class="stage-head">
+        <div class="verdict" id="verdict" role="status" aria-live="polite">
+          <span class="badge" id="verdict-badge">—</span>
+          <span id="verdict-text"></span>
+        </div>
+        <button class="ghost" id="reset-room" type="button">Reset room</button>
+      </div>
+      <div class="plan-wrap">
+        <svg id="plan" role="img" aria-label="Floor plan of the room" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+      <div class="issues" id="issues" aria-live="polite"></div>
+    </section>
+
+    <aside class="chat" aria-label="Assistant">
+      <div class="chat-head">
+        <h2>Room assistant</h2>
+        <span class="hint">e.g. “Add a 75-inch TV on the back wall facing a sofa 3 m away”</span>
+      </div>
+      <div class="messages" id="messages" aria-live="polite">
+        <div class="msg assistant">
+          <p>Tell me your room and what you want in it. I place pieces with tools; the geometry engine checks overlaps, walkways, the door swing and TV viewing distance — so the verdict is measured, not guessed.</p>
+        </div>
+      </div>
+      <form class="composer" id="composer">
+        <label class="sr-only" for="prompt">Message</label>
+        <textarea id="prompt" rows="2" placeholder="Add a king bed against the back wall…" maxlength="2000" required></textarea>
+        <button id="send" type="submit">Ask</button>
+      </form>
+    </aside>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "fitwright",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chat-driven floor-plan fit checker: Nexus picks the model, deterministic geometry gives the verdict.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:agent": "node --test tests/agent.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

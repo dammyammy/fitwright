@@ -1,0 +1,167 @@
+// agent.js — the tool-calling loop. The model proposes tool calls; tools.js + geometry.js decide the outcome.
+import { TOOL_DEFINITIONS, runTool } from './tools.js';
+import { normalizeRoom, defaultRoom, roomIssues, itemLabel, formatCm } from './geometry.js';
+
+export const SYSTEM_PROMPT = `You are Fitwright, a floor-plan assistant. You plan rooms by calling tools; a deterministic geometry engine computes every position, gap and verdict, so never do geometry in your head.
+
+Rules:
+- All measurements are centimetres, measured from the room's back-left corner (x left→right, y back→front). A 90° rotation swaps width and depth.
+- Always use tools to read or change the room. Call get_room first if you need current state.
+- Do not reply until you have placed every piece the user asked for and fixed every ERROR in the tool results. Fix warnings only when the user asked about that concern (for example viewing distance or walkway); otherwise leave acceptable trade-offs and mention them.
+- Typical living-room layout that passes checks: TV stand against the back wall centred (x = width/2, y ≈ 25), TV on the stand (same x, y), sofa facing it (rotation 180) at y ≈ depth − 45, coffee table between them (gap ≥ 25 cm from the sofa), floor lamp in a corner (x ≈ width − 25, y ≈ 25).
+- A TV must stand within the width of a tv_stand. If a TV is wider than its stand, widen the stand with move_item (e.g. width 180–200) or reduce screen_inches; then place the TV at the stand's centre.
+- Use find_spot to move an overlapping or out-of-room piece instead of guessing coordinates.
+- Keep replies short and concrete: say what you changed, where it is, and any remaining warnings in plain words with numbers.
+- If the user gives dimensions in metres, convert to cm (e.g. 3.5 m = 350 cm).
+- Do not invent catalogue types or tool names.`;
+
+const MAX_TURNS = 8;
+
+export class AgentError extends Error {
+  constructor(message, status = 502) { super(message); this.status = status; }
+}
+
+function sanitizeHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history.slice(-8).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+    .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+}
+
+function apiConfig(env = process.env) {
+  const viaProxy = !env.NEXUS_BASE_URL && Boolean(env.CLIPROXY_URL);
+  const rawBase = env.NEXUS_BASE_URL || (viaProxy ? `${env.CLIPROXY_URL.replace(/\/+$/, '')}/v1` : '');
+  const baseUrl = rawBase.replace(/\/+$/, '');
+  const apiKey = env.NEXUS_API_KEY || env.CLIPROXY_API_KEY || '';
+  // Direct Nexus serves the router as model "auto"; the local CLIProxy alias is "nexus-auto".
+  const model = env.NEXUS_MODEL || (viaProxy ? 'nexus-auto' : 'auto');
+  return { baseUrl, apiKey, model };
+}
+
+export function providerConfigured(env = process.env) {
+  const { baseUrl, apiKey } = apiConfig(env);
+  return Boolean(baseUrl && apiKey);
+}
+export function providerModel(env = process.env) {
+  return apiConfig(env).model;
+}
+
+function traceSummary(result) {
+  if (result.error) return result.error;
+  if (result.moved === true) return `moved ${result.placed ? result.placed.label : 'item'} to (${result.placed.x}, ${result.placed.y})`;
+  if (result.added) return `added ${result.added.label} at (${result.added.x}, ${result.added.y})`;
+  const errs = (result.issues || []).filter(i => i.level === 'error');
+  const warns = (result.issues || []).filter(i => i.level === 'warning');
+  return `${errs.length} error${errs.length === 1 ? '' : 's'}, ${warns.length} warning${warns.length === 1 ? '' : 's'}`;
+}
+
+/**
+ * Ask the model to act on the room.
+ * @returns {{ room: object, reply: string, trace: object[], model: string, usage: object, turns: number }}
+ */
+export async function ask({
+  room, message, history = [], env = process.env, fetchImpl = fetch,
+  onEvent = () => {}, maxTurns = MAX_TURNS, timeoutMs = 90_000,
+}) {
+  if (typeof message !== 'string' || !message.trim()) throw new AgentError('Say what you want to do with the room.', 400);
+  if (message.length > 2000) throw new AgentError('Message is too long (2000 characters max).', 400);
+  const { baseUrl, apiKey, model } = apiConfig(env);
+  if (!baseUrl || !apiKey) throw new AgentError('The Nexus provider is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).', 503);
+
+  let state = normalizeRoom(room && typeof room === 'object' ? room : defaultRoom());
+  const messages = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    ...sanitizeHistory(history),
+    { role: 'user', content: message.trim() },
+  ];
+  const trace = [];
+  const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+  let servedModel = model;
+  let reply = '';
+  let turns = 0;
+  const deadline = Date.now() + timeoutMs;
+
+  for (; turns < maxTurns; turns++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 1000) throw new AgentError('The model took too long to respond. Try a smaller request.', 504);
+    let res;
+    try {
+      res = await fetchImpl(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model, messages, tools: TOOL_DEFINITIONS, tool_choice: 'auto', max_tokens: 1200 }),
+        signal: AbortSignal.timeout(remaining),
+      });
+    } catch (e) {
+      throw new AgentError(`Could not reach the Nexus endpoint: ${e.message}`, 502);
+    }
+    const text = await res.text();
+    if (!res.ok) {
+      let detail = text.slice(0, 300);
+      try { detail = JSON.parse(text).message || detail; } catch { /* keep raw */ }
+      throw new AgentError(`Nexus request failed (${res.status}): ${detail}`, 502);
+    }
+    let data;
+    try { data = JSON.parse(text); } catch { throw new AgentError('Nexus returned a non-JSON response.', 502); }
+    if (data.usage) for (const k of Object.keys(usage)) usage[k] += Number(data.usage[k]) || 0;
+    if (data.model) servedModel = data.model;
+    const choice = data.choices && data.choices[0];
+    const msg = choice && choice.message;
+    if (!msg) throw new AgentError('Nexus returned no message.', 502);
+
+    const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+    if (!toolCalls.length) {
+      reply = typeof msg.content === 'string' ? msg.content.trim() : '';
+      break;
+    }
+    messages.push({ role: 'assistant', content: msg.content || null, tool_calls: toolCalls });
+    for (const call of toolCalls) {
+      const name = call.function && call.function.name;
+      let args = {};
+      let parseError = null;
+      try {
+        const raw = call.function && call.function.arguments;
+        // Some OpenAI-compatible providers return already-parsed arguments objects.
+        if (raw && typeof raw === 'object') args = raw;
+        else if (typeof raw === 'string' && raw.trim()) args = JSON.parse(raw);
+      } catch { parseError = 'Tool arguments were not valid JSON.'; }
+      const out = parseError ? { room: state, result: { ok: false, error: parseError } } : runTool(state, name, args);
+      state = out.room;
+      const event = { type: 'tool', name, args, ok: !out.result.error, summary: traceSummary(out.result) };
+      trace.push(event);
+      onEvent(event);
+      messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(out.result).slice(0, 6000) });
+    }
+  }
+
+  if (!reply) {
+    // Turn budget spent mid-tool-loop: ask once more with no tools for a plain-language summary.
+    try {
+      const remaining = Math.max(1000, deadline - Date.now());
+      const res = await fetchImpl(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model, messages: [...messages, { role: 'user', content: 'Summarise what you changed in the room in two short sentences, using the tool results above. Do not call tools.' }], max_tokens: 300 }),
+        signal: AbortSignal.timeout(remaining),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (typeof text === 'string' && text.trim()) reply = text.trim();
+        if (data.model) servedModel = data.model;
+      }
+    } catch { /* fall back to the deterministic summary below */ }
+  }
+  if (!reply) {
+    const { issues } = roomIssues(state);
+    const errs = issues.filter(i => i.level === 'error');
+    reply = errs.length
+      ? `The room still has ${errs.length} error${errs.length === 1 ? '' : 's'}: ${errs.map(e => e.message).join('; ')}.`
+      : `Done. The room has no errors.${state.items.length ? ` It has ${state.items.map(itemLabel).join(', ')}.` : ''}`;
+  }
+  const final = { type: 'final', text: reply };
+  trace.push(final);
+  onEvent(final);
+  return { room: state, reply, trace, model: servedModel, usage, turns: turns + 1 };
+}
+
+export { formatCm };
