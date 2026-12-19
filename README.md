@@ -31,7 +31,7 @@ node server.mjs
 Without a provider configured the planner still works fully (drag, rotate, fit checks); only the chat box reports that Nexus is not configured.
 
 ```sh
-node --test tests/*.test.mjs   # 41 tests, geometry + bridge + agent loop
+node --test tests/*.test.mjs   # 42 tests, geometry + bridge + agent loop
 ```
 
 The chat endpoint (`POST /api/ask`) only accepts loopback clients in this build.
@@ -67,7 +67,7 @@ Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wa
 
 ## Catalogue
 
-51 types: `sofa`, `loveseat`, `armchair`, `sectional`, `coffee`, `side_table`, `tv_stand`, `tv` (50/55/75/85/100″ and custom, computed from screen diagonal), `dining_table`, `dining_chair`, `desk`, `chair`, `bed_double`, `bed_king`, `single_bed`, `crib`, `wardrobe`, `dresser`, `bookshelf`, `nightstand`, `rug`, `plant`, `floor_lamp`, `ottoman`, `recliner`, `end_table`, `sofa_table`, `counter`, `sink_unit`, `cooker`, `fridge`, `dishwasher`, `wall_cabinet`, `island`, `stool`, `fireplace`, `soundbar`, `speaker`, `subwoofer`, `tower_speaker`, `bookshelf_speaker`, `table_lamp`, `wall_art`, `christmas_tree`, `wreath`, `gifts`, `window`, `opening`, `man`, `woman`. Custom width/depth/height can be passed for any non-TV piece; `elev` raises a piece off the floor.
+50 types: `sofa`, `loveseat`, `armchair`, `sectional`, `coffee`, `side_table`, `tv_stand`, `tv` (50/55/75/85/100″ and custom, computed from screen diagonal), `dining_table`, `dining_chair`, `desk`, `chair`, `bed_double`, `bed_king`, `single_bed`, `crib`, `wardrobe`, `dresser`, `bookshelf`, `nightstand`, `rug`, `plant`, `floor_lamp`, `ottoman`, `recliner`, `end_table`, `sofa_table`, `counter`, `sink_unit`, `cooker`, `fridge`, `dishwasher`, `wall_cabinet`, `island`, `stool`, `fireplace`, `soundbar`, `speaker`, `subwoofer`, `tower_speaker`, `bookshelf_speaker`, `table_lamp`, `wall_art`, `christmas_tree`, `wreath`, `gifts`, `window`, `opening`, `man`, `woman`. Custom width/depth/height can be passed for any non-TV piece; `elev` raises a piece off the floor.
 
 ## Files
 
