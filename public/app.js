@@ -1,5 +1,6 @@
 /* Fitwright chat + geometry verdict glue around the 3D planner (planner3d.js). */
 import { normalizeRoom, roomIssues } from '/geometry.js';
+import { fromFitPreserving } from '/planner/bridge.js';
 
 const $ = id => document.getElementById(id);
 let planner = null;
@@ -154,7 +155,7 @@ async function sendPrompt(text) {
     history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply }].slice(-8);
     lastAsk = data;
     if (data.room) {
-      planner.setRoom(normalizeRoom(data.room));
+      planner.setDecRoom(fromFitPreserving(data.room, planner.toDec()));
       renderVerdict();
     }
     const meta = document.createElement('span');

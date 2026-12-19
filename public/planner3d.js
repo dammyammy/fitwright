@@ -49,6 +49,7 @@ renderCatalog();renderWalls();rebuildAll();resize();goView('overview',0);request
 window.__fitwrightPlanner={
   getRoom:()=>toFit(),
   setRoom(fit){checkpoint();store.rooms[0]=fromFit(normalizeRoom(fit));store.current=0;S.selectedId=null;rebuildAll();goView(S.view,0);save()},
+  setDecRoom(r){checkpoint();store.rooms[0]=r;store.current=0;S.selectedId=null;rebuildAll();goView(S.view,0);save()},
   onRoomChange(fn){setRoomChange(fn)},
   select(id){if(getItem(id))select(id);else select(null)},
   rebuildAll(){rebuildAll()},

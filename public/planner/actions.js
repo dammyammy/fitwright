@@ -1,12 +1,13 @@
 // Item actions (add, change type, rotate, duplicate, remove), inspector and room-panel controls, keyboard shortcuts and menus.
 import {T,shade} from './mesh-util.js';
 import {clamp,isWall,isBed,bedSpec,tvSpec,wallTvElev,itemLabel,roomRugSpec,sectRecline,personSize,shapeKind,isPerson,moveTogether,turnTogether,findFloorSpot,findWallSpot,clampToRoom,sentenceLabel as lbl} from '../../plan-core.js';
-import {FIT_TO_DEC,uid,makeFitItem,mk} from './bridge.js';
+import {FIT_TO_DEC,uid,makeFitItem,mk,fromFit} from './bridge.js';
+import {normalizeRoom} from '../../geometry.js';
 import {floorPattern} from './palettes.js';
 import {CATALOG,TV_SIZES} from './builders.js';
 import {FIT_CATALOGUE} from './bridge.js';
 import {$,esc} from './dom.js';
-import {room,S,SHARED,store,hooks,getItem,checkpoint,save,undo,redo,isIn,fmt,toUnit,fromUnit,UNDO} from './state.js';
+import {room,S,SHARED,store,hooks,getItem,checkpoint,save,undo,redo,isIn,fmt,toUnit,fromUnit,toFit,UNDO} from './state.js';
 import {wallName} from './room-geo.js';
 import {members,isLocked,lockedHint,toggleLock,cancelGroup,select,pickSelection,phone,setSheet,computeDims,refreshSelColor} from './selection.js';
 import {buildRoom,buildWalls,invalidate} from './stage.js';
@@ -153,8 +154,15 @@ document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey;
   const st=(e.shiftKey?5:1)*(isIn()?.0254:.01),mv={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key];
   if(mv){e.preventDefault();if(isLocked(it)){lockedHint(it);return}checkpoint();moveTogether(room(),it,...mv);afterItemChange()}});
 
-// Drop-down menus: the walls menu. One open at a time; a click outside, Escape or choosing an item closes it.
-const MENUS=[['#wallsBtn','#wallsMenu']].filter(([b,m])=>$(b)&&$(m)).map(([b,m])=>({b:$(b),m:$(m)}));
+/* ---------- room file save / load ---------- */
+$('#saveFileBtn').addEventListener('click',()=>{closeMenus();const fit=toFit();const blob=new Blob([JSON.stringify(fit,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='fitwright-room.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Saved the room to a file')});
+$('#loadFileBtn').addEventListener('click',()=>{closeMenus();$('#loadFileInput').click()});
+$('#loadFileInput').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];e.target.value='';if(!file)return;
+  try{const raw=JSON.parse(await file.text());if(!raw||typeof raw!=='object')throw new Error('That file is not a room');checkpoint();S.selectedId=null;store.rooms=[fromFit(normalizeRoom(raw))];store.current=0;hooks.rebuildAll();save();toast('Opened the room file',UNDO)}
+  catch(err){toast(`Could not open that file: ${err.message}`)}});
+
+// Drop-down menus: the walls and room menus. One open at a time; a click outside, Escape or choosing an item closes it.
+const MENUS=[['#wallsBtn','#wallsMenu'],['#roomBtn','#roomMenu']].filter(([b,m])=>$(b)&&$(m)).map(([b,m])=>({b:$(b),m:$(m)}));
 export function closeMenus(){MENUS.forEach(({b,m})=>{m.hidden=true;b.setAttribute('aria-expanded','false')})}
 export const anyMenuOpen=()=>MENUS.some(({m})=>!m.hidden);
 MENUS.forEach(({b,m})=>b.addEventListener('click',()=>{const open=m.hidden;closeMenus();if(open){m.hidden=false;b.setAttribute('aria-expanded','true');const f=m.querySelector('button:not([disabled]):not([hidden])');if(f)f.focus()}}));

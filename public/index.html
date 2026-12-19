@@ -41,7 +41,13 @@
 <body>
 <header class="top">
   <div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="room" d="M7 23V9h18v14"/><path class="room" d="M7 23h3M17 23h8"/><path class="leaf" d="M17 23v-9"/><path class="arc" d="M17 14a9 9 0 0 0-7 9"/></g></svg>Fitwright<span class="tagline">Will it fit? Ask, and check.</span></div>
-  <div class="menu-wrap room-switch"><button class="room-btn" id="roomBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="roomMenu"><span id="roomBtnName">My room</span></button></div>
+  <div class="menu-wrap room-switch"><button class="room-btn" id="roomBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="roomMenu"><span id="roomBtnName">My room</span></button>
+    <div class="menu start" id="roomMenu" role="menu" hidden>
+      <button id="saveFileBtn" role="menuitem">Save room file…</button>
+      <button id="loadFileBtn" role="menuitem">Open room file…</button>
+      <input id="loadFileInput" type="file" accept=".json,application/json" hidden>
+    </div>
+  </div>
   <div class="actions-top">
     <div class="seg undo-redo" role="group" aria-label="Undo and redo">
       <button id="undoBtn" disabled title="Undo (⌘/Ctrl Z)" aria-label="Undo"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 3L2 6l3 3"/><path d="M2 6h7a4 4 0 010 8H6"/></svg></button>

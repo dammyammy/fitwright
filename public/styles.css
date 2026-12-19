@@ -510,7 +510,7 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
   body{position:fixed;inset:0}
   .top{padding:max(6px,env(safe-area-inset-top)) 10px 6px;gap:4px;flex-wrap:nowrap}
   .top .brand{font-size:0;gap:0}
-  #shareBtn,.fstat{display:none}
+  .fstat{display:none}
   .fstat.dirty{display:inline-flex;cursor:pointer;border:1px solid var(--warn);border-radius:999px;padding:3px 8px;color:var(--warn);font-weight:600}
   .fstat.dirty .short{display:inline;max-width:none}.fstat .long{display:none}
   .top .room-switch{flex:1 1 auto;min-width:0}.room-btn{max-width:100%;min-width:0;overflow:hidden}.room-btn span{min-width:0}
@@ -541,7 +541,7 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
   .seg .long{display:none}.seg .short{display:inline}
   .hud.br .size-chip{display:none}
   .checks{position:fixed;left:8px;right:8px;width:auto;bottom:calc(66px + env(safe-area-inset-bottom,0px))}
-  #shareMenu{position:fixed;left:8px;right:8px;top:auto;bottom:calc(66px + env(safe-area-inset-bottom,0px))}
+
   .welcome{bottom:10px}
   /* The room fills the screen below the top bar, so a banner floats over it instead of sitting behind it, inside the
      notch-safe edges as the checks list and the menus already are. */
@@ -580,7 +580,7 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
   .left,.right{top:var(--top-h,52px);bottom:0;left:auto;right:calc(76px + env(safe-area-inset-right,0px));width:min(380px,50vw);height:auto;max-height:none;border-top:0;border-left:1px solid var(--line);border-radius:16px 0 0 16px;box-shadow:-10px 0 30px rgba(10,14,20,.18);padding-top:10px;transform:translateX(calc(100% + 120px))}
   body[data-detent="full"]{--sheet:auto}
   .grabber{display:none}
-  .checks,#shareMenu{left:auto;right:calc(84px + env(safe-area-inset-right,0px));width:min(360px,60vw);bottom:8px}
+  .checks{left:auto;right:calc(84px + env(safe-area-inset-right,0px));width:min(360px,60vw);bottom:8px}
   .welcome{bottom:8px;left:max(8px,env(safe-area-inset-left,0px))}
   .banner{right:calc(84px + env(safe-area-inset-right,0px))}
 }
