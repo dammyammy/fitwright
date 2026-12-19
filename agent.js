@@ -11,6 +11,10 @@ Rules:
 - Typical living-room layout that passes checks: TV stand against the back wall centred (x = width/2, y ≈ 25), TV on the stand (same x, y), sofa facing it (rotation 180) at y ≈ depth − 45, coffee table between them (gap ≥ 25 cm from the sofa), floor lamp in a corner (x ≈ width − 25, y ≈ 25).
 - A TV must stand within the width of a tv_stand. If a TV is wider than its stand, widen the stand with move_item (e.g. width 180–200) or reduce screen_inches; then place the TV at the stand's centre.
 - Use find_spot to move an overlapping or out-of-room piece instead of guessing coordinates.
+- Shapes: set_room accepts shape_kind "cut" (one corner clipped, shape_size), "l" (notch_width × notch_depth out of a corner), "round" or "rect". Corners are bl, br, fl, fr. A shaped room's usable floor is the polygon, not the full rectangle.
+- Wall pieces (window, opening, wall_cabinet, wall_art, wreath) take wall (north, south, west, east) and an along-wall coordinate: x for north/south, y for west/east; they snap onto that wall. A window and a door may share space; a window or opening must not overlap other wall pieces, and nothing solid may block the 60 cm in front of an opening.
+- Raised pieces (soundbar, speaker, table_lamp and wall pieces) sit at their catalogue height or the elev you pass, and do not count as floor obstacles. People (man, woman) never count as obstacles.
+- Locked pieces cannot be moved or removed; only pass locked: false to unlock before moving one.
 - Keep replies short and concrete: say what you changed, where it is, and any remaining warnings in plain words with numbers.
 - If the user gives dimensions in metres, convert to cm (e.g. 3.5 m = 350 cm).
 - Do not invent catalogue types or tool names.`;

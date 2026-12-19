@@ -148,3 +148,69 @@ test('findSpot keeps a piece that already fits', () => {
   assert.equal(spot.item.x, room.items[0].x);
   assert.equal(spot.item.y, room.items[0].y);
 });
+
+test('a person never overlaps or narrows a walkway, but must stand inside the room', () => {
+  let { room } = add(defaultRoom(400, 400), 'sofa', 200, 200, { rotation: 0 });
+  room = normalizeRoom({ ...room, items: [...room.items, { id: 'p', type: 'man', x: 200, y: 200, rotation: 0 }] });
+  assert.deepEqual(roomIssues(room).issues.filter(i => i.items.includes('p')), []);
+  const outside = normalizeRoom({ ...room, items: room.items.map(i => i.id === 'p' ? { ...i, x: 5, y: 5 } : i) });
+  assert.ok(roomIssues(outside).issues.some(i => i.code === 'out_of_room' && i.items.includes('p')));
+});
+
+test('a wall piece snaps to its wall and rotates to face into the room', () => {
+  const room = normalizeRoom({ ...defaultRoom(400, 300), items: [
+    { id: 'w', type: 'window', wall: 'east', x: 10, y: 150, rotation: 0 },
+    { id: 'a', type: 'wall_art', wall: 'north', x: 200, y: 10, rotation: 90 },
+  ] });
+  const w = room.items.find(i => i.id === 'w'), a = room.items.find(i => i.id === 'a');
+  assert.equal(w.x, 400); assert.equal(w.y, 150); assert.equal(w.rotation, 270);
+  assert.equal(a.y, 0); assert.equal(a.rotation, 0);
+  const noWall = normalizeRoom({ ...defaultRoom(400, 300), items: [{ id: 'w', type: 'window', x: 100, y: 0 }] });
+  assert.equal(noWall.items[0].wall, 'north', 'a wall piece without a wall goes on the north wall');
+  const badWall = normalizeRoom({ ...defaultRoom(400, 300), items: [{ id: 'w', type: 'window', wall: 'ceiling', x: 100, y: 0 }] });
+  assert.equal(badWall.items.length, 0, 'an unknown wall drops the item');
+});
+
+test('same-wall pieces overlap as an error, except a window sharing a door', () => {
+  const room = normalizeRoom({ ...defaultRoom(400, 300), items: [
+    { id: 'a', type: 'wall_art', wall: 'north', x: 200, y: 0 },
+    { id: 'b', type: 'wreath', wall: 'north', x: 200, y: 0 },
+  ] });
+  assert.ok(roomIssues(room).errors.some(i => i.code === 'wall_overlap' && i.items.includes('a') && i.items.includes('b')));
+  const win = normalizeRoom({ ...defaultRoom(400, 300), items: [{ id: 'w', type: 'window', wall: 'north', x: 200, y: 0 }] });
+  assert.deepEqual(roomIssues(win).errors, []);
+});
+
+test('a raised piece does not overlap floor furniture; a wall opening blocks the floor in front of it', () => {
+  let { room } = add(defaultRoom(400, 400), 'tv_stand', 200, 25);
+  room = normalizeRoom({ ...room, items: [...room.items, { id: 'sb', type: 'soundbar', x: 200, y: 25, elev: 55 }] });
+  assert.deepEqual(roomIssues(room).errors.filter(i => i.items.includes('sb')), []);
+  const blocked = normalizeRoom({ ...defaultRoom(400, 400), items: [
+    { id: 'o', type: 'opening', wall: 'north', x: 200, y: 0 },
+    { id: 'c', type: 'counter', x: 200, y: 50 },
+  ] });
+  assert.ok(roomIssues(blocked).errors.some(i => i.code === 'blocks_opening' && i.items.includes('o') && i.items.includes('c')));
+});
+
+test('a shaped room rejects pieces in the cut corner', () => {
+  const room = normalizeRoom({ ...defaultRoom(400, 400), shape: { kind: 'cut', corner: 'fr', size: 150 }, items: [{ id: 's', type: 'sofa', x: 360, y: 360, rotation: 0 }] });
+  assert.ok(roomIssues(room).errors.some(i => i.code === 'out_of_room' && i.items.includes('s')));
+  const ok = normalizeRoom({ ...room, items: [{ id: 's', type: 'sofa', x: 100, y: 100, rotation: 0 }] });
+  assert.deepEqual(roomIssues(ok).errors, []);
+});
+
+test('findSpot refuses a locked piece and finds a wall spot for a wall piece', () => {
+  const room = normalizeRoom({ ...defaultRoom(400, 400), items: [{ id: 's', type: 'sofa', x: 100, y: 100, locked: true }] });
+  const locked = findSpot(room, 's');
+  assert.equal(locked.found, false);
+  assert.equal(locked.moved, false);
+  const wallRoom = normalizeRoom({ ...defaultRoom(400, 400), items: [
+    { id: 'a', type: 'wall_art', wall: 'north', x: 100, y: 0 },
+    { id: 'b', type: 'wall_art', wall: 'north', x: 100, y: 0 },
+  ] });
+  const spot = findSpot(wallRoom, 'b');
+  assert.equal(spot.found, true);
+  assert.equal(spot.item.y, 0);
+  assert.equal(spot.item.rotation, 0);
+  assert.ok(spot.item.x !== 100);
+});

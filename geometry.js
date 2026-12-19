@@ -24,10 +24,48 @@ export const CATALOGUE = {
   floor_lamp: { label: 'lamp', w: 35, d: 35, h: 160, color: '#cbb580' },
   ottoman: { label: 'ottoman', w: 70, d: 60, h: 42, color: '#ab875f' },
   crib: { label: 'crib', w: 125, d: 65, h: 95, color: '#c4ab8c' },
+  // Everything the 3D planner knows and chat didn't, yet. elev = fixed height off the floor (cm);
+  // wall = lives on a wall, so chat items carry a wall name instead of a free position;
+  // person = left out of every fit check; solid: false = walkable floor covering like the rug.
+  recliner: { label: 'recliner', w: 160, d: 95, h: 100, color: '#6b4a33' },
+  nightstand: { label: 'nightstand', w: 45, d: 40, h: 55, color: '#f0eeea' },
+  end_table: { label: 'end table', w: 60, d: 60, h: 60, color: '#b89a76' },
+  sofa_table: { label: 'sofa table', w: 150, d: 35, h: 76, color: '#2b2b2c' },
+  counter: { label: 'base cabinet', w: 120, d: 60, h: 90, color: '#f0eeea' },
+  sink_unit: { label: 'sink unit', w: 80, d: 60, h: 90, color: '#f0eeea' },
+  cooker: { label: 'cooker', w: 60, d: 60, h: 90, color: '#aeb4b7' },
+  fridge: { label: 'fridge freezer', w: 70, d: 70, h: 185, color: '#aeb4b7' },
+  dishwasher: { label: 'dishwasher', w: 60, d: 60, h: 85, color: '#aeb4b7' },
+  wall_cabinet: { label: 'wall cabinets', w: 120, d: 35, h: 70, color: '#f0eeea', elev: 145, wall: true },
+  island: { label: 'kitchen island', w: 180, d: 90, h: 90, color: '#b88a5a' },
+  stool: { label: 'bar stool', w: 40, d: 40, h: 75, color: '#b88a5a' },
+  fireplace: { label: 'fireplace TV stand', w: 203, d: 40, h: 65, color: '#121214' },
+  soundbar: { label: 'soundbar', w: 91, d: 9, h: 7, color: '#2f3133', elev: 50 },
+  speaker: { label: 'surround speaker', w: 11, d: 11, h: 17, color: '#2f3133', elev: 76 },
+  subwoofer: { label: 'subwoofer', w: 38, d: 38, h: 40, color: '#2f3133' },
+  tower_speaker: { label: 'floor-standing speaker', w: 22, d: 30, h: 100, color: '#2f3133' },
+  bookshelf_speaker: { label: 'bookshelf speaker', w: 17, d: 23, h: 30, color: '#2f3133', elev: 76 },
+  table_lamp: { label: 'table lamp', w: 38, d: 38, h: 62, color: '#f1efe9', elev: 60 },
+  wall_art: { label: 'wall art', w: 70, d: 5, h: 90, color: '#c99a2e', elev: 130, wall: true },
+  christmas_tree: { label: 'Christmas tree', w: 130, d: 130, h: 213, color: '#2f5a3a' },
+  wreath: { label: 'wreath', w: 60, d: 12, h: 60, color: '#2f5a3a', elev: 150, wall: true },
+  gifts: { label: 'gifts', w: 60, d: 45, h: 35, color: '#a8322d' },
+  single_bed: { label: 'single bed', w: 100, d: 205, h: 90, color: '#7d7f52' },
+  window: { label: 'window', w: 120, d: 15, h: 130, color: '#f4f4f2', elev: 90, wall: true },
+  opening: { label: 'wall opening', w: 213, d: 15, h: 210, color: '#d6d3cc', wall: true },
+  man: { label: 'man (scale figure)', w: 48, d: 28, h: 176, color: '#4a6fa5', person: true },
+  woman: { label: 'woman (scale figure)', w: 44, d: 26, h: 163, color: '#b5534a', person: true },
 };
 CATALOGUE.sectional.label = 'sectional';
 
-const SEATS = new Set(['sofa', 'loveseat', 'armchair', 'sectional']);
+const PERSONS = new Set(Object.entries(CATALOGUE).filter(([, c]) => c.person).map(([t]) => t));
+const WALL_TYPES = new Set(Object.entries(CATALOGUE).filter(([, c]) => c.wall).map(([t]) => t));
+const NON_SOLID = new Set(Object.entries(CATALOGUE).filter(([, c]) => c.solid === false).map(([t]) => t));
+const SHAPE_KINDS = new Set(['cut', 'l', 'round']);
+const CORNERS = new Set(['bl', 'br', 'fr', 'fl']);
+const CORNER_ALIAS = { 'back-left': 'bl', 'back-right': 'br', 'front-right': 'fr', 'front-left': 'fl' };
+
+const SEATS = new Set(['sofa', 'loveseat', 'armchair', 'sectional', 'recliner']);
 const WALLS = new Set(['north', 'south', 'west', 'east']);
 
 // Allowed close gaps (cm) for pairs that naturally sit near each other. Everything else needs 45 cm to walk.
@@ -120,21 +158,85 @@ function buildRoom(src) {
     swing: d.swing === 'out' ? 'out' : 'in',
     hinge: d.hinge === 'high' ? 'high' : 'low',
   };
+  const shape = normalizeShape(src.shape);
   const items = [];
   const seen = new Set();
   let nextId = 1;
-  const rawItems = Array.isArray(src.items) ? src.items.slice(0, 80) : [];
+  const rawItems = Array.isArray(src.items) ? src.items.slice(0, 120) : [];
   for (const raw of rawItems) {
     if (!raw || !isKnownType(raw.type)) continue;
     let id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(raw.id) ? raw.id : null;
     if (!id || seen.has(id)) { while (seen.has(`i${nextId}`)) nextId++; id = `i${nextId}`; }
     seen.add(id);
     try {
-      items.push(normalizeItem({ ...raw, id }, { width, depth }));
+      items.push(normalizeItem({ ...raw, id }, { width, depth, height }));
     } catch { /* skip invalid item */ }
   }
   while (seen.has(`i${nextId}`)) nextId++;
-  return { width, depth, height, door, items, nextId };
+  return { width, depth, height, door, shape, items, nextId };
+}
+
+/**
+ * Room shape: `{ kind: 'cut', corner, size }` (a corner cut off at 45°), `{ kind: 'l', corner, notchWidth, notchDepth }`
+ * (a rectangle taken out of one corner) or `{ kind: 'round' }`. Sizes in cm. Anything else is a plain
+ * rectangle, which normalizeRoom records as `shape: null`.
+ */
+export function normalizeShape(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const kind = SHAPE_KINDS.has(raw.kind) ? raw.kind : null;
+  if (!kind) return null;
+  const corner = typeof raw.corner === 'string' ? (CORNERS.has(raw.corner) ? raw.corner : CORNER_ALIAS[raw.corner] || 'fr') : 'fr';
+  const clampCm = (v, lo, hi, fb) => Math.min(hi, Math.max(lo, Math.round(num(v, fb))));
+  if (kind === 'cut') return { kind, corner, size: clampCm(raw.size, 20, 900, 80) };
+  if (kind === 'l') return { kind, corner, notchWidth: clampCm(raw.notchWidth, 60, 1140, 200), notchDepth: clampCm(raw.notchDepth, 60, 1140, 200) };
+  return { kind: 'round' };
+}
+
+/** Polygon outline of the room, in cm from the back-left corner, clockwise. Rectangles get 4 points. */
+export function roomOutline(room) {
+  const W = room.width / 2, L = room.depth / 2, s = room.shape;
+  if (!s) return [[0, 0], [room.width, 0], [room.width, room.depth], [0, room.depth]];
+  if (s.kind === 'cut') {
+    const k = s.size, p = {
+      bl: [[0, k], [k, 0], [room.width, 0], [room.width, room.depth], [0, room.depth]],
+      br: [[0, 0], [room.width - k, 0], [room.width, k], [room.width, room.depth], [0, room.depth]],
+      fr: [[0, 0], [room.width, 0], [room.width, room.depth - k], [room.width - k, room.depth], [0, room.depth]],
+      fl: [[0, 0], [room.width, 0], [room.width, room.depth], [k, room.depth], [0, room.depth - k]],
+    };
+    return p[s.corner] || p.fr;
+  }
+  if (s.kind === 'l') {
+    const nw = s.notchWidth, nd = s.notchDepth, p = {
+      fr: [[0, 0], [room.width, 0], [room.width, room.depth - nd], [room.width - nw, room.depth - nd], [room.width - nw, room.depth], [0, room.depth]],
+      fl: [[0, 0], [room.width, 0], [room.width, room.depth], [nw, room.depth], [nw, room.depth - nd], [0, room.depth - nd]],
+      br: [[0, 0], [room.width - nw, 0], [room.width - nw, nd], [room.width, nd], [room.width, room.depth], [0, room.depth]],
+      bl: [[0, nd], [nw, nd], [nw, 0], [room.width, 0], [room.width, room.depth], [0, room.depth]],
+    };
+    return p[s.corner] || p.fr;
+  }
+  // Round: straight sections of about 90 cm, same idea as the planner.
+  const per = Math.PI * (3 * (W + L) - Math.sqrt((3 * W + L) * (W + 3 * L)));
+  const n = Math.min(40, Math.max(12, Math.round(per / 90 / 2) * 2));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 - Math.PI / n + 2 * Math.PI * i / n;
+    out.push([W + W * Math.cos(a), L + L * Math.sin(a)]);
+  }
+  return out;
+}
+
+function pointInRoom(room, x, y) {
+  const p = roomOutline(room);
+  let inside = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [xi, yi] = p[i], [xj, yj] = p[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function footprintInRoom(room, fp) {
+  return [[fp.x0, fp.y0], [fp.x1, fp.y0], [fp.x1, fp.y1], [fp.x0, fp.y1]].every(([x, y]) => pointInRoom(room, x, y));
 }
 
 export function normalizeItem(raw, room) {
@@ -158,6 +260,26 @@ export function normalizeItem(raw, room) {
     if (raw.h != null) it.h = Math.min(400, Math.max(1, num(raw.h, base.h)));
   }
   it.w = r1(it.w); it.d = r1(it.d); it.h = r1(it.h);
+  if (base.elev != null) {
+    const ceil = Number.isFinite(room.height) ? room.height : 400;
+    it.elev = r1(Math.min(Math.max(0, ceil - it.h), Math.max(0, num(raw.elev, base.elev))));
+  }
+  if (base.wall) {
+    const wall = WALLS.has(raw.wall) ? raw.wall
+      : raw.wall === 'back' ? 'north' : raw.wall === 'front' ? 'south' : raw.wall === 'left' ? 'west' : raw.wall === 'right' ? 'east'
+      : raw.wall == null ? 'north' : null;
+    if (!wall) throw new TypeError(`A ${base.label} needs a wall: "north", "south", "west" or "east".`);
+    it.wall = wall;
+    const wallLen = wall === 'north' || wall === 'south' ? room.width : room.depth;
+    const half = it.w / 2;
+    if (wall === 'north') { it.y = 0; it.x = Math.min(wallLen - half, Math.max(half, it.x)); }
+    else if (wall === 'south') { it.y = room.depth; it.x = Math.min(wallLen - half, Math.max(half, it.x)); }
+    else if (wall === 'west') { it.x = 0; it.y = Math.min(wallLen - half, Math.max(half, it.y)); }
+    else { it.x = room.width; it.y = Math.min(wallLen - half, Math.max(half, it.y)); }
+    it.rotation = wall === 'north' ? 0 : wall === 'south' ? 180 : wall === 'west' ? 90 : 270;
+  }
+  if (raw.locked === true) it.locked = true;
+  if (typeof raw.group === 'string' && raw.group.trim()) it.group = cleanName(raw.group);
   return it;
 }
 
@@ -167,6 +289,11 @@ export function footprint(it) {
   const hy = (swap ? it.w : it.d) / 2;
   return { x0: it.x - hx, x1: it.x + hx, y0: it.y - hy, y1: it.y + hy };
 }
+
+export function isPerson(it) { return PERSONS.has(it.type); }
+export function isWallItem(it) { return WALL_TYPES.has(it.type); }
+export function isElevated(it) { return (it.elev || 0) >= 40; }
+export function isSolid(it) { return !NON_SOLID.has(it.type) && !PERSONS.has(it.type) && !WALL_TYPES.has(it.type) && !isElevated(it); }
 
 const overlaps = (a, b) =>
   Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.5 &&
@@ -216,14 +343,30 @@ export function roomIssues(room) {
   const fps = new Map(items.map(i => [i.id, footprint(i)]));
   const cells = doorCells(room);
 
+  const shaped = room.shape != null;
   for (const it of items) {
     const fp = fps.get(it.id);
-    if (fp.x0 < -0.5 || fp.y0 < -0.5 || fp.x1 > room.width + 0.5 || fp.y1 > room.depth + 0.5)
+    const outside = isWallItem(it) ? false
+      : shaped ? !footprintInRoom(room, fp)
+      : (fp.x0 < -0.5 || fp.y0 < -0.5 || fp.x1 > room.width + 0.5 || fp.y1 > room.depth + 0.5);
+    if (outside)
       issues.push(err('out_of_room', [it.id], `The ${itemLabel(it)} extends outside the room`));
-    if (it.h > room.height + 0.5)
-      issues.push(warn('too_tall', [it.id], `The ${itemLabel(it)} is ${it.h} cm tall, above the ${room.height} cm ceiling`));
-    if (it.type !== 'rug' && cells && cells.some(([x, y]) => x > fp.x0 && x < fp.x1 && y > fp.y0 && y < fp.y1))
+    if ((it.elev || 0) + it.h > room.height + 0.5)
+      issues.push(warn('too_tall', [it.id], `The ${itemLabel(it)} is ${(it.elev || 0) + it.h} cm tall, above the ${room.height} cm ceiling`));
+    if (it.type !== 'rug' && !isWallItem(it) && !(it.elev > 0) && cells && cells.some(([x, y]) => x > fp.x0 && x < fp.x1 && y > fp.y0 && y < fp.y1))
       issues.push(err('door_swing', [it.id], `The ${itemLabel(it)} blocks the door swing`));
+  }
+
+  // Wall pieces: nothing may hang where a door, window or opening already is on the same wall.
+  const wallItems = items.filter(isWallItem);
+  for (let a = 0; a < wallItems.length; a++) {
+    for (let b = a + 1; b < wallItems.length; b++) {
+      const A = wallItems[a], B = wallItems[b];
+      if (A.wall !== B.wall) continue;
+      if ((A.type === 'window' && B.type === 'door') || (A.type === 'door' && B.type === 'window')) continue;
+      if (overlaps(fps.get(A.id), fps.get(B.id)))
+        issues.push(err('wall_overlap', [A.id, B.id], `The ${itemLabel(A)} overlaps the ${itemLabel(B)} on the same wall`));
+    }
   }
 
   for (const tv of items.filter(i => i.type === 'tv')) {
@@ -231,13 +374,26 @@ export function roomIssues(room) {
     if (!onStand) issues.push(err('tv_off_stand', [tv.id], `The ${itemLabel(tv)} is not standing on a TV stand`));
   }
 
-  const solid = items.filter(i => i.type !== 'rug');
+  const solid = items.filter(isSolid);
   for (let a = 0; a < solid.length; a++) {
     for (let b = a + 1; b < solid.length; b++) {
       const A = solid[a], B = solid[b];
       if ((A.type === 'tv' && B.type === 'tv_stand') || (A.type === 'tv_stand' && B.type === 'tv')) continue;
       if (overlaps(fps.get(A.id), fps.get(B.id)))
         issues.push(err('overlap', [A.id, B.id], `The ${itemLabel(A)} overlaps the ${itemLabel(B)}`));
+    }
+  }
+
+  // A wall opening needs 60 cm of clear floor on its room side so you can walk through.
+  for (const o of items.filter(i => i.type === 'opening')) {
+    const fp = fps.get(o.id), zone = { x0: fp.x0, x1: fp.x1, y0: fp.y0, y1: fp.y1 };
+    if (o.wall === 'north') zone.y1 += 60;
+    else if (o.wall === 'south') zone.y0 -= 60;
+    else if (o.wall === 'west') zone.x1 += 60;
+    else zone.x0 -= 60;
+    for (const it of solid) {
+      if (overlaps(fps.get(it.id), zone))
+        issues.push(err('blocks_opening', [o.id, it.id], `The ${itemLabel(it)} blocks the way through the ${itemLabel(o)}`));
     }
   }
 
@@ -346,13 +502,19 @@ function doorIndex(room) {
 export function findSpot(room, id, { step = 5 } = {}) {
   const target = room.items.find(i => i.id === id);
   if (!target) throw new Error(`There is no item with id "${id}".`);
-  const others = room.items.filter(i => i.id !== id).map(o => ({ type: o.type, fp: footprint(o) }));
+  if (target.locked) return { found: false, item: target, moved: false };
+  const skip = i => i.type === 'rug' || isPerson(i) || isWallItem(i) || isElevated(i);
+  const others = room.items.filter(i => i.id !== id).map(o => ({ type: o.type, fp: footprint(o), skip: skip(o) }));
   const doorHit = doorIndex(room);
   const rotations = [0, 90, 180, 270].map(k => (target.rotation + k) % 360);
-  const isRug = target.type === 'rug', isTv = target.type === 'tv', isStand = target.type === 'tv_stand';
-  const tooTall = target.h > room.height + 0.5;
-  const solids = isRug ? [] : others.filter(o => o.type !== 'rug');
-  const closeCheck = isRug || isTv ? [] : solids
+  const isRug = target.type === 'rug', isTv = target.type === 'tv', isStand = target.type === 'tv_stand', isWall = isWallItem(target);
+  const wallOthers = isWall ? room.items.filter(i => i.id !== id && isWallItem(i) && i.wall === target.wall).map(i => ({ type: i.type, fp: footprint(i) })) : [];
+  const wallRot = { north: 0, south: 180, west: 90, east: 270 }[target.wall];
+  const wallLen = target.wall === 'north' || target.wall === 'south' ? room.width : room.depth;
+  const wallAxisX = target.wall === 'north' || target.wall === 'south';
+  const tooTall = (target.elev || 0) + target.h > room.height + 0.5;
+  const solids = isRug || isWall || isElevated(target) ? [] : others.filter(o => !o.skip);
+  const closeCheck = isRug || isTv || isWall || isElevated(target) ? [] : solids
     .filter(o => o.type !== 'tv')
     .map(o => ({ fp: o.fp, min: CLOSE_MIN[pairKey(target.type, o.type)] }))
     .filter(o => o.min !== undefined);
@@ -360,18 +522,36 @@ export function findSpot(room, id, { step = 5 } = {}) {
   if (tooTall) return { found: false, item: target, moved: false };
   let best = null;
   const cand = { ...target };
-  for (const rotation of rotations) {
+  const wallRots = isWall ? [wallRot] : rotations;
+  const roomShape = room.shape != null;
+  for (const rotation of wallRots) {
     cand.rotation = rotation;
     const fp0 = footprint(cand);
     const hx = (fp0.x1 - fp0.x0) / 2, hy = (fp0.y1 - fp0.y0) / 2;
     if (hx * 2 > room.width + 0.5 || hy * 2 > room.depth + 0.5) continue;
     const pen = rotation === target.rotation ? 0 : 5;
-    for (let x = Math.ceil(hx); x <= room.width - hx + 1e-6; x += step) {
-      for (let y = Math.ceil(hy); y <= room.depth - hy + 1e-6; y += step) {
-        cand.x = x; cand.y = y;
+    const xs = isWall && !wallAxisX ? [target.x] : null, ys = isWall && wallAxisX ? [target.y] : null;
+    const xLo = xs ? 0 : Math.ceil(hx), xHi = xs ? 0 : room.width - hx + 1e-6;
+    const yLo = ys ? 0 : Math.ceil(hy), yHi = ys ? 0 : room.depth - hy + 1e-6;
+    for (let xi = xLo; xi <= xHi + 1e-6; xi += (xs ? 1 : step)) {
+      for (let yi = yLo; yi <= yHi + 1e-6; yi += (ys ? 1 : step)) {
+        if (isWall) {
+          const alongPos = wallAxisX ? xi : yi, half = target.w / 2;
+          if (alongPos < half - 1e-6 || alongPos > wallLen - half + 1e-6) continue;
+          if (target.wall === 'north') { cand.x = xi; cand.y = 0; }
+          else if (target.wall === 'south') { cand.x = xi; cand.y = room.depth; }
+          else if (target.wall === 'west') { cand.x = 0; cand.y = yi; }
+          else { cand.x = room.width; cand.y = yi; }
+        } else {
+          cand.x = xs ? target.x : xi; cand.y = ys ? target.y : yi;
+        }
         const fp = footprint(cand);
-        if (fp.x0 < -0.5 || fp.y0 < -0.5 || fp.x1 > room.width + 0.5 || fp.y1 > room.depth + 0.5) continue;
-        if (!isRug) {
+        if (isWall) {
+          if (wallOthers.some(o => o.fp.y0 < fp.y1 - 0.5 && o.fp.y1 > fp.y0 + 0.5 && overlaps(fp, o.fp)
+            && !((target.type === 'window' && o.type === 'door') || (target.type === 'door' && o.type === 'window')))) continue;
+        } else if (fp.x0 < -0.5 || fp.y0 < -0.5 || fp.x1 > room.width + 0.5 || fp.y1 > room.depth + 0.5) continue;
+        if (roomShape && !isWall && !footprintInRoom(room, fp)) continue;
+        if (!isRug && !isWall && !isElevated(target)) {
           if (doorHit && doorHit(fp)) continue;
           let bad = false;
           for (const o of solids) {
@@ -390,7 +570,7 @@ export function findSpot(room, id, { step = 5 } = {}) {
           for (const sfp of stands) if (contains(sfp, fp, 1)) { onStand = true; break; }
           if (!onStand) continue;
         }
-        const score = Math.hypot(x - target.x, y - target.y) + pen;
+        const score = Math.hypot(cand.x - target.x, cand.y - target.y) + pen;
         if (!best || score < best.score - 1e-9) best = { score, item: { ...cand } };
       }
     }
