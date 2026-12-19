@@ -4,10 +4,10 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 // The room rules (room shapes and walls, where a piece may sit, the fit checks, and reading a room from a rooms file)
 // live in plan-core.js beside this page, so server code can give the same verdicts.
-import {DEG,clamp,isHex,cm,cleanLink,formatLength,TREE_SHAPE,TREE_PALETTES,treeConfig,CATALOG_SPECS,isPerson,personSize,POSES,BED_SIZES,bedSpec,isBed,tvSpec,wallTvElev,isWall,itemLabel,
-  sentenceLabel as lbl,sectMain,sectChaise,sectSide,sectAngled,sectOutline,sectRecline,sectReclineZones,sectionalReclineConfig,bifoldLeaves,doorReach,makeItem,kitchenLayout,WALL_NAME,CORNERS,shapeKind,outline,wallsOf,
-  wallByKey,along,nearestWall,insideRoom,fpInside,roomRugSpec,refitRoomRugs,fp,localRect,parts,clampToRoom,checkRoom,measureGaps,assessItem,
-  groupMembers,groupLocked,moveTogether,turnTogether,VERDICT,fitSpotText,findFloorSpot,findWallSpot,parseRoomConfig,placementConfig,sideOf,passOf,settleRoom} from './plan-core.js';
+import {DEG,clamp,isHex,cm,formatLength,TREE_SHAPE,TREE_PALETTES,CATALOG_SPECS,isPerson,personSize,POSES,BED_SIZES,bedSpec,isBed,tvSpec,wallTvElev,isWall,itemLabel,
+  sentenceLabel as lbl,sectMain,sectChaise,sectSide,sectAngled,sectOutline,sectRecline,sectReclineZones,bifoldLeaves,doorReach,makeItem,CORNERS,shapeKind,outline,wallsOf,
+  wallByKey,along,insideRoom,roomRugSpec,refitRoomRugs,fp,localRect,parts,clampToRoom,checkRoom,measureGaps,assessItem,
+  groupMembers,groupLocked,moveTogether,turnTogether,VERDICT,fitSpotText,findFloorSpot,findWallSpot,sideOf,settleRoom} from './plan-core.js';
 import {normalizeRoom, defaultRoom, CATALOGUE as FIT_CATALOGUE} from './geometry.js';
 (function(){
 const T=THREE;
@@ -482,10 +482,12 @@ const ICONS={
 /* ---------- state: Fitwright single room <-> planner room ---------- */
 function loadFitRoom(){try{const raw=JSON.parse(localStorage.getItem('fitwright.room.v1'));return normalizeRoom(raw)}catch(e){return defaultRoom()}}
 const roomDefaults=r=>{Object.assign(r,{shape:r.shape&&['cut','l','round'].includes(r.shape.kind)?r.shape:null,lower:/^#[0-9a-f]{6}$/i.test(r.lower||'')?r.lower:null,split:r.split||1,paints:r.paints&&typeof r.paints==='object'?r.paints:{},trim:r.trim||'#f4f4f1',decor:DECOR_KEYS.includes(r.decor)?r.decor:'none',rail:r.rail||.9,crown:!!r.crown,floor:FLOORS[r.floor]?r.floor:(LEGACY_FLOORS[r.floor]||'pale-oak')});r.floorPattern=floorPattern(r.floor,r.floorPattern);return r}
-const FIT_TO_DEC={sofa:'sofa',loveseat:'loveseat',armchair:'armchair',sectional:'sectional',chair:'chair',coffee:'coffee',side_table:'side',tv_stand:'console',tv:'tv',dining_table:'dining',dining_chair:'chair',desk:'desk',chair:'chair',bed_double:'bed2',bed_king:'bed2',wardrobe:'wardrobe',dresser:'dresser',bookshelf:'shelf',rug:'rug',plant:'plant',floor_lamp:'lamp',ottoman:'ottoman',crib:'bed1'};
-const DEC_TO_FIT={sofa:'sofa',loveseat:'loveseat',armchair:'armchair',sectional:'sectional',chair:'chair',coffee:'coffee',side:'side_table',console:'tv_stand',tv:'tv',dining:'dining_table',chair:'dining_chair',desk:'desk',bed2:'bed_double',bed1:'crib',wardrobe:'wardrobe',dresser:'dresser',shelf:'bookshelf',rug:'rug',plant:'plant',lamp:'floor_lamp',ottoman:'ottoman'};
+// One row per Fitwright catalogue type: [fit type, planner type, catalogue icon].
+const FIT_TYPE_ROWS=[['sofa','sofa','sofa'],['loveseat','loveseat','loveseat'],['armchair','armchair','armchair'],['sectional','sectional','sectional'],['chair','chair','chair'],['coffee','coffee','coffee'],['side_table','side','side'],['tv_stand','console','console'],['tv','tv','tv'],['dining_table','dining','dining'],['dining_chair','chair','chair'],['desk','desk','desk'],['bed_double','bed2','bed2'],['bed_king','bed2','bed2'],['wardrobe','wardrobe','wardrobe'],['dresser','dresser','dresser'],['bookshelf','shelf','shelf'],['rug','rug','rug'],['plant','plant','plant'],['floor_lamp','lamp','lamp'],['ottoman','ottoman','ottoman'],['crib','bed1','bed1']];
+const FIT_TO_DEC=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d])=>[f,d]));
+const DEC_TO_FIT=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d])=>[d,f]));
 const FIT_GROUPS=[['Seating',['sofa','loveseat','armchair','sectional','chair','dining_chair']],['Tables',['coffee','side_table','dining_table','desk','ottoman']],['Storage',['tv_stand','wardrobe','dresser','bookshelf']],['Bedroom',['bed_double','bed_king','crib']],['Decor',['rug','plant','floor_lamp']],['TV',['tv']]];
-const FIT_ICON={sofa:'sofa',loveseat:'loveseat',armchair:'armchair',sectional:'sectional',chair:'chair',dining_chair:'chair',coffee:'coffee',side_table:'side',dining_table:'dining',desk:'desk',ottoman:'ottoman',tv_stand:'console',wardrobe:'wardrobe',dresser:'dresser',bookshelf:'shelf',bed_double:'bed2',bed_king:'bed2',crib:'bed1',rug:'rug',plant:'plant',floor_lamp:'lamp',tv:'tv'};
+const FIT_ICON=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d,i])=>[f,i]));
 const WALL_TO_SIDE={north:'n',south:'s',west:'w',east:'e'},SIDE_TO_WALL={n:'north',s:'south',w:'west',e:'east'};
 function mk(type,x,z,rot,extra){return makeItem(type,x,z,rot,extra,uid)}
 function wallName(key,r){const w=wallByKey(r||room(),key);return w?w.name:''}
