@@ -3,7 +3,7 @@ import {DEG,clamp,isWall,itemLabel,groupMembers,groupLocked,measureGaps,sectOutl
 import {uid} from './bridge.js';
 import {$,cssVar} from './dom.js';
 import {T,lin} from './mesh-util.js';
-import {room,S,SHARED,hooks,getItem,checkpoint,fmt,UNDO} from './state.js';
+import {room,S,hooks,getItem,checkpoint,fmt,UNDO} from './state.js';
 import {meshes,scene,overlay,canvasHost,activeCam,invalidate} from './stage.js';
 import {wrightSelected} from './wright.js';
 
@@ -58,9 +58,9 @@ export const LOCK_ICON='<svg width="12" height="12" viewBox="0 0 16 16" fill="no
 const lockedHints=new Set();
 export const members=it=>groupMembers(room(),it),isLocked=it=>groupLocked(room(),it);
 export function lockedHint(it){if(!lockedHints.has(it.id)){lockedHints.add(it.id);hooks.toast('Locked. Unlock it to move it')}}
-export function toggleLock(it){if(SHARED)return;checkpoint();if(it.locked)delete it.locked;else it.locked=true;hooks.afterItemChange();hooks.renderInspector();hooks.toast(`${it.locked?'Locked':'Unlocked'} “${itemLabel(it)}”`,UNDO)}
+export function toggleLock(it){checkpoint();if(it.locked)delete it.locked;else it.locked=true;hooks.afterItemChange();hooks.renderInspector();hooks.toast(`${it.locked?'Locked':'Unlocked'} “${itemLabel(it)}”`,UNDO)}
 export function cancelGroup(message){S.groupPick=null;hooks.showHint(message||'Grouping cancelled');if(message)hooks.toast(message);hooks.renderInspector()}
-export function joinGroup(a,b){if(SHARED)return;if(!a||!b||a===b){cancelGroup('Pick a different piece to group it with');return}if(isWall(a)||isWall(b)){cancelGroup('Wall pieces cannot be grouped');return}
+function joinGroup(a,b){if(!a||!b||a===b){cancelGroup('Pick a different piece to group it with');return}if(isWall(a)||isWall(b)){cancelGroup('Wall pieces cannot be grouped');return}
   const all=[...new Set([...members(a),...members(b)])];checkpoint();const id=a.group||b.group||uid();all.forEach(o=>o.group=id);S.groupPick=null;hooks.afterItemChange();hooks.renderInspector();if(phone.matches)setSheet('piece','peek');hooks.showHint('Drag any grouped piece to move them together');hooks.toast(`Grouped ${all.length} pieces. They move, turn and remove together.`,UNDO)}
 export function pickSelection(id,shift){const it=id&&getItem(id),from=S.groupPick&&getItem(S.groupPick);if(S.groupPick){if(it)joinGroup(from,it);else cancelGroup('No piece picked. Grouping cancelled.');return true}
   if(shift&&it&&S.selectedId&&S.selectedId!==id){joinGroup(getItem(S.selectedId),it);return true}select(id);return false}

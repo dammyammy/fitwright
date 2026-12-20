@@ -3,9 +3,9 @@
 import { ask, providerConfigured, providerModel, AgentError } from './agent.js';
 import { normalizeRoom, defaultRoom, CATALOGUE, findSpot, tvSize } from './geometry.js';
 
-export const MAX_BODY = 64 * 1024;
+const MAX_BODY = 64 * 1024;
 // /api/ask carries an optional downscaled image data URL; cap it above agent.js's 6 MB image limit.
-export const MAX_ASK_BODY = 8 * 1024 * 1024;
+const MAX_ASK_BODY = 8 * 1024 * 1024;
 
 export function json(res, status, body) {
   const text = JSON.stringify(body);

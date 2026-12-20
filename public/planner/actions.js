@@ -7,7 +7,7 @@ import {floorPattern} from './palettes.js';
 import {CATALOG,TV_SIZES} from './builders.js';
 import {FIT_CATALOGUE} from './bridge.js';
 import {$,esc} from './dom.js';
-import {room,S,SHARED,store,hooks,getItem,checkpoint,save,undo,redo,isIn,fmt,toUnit,fromUnit,toFit,UNDO} from './state.js';
+import {room,S,store,hooks,getItem,checkpoint,save,undo,redo,isIn,fmt,toUnit,fromUnit,toFit,UNDO} from './state.js';
 import {wallName} from './room-geo.js';
 import {members,isLocked,lockedHint,toggleLock,cancelGroup,select,pickSelection,phone,setSheet,computeDims,refreshSelColor} from './selection.js';
 import {buildRoom,buildWalls,invalidate,resize} from './stage.js';
@@ -35,7 +35,7 @@ function freeSpot(it){return findFloorSpot(room(),it)}
 function wallSpot(it){findWallSpot(room(),it)}
 // Swap a piece for another of the same group (an ottoman for a coffee table, a door for a window). It keeps its place
 // and turn, and takes the new piece's usual size and finish; settings that only made sense for the old piece go.
-export function changeType(it,fitType){if(isLocked(it)){lockedHint(it);return}const type=FIT_TO_DEC[fitType];if(!type||!CATALOG[type]||type===it.type)return;checkpoint();const from=itemLabel(it);
+function changeType(it,fitType){if(isLocked(it)){lockedHint(it);return}const type=FIT_TO_DEC[fitType];if(!type||!CATALOG[type]||type===it.type)return;checkpoint();const from=itemLabel(it);
   let next=makeFitItem(fitType,it.x,it.z,isWall(it)?it.rot:it.rot,null);if(!next)next=mk(type,it.x,it.z,it.rot);next.id=it.id;if(it.group&&!isWall(next))next.group=it.group;
   if(fitType==='tv'){next.size=it.size||55;next.mount=it.mount||S.tvMountPref;next.elev=it.elev||0}
   const r=room(),i=r.items.indexOf(it);if(i<0)return;r.items[i]=next;clampItem(next);afterItemChange();renderInspector();
@@ -44,9 +44,9 @@ export function setTv(it,size,mount){const was=it.mount||'stand',centre=(it.elev
   if(mount==='wall'){delete it.group;it.elev=was==='wall'?Math.max(0,Math.round((centre-it.h/2)*100)/100):wallTvElev(it.h)}
   else{clampItem(it);let top=0;room().items.forEach(o=>{if(o.opaque||o===it||isWall(o)||o.type==='rug'||o.type==='tv')return;const f=fp(o);if(it.x>f.x0&&it.x<f.x1&&it.z>f.z0&&it.z<f.z1)top=Math.max(top,f.y1)});it.elev=top}
   clampItem(it);afterItemChange();renderInspector()}
-export function rotate(deg){const it=getItem(S.selectedId);if(!it||isWall(it)||SHARED)return;if(isLocked(it)){lockedHint(it);return}checkpoint();if(!turnTogether(room(),it,deg)){toast('Not enough room to turn the group here. Move it away from the wall first.');return}afterItemChange()}
-export function duplicate(){const it=getItem(S.selectedId);if(!it||SHARED)return;checkpoint();const all=members(it),gid=all.length>1?uid():null,copies=all.map(o=>{const c=Object.assign({},o,{id:uid()});delete c.locked;delete c.group;if(gid)c.group=gid;return c});room().items.push(...copies);moveTogether(room(),copies[0],.3,.3);syncItems();select(copies[all.indexOf(it)].id);updateChip();save();toast(gid?`Duplicated the group (${copies.length} pieces). The copies are unlocked.`:'Duplicated. The copy is unlocked.',UNDO)}
-export function removeSel(){const it=getItem(S.selectedId);if(!it||SHARED)return;if(isLocked(it)){toast('Unlock it first to remove it');return}const all=members(it);checkpoint();room().items=room().items.filter(i=>!all.includes(i));S.selectedId=null;syncItems();select(null);updateChip();save();toast(all.length>1?`Removed the group (${all.length} pieces)`:`Removed the ${lbl(it)}`,UNDO)}
+export function rotate(deg){const it=getItem(S.selectedId);if(!it||isWall(it))return;if(isLocked(it)){lockedHint(it);return}checkpoint();if(!turnTogether(room(),it,deg)){toast('Not enough room to turn the group here. Move it away from the wall first.');return}afterItemChange()}
+export function duplicate(){const it=getItem(S.selectedId);if(!it)return;checkpoint();const all=members(it),gid=all.length>1?uid():null,copies=all.map(o=>{const c=Object.assign({},o,{id:uid()});delete c.locked;delete c.group;if(gid)c.group=gid;return c});room().items.push(...copies);moveTogether(room(),copies[0],.3,.3);syncItems();select(copies[all.indexOf(it)].id);updateChip();save();toast(gid?`Duplicated the group (${copies.length} pieces). The copies are unlocked.`:'Duplicated. The copy is unlocked.',UNDO)}
+export function removeSel(){const it=getItem(S.selectedId);if(!it)return;if(isLocked(it)){toast('Unlock it first to remove it');return}const all=members(it);checkpoint();room().items=room().items.filter(i=>!all.includes(i));S.selectedId=null;syncItems();select(null);updateChip();save();toast(all.length>1?`Removed the group (${all.length} pieces)`:`Removed the ${lbl(it)}`,UNDO)}
 
 $('#roomPanel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=room();
   if(b.dataset.ptarget){S.paintTarget=b.dataset.ptarget;renderRoomPanel()}
@@ -57,7 +57,7 @@ $('#roomPanel').addEventListener('click',e=>{const b=e.target.closest('button');
   else if(b.dataset.tone){const cur=paintNow(r);if((b.dataset.tone==='two')===!!cur.lower)return;setPaint({lower:b.dataset.tone==='two'?'#'+shade(cur.wall,-.18).getHexString():null})}
   else if(b.dataset.act==='paint-reset'){checkpoint();delete r.paints[S.paintTarget];buildRoom();renderRoomPanel();applyTheme();save()}
   else if(b.dataset.floor){checkpoint();r.floor=b.dataset.floor;r.floorPattern=floorPattern(r.floor,r.floorPattern);buildRoom();renderRoomPanel();applyTheme();save()}
-  else if(b.dataset.fpattern){if(SHARED||b.dataset.fpattern===r.floorPattern)return;checkpoint();r.floorPattern=floorPattern(r.floor,b.dataset.fpattern);buildRoom();renderRoomPanel();save()}
+  else if(b.dataset.fpattern){if(b.dataset.fpattern===r.floorPattern)return;checkpoint();r.floorPattern=floorPattern(r.floor,b.dataset.fpattern);buildRoom();renderRoomPanel();save()}
   else if(b.dataset.decor){if(b.dataset.decor===r.decor)return;checkpoint();const k=b.dataset.decor;
     if(k==='board-batten'&&Math.abs(r.rail-.9)<.005)r.rail=1.2;else if(r.decor==='board-batten'&&Math.abs(r.rail-1.2)<.005)r.rail=.9;
     r.decor=k;buildWalls();renderRoomPanel();save()}
@@ -82,7 +82,7 @@ $('#catalog').addEventListener('click',e=>{const toggle=e.target.closest('.cat-t
 $('#itemList').addEventListener('click',e=>{const b=e.target.closest('[data-sel]');if(!b)return;if(pickSelection(b.dataset.sel,e.shiftKey))return;const it=getItem(b.dataset.sel);if(it)focusItem(it)});
 $('#checksBtn').addEventListener('click',()=>{if(!S.problems.length)return;$('#messenger').hidden?openMessenger():closeMessenger()});
 $('#checksList').addEventListener('click',e=>{const b=e.target.closest('[data-check]');if(!b)return;const it=getItem(b.dataset.check);if(!it)return;closeMessenger();select(it.id);focusItem(it)});
-$('#inspector').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||SHARED)return;const it=getItem(S.selectedId);if(!it)return;
+$('#inspector').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const it=getItem(S.selectedId);if(!it)return;
   if(isLocked(it)&&b.matches('[data-rot],[data-tvsize],[data-treeheight],[data-rugborder],[data-bedsize],[data-mount],[data-dstyle],[data-sstyle],[data-chaise],[data-act=fitspot]')){lockedHint(it);return}
   if(b.dataset.act==='lock'){toggleLock(it);return}
   if(b.dataset.act==='group'){S.groupPick=it.id;const text=`Tap another piece to group it with “${itemLabel(it)}”. Esc to cancel`;showHint(text);renderInspector();if(phone.matches)setSheet('piece','peek');toast(text,null,6000);return}
@@ -93,9 +93,9 @@ $('#inspector').addEventListener('click',e=>{const b=e.target.closest('button');
   else if(b.dataset.treedecor&&it.type==='xmastree'){if((it.decor||'none')===b.dataset.treedecor)return;checkpoint();if(b.dataset.treedecor==='none')delete it.decor;else it.decor=b.dataset.treedecor;afterItemChange();renderInspector()}
   else if(b.dataset.baublecolors&&it.type==='xmastree'){if((it.baubleColors||'red-gold')===b.dataset.baublecolors)return;checkpoint();if(b.dataset.baublecolors==='red-gold')delete it.baubleColors;else it.baubleColors=b.dataset.baublecolors;afterItemChange();renderInspector()}
   else if(b.dataset.tvsize){if(+b.dataset.tvsize===it.size)return;checkpoint();setTv(it,+b.dataset.tvsize,it.mount||'stand')}
-  else if(b.dataset.rugborder!=null&&it.type==='rug'){if(SHARED)return;const bd=+b.dataset.rugborder;checkpoint();Object.assign(it,roomRugSpec(room(),bd));it.roomRug=bd;clampItem(it);placeMesh(it);afterItemChange();renderInspector();
+  else if(b.dataset.rugborder!=null&&it.type==='rug'){const bd=+b.dataset.rugborder;checkpoint();Object.assign(it,roomRugSpec(room(),bd));it.roomRug=bd;clampItem(it);placeMesh(it);afterItemChange();renderInspector();
     toast(bd===0?`The rug now covers the whole floor: ${fmt(it.w)} × ${fmt(it.d)}`:`The rug now fills the room with a ${fmt(bd)} border: ${fmt(it.w)} × ${fmt(it.d)}`,UNDO)}
-  else if(b.dataset.bedsize){const bs=bedSpec(b.dataset.bedsize);if(SHARED||!bs||(it.bedSize===bs.key&&it.type===bs.type))return;checkpoint();
+  else if(b.dataset.bedsize){const bs=bedSpec(b.dataset.bedsize);if(!bs||(it.bedSize===bs.key&&it.type===bs.type))return;checkpoint();
     if(it.type!==bs.type){it.type=bs.type;it.h=CATALOG[bs.type].h}Object.assign(it,{bedSize:bs.key,w:bs.w,d:bs.d});clampItem(it);afterItemChange();renderInspector();
     toast(`Now a ${bs.label} bed: the frame is ${fmt(bs.w)} × ${fmt(bs.d)}`,UNDO)}
   else if(b.dataset.mount){if(b.dataset.mount===(it.mount||'stand'))return;checkpoint();setTv(it,it.size||55,b.dataset.mount);toast(b.dataset.mount==='wall'?'Mounted on the nearest wall':'Standing on the furniture below it')}
@@ -112,7 +112,7 @@ $('#inspector').addEventListener('click',e=>{const b=e.target.closest('button');
   else if(b.dataset.chaise){if(b.dataset.chaise===(it.chaise||'left'))return;checkpoint();it.chaise=b.dataset.chaise;afterItemChange();renderInspector()}
   else if(b.dataset.color){checkpoint();it.color=b.dataset.color;afterItemChange();document.querySelectorAll('#inspector [data-color]').forEach(s=>s.setAttribute('aria-pressed',String(s===b)))}
   else if(b.dataset.act==='dup')duplicate();else if(b.dataset.act==='del')removeSel()});
-$('#inspector').addEventListener('change',e=>{const it=getItem(S.selectedId),t=e.target;if(!it||SHARED)return;if(isLocked(it)&&(t.type==='number'||t.id==='f-type'||t.id==='f-recline')){lockedHint(it);renderInspector();return}
+$('#inspector').addEventListener('change',e=>{const it=getItem(S.selectedId),t=e.target;if(!it)return;if(isLocked(it)&&(t.type==='number'||t.id==='f-type'||t.id==='f-recline')){lockedHint(it);renderInspector();return}
   if(t.id==='f-type'){changeType(it,t.value);return}
   if(t.id==='f-recline'){const v=t.value==='none'?undefined:t.value;if(v===it.recline)return;checkpoint();if(v)it.recline=v;else delete it.recline;afterItemChange();renderInspector();return}
   if(t.id==='f-reclineDepth'||t.id==='f-wallGap'){const k=t.id.slice(2),v=parseFloat(t.value),was=sectRecline(it)[k==='wallGap'?'gap':'depth'];if(!isFinite(v)){t.value=toUnit(was);return}const next=clamp(fromUnit(v),k==='wallGap'?0:.3,k==='wallGap'?.8:1);if(Math.abs(next-was)<1e-8){t.value=toUnit(was);return}checkpoint();it[k]=next;afterItemChange();renderInspector();return}
@@ -153,7 +153,7 @@ document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey;
   if(e.key==='Escape'&&anyMenuOpen()){closeMenus();return}
   if(e.key==='Escape'&&previewOn()){setPreview(false);return}
   if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;
-  if(SHARED){if(e.key==='Escape')select(null);return}
+
   if(mod&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();redo();return}
   if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
   if(e.key==='Escape'&&phone.matches&&document.body.dataset.sheet&&!S.selectedId){setSheet('');return}
@@ -175,7 +175,6 @@ $('#loadFileInput').addEventListener('change',async e=>{const file=e.target.file
 // Drop-down menus: the walls and room menus. One open at a time; a click outside, Escape or choosing an item closes it.
 const MENUS=[['#wallsBtn','#wallsMenu'],['#roomBtn','#roomMenu']].filter(([b,m])=>$(b)&&$(m)).map(([b,m])=>({b:$(b),m:$(m)}));
 export function closeMenus(){MENUS.forEach(({b,m})=>{m.hidden=true;b.setAttribute('aria-expanded','false')})}
-export const anyMenuOpen=()=>MENUS.some(({m})=>!m.hidden);
+function anyMenuOpen(){return MENUS.some(({m})=>!m.hidden)}
 MENUS.forEach(({b,m})=>b.addEventListener('click',()=>{const open=m.hidden;closeMenus();if(open){m.hidden=false;b.setAttribute('aria-expanded','true');const f=m.querySelector('button:not([disabled]):not([hidden])');if(f)f.focus()}}));
 document.addEventListener('pointerdown',e=>{if(anyMenuOpen()&&!e.target.closest('.menu-wrap'))closeMenus()});
-export const closeMenu=closeMenus;

@@ -7,13 +7,12 @@ import {$} from './dom.js';
 // Callbacks wired by planner3d.js after every module has loaded, so lower layers never import higher ones.
 export const hooks={};
 
-export function loadFitRoom(){try{const raw=JSON.parse(localStorage.getItem('fitwright.room.v1'));return normalizeRoom(raw)}catch(e){return defaultRoom()}}
-export const SHARED=false;
+function loadFitRoom(){try{const raw=JSON.parse(localStorage.getItem('fitwright.room.v1'));return normalizeRoom(raw)}catch(e){return defaultRoom()}}
 export const store={unit:'cm',current:0,rooms:[fromFit(loadFitRoom())]};
 export const toFit=()=>toFitRoom(room());
 let onRoomChange=null;
 export function setRoomChange(fn){onRoomChange=fn}
-export function save(){if(SHARED)return;let fit;try{fit=toFit();localStorage.setItem('fitwright.room.v1',JSON.stringify(fit))}catch(e){}if(typeof onRoomChange==='function')onRoomChange(fit||toFit());if(typeof hooks.saved==='function')hooks.saved()}
+export function save(){let fit;try{fit=toFit();localStorage.setItem('fitwright.room.v1',JSON.stringify(fit))}catch(e){}if(typeof onRoomChange==='function')onRoomChange(fit||toFit());if(typeof hooks.saved==='function')hooks.saved()}
 export const room=()=>store.rooms[store.current];
 export const getItem=id=>room().items.find(i=>i.id===id);
 // Mutable UI state shared across modules. One object so each field has a single owner and modules can read or set it.

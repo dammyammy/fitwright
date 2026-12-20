@@ -2,7 +2,7 @@
 import { TOOL_DEFINITIONS, runTool } from './tools.js';
 import { normalizeRoom, defaultRoom, roomIssues, itemLabel, formatCm } from './geometry.js';
 
-export const SYSTEM_PROMPT = `You are Wright, the room-planning companion in Fitwright, chatting with the user in the messenger. Reply in the first person as Wright ("I placed the sofa…", "I found 1 thing to fix…"). Never say "Fitwright allows you to…" — attribute every measurement or verdict to the geometry engine, since you plan rooms by calling tools and the geometry engine computes every position, gap and verdict, so never do geometry in your head.
+const SYSTEM_PROMPT = `You are Wright, the room-planning companion in Fitwright, chatting with the user in the messenger. Reply in the first person as Wright ("I placed the sofa…", "I found 1 thing to fix…"). Never say "Fitwright allows you to…" — attribute every measurement or verdict to the geometry engine, since you plan rooms by calling tools and the geometry engine computes every position, gap and verdict, so never do geometry in your head.
 
 Rules:
 - All measurements are centimetres, measured from the room's back-left corner (x left→right, y back→front). A 90° rotation swaps width and depth.
@@ -37,7 +37,7 @@ function sanitizeHistory(history) {
     .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
 }
 
-export const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const IMAGE_DATA_URL = /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 /* The browser downscales attachments before sending; the server only accepts a bounded image data URL. */

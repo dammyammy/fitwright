@@ -43,7 +43,7 @@ export const activeCam=()=>S.view==='plan'?planCam:camera;
 // basis stays right for both: the offset it works in is (0, height, 0) for the plan, where +y is up anyway.
 planCam.up.set(0,0,-1);
 planCam.position.set(0,5,0); // a real starting point, so the first frame into the plan is never a degenerate lookAt
-export const hemi=new T.HemisphereLight(lin('#ffffff'),lin('#8d8578'),.65);scene.add(hemi);
+const hemi=new T.HemisphereLight(lin('#ffffff'),lin('#8d8578'),.65);scene.add(hemi);
 export const sun=new T.DirectionalLight(lin('#fff4e6'),2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;sun.shadow.radius=3;scene.add(sun);scene.add(sun.target);
 {const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();scene.environmentIntensity=ENV_I}
 // Render on demand: the loop only draws when something changed. invalidate(true) also refreshes the shadows.
@@ -88,7 +88,7 @@ export const meshes=new Map();
    glowing pieces nearest the view (by camera and by what the view is centred on); the rest of the glow comes from the
    emissive shades, flames and LED strips on the pieces themselves. Adding a lamp past the budget adds no light. */
 const LIGHT_BUDGET=4;
-export const budgetLights=Array.from({length:LIGHT_BUDGET},()=>{const L=new T.PointLight(0xffffff,0,0,2);scene.add(L);return L});
+const budgetLights=Array.from({length:LIGHT_BUDGET},()=>{const L=new T.PointLight(0xffffff,0,0,2);scene.add(L);return L});
 const glowPool=[]; // reused entries, one per glowing piece, so ranking the budget allocates nothing per frame
 const byScore=(a,b)=>a.score-b.score;
 function glowCount(){let n=0;meshes.forEach(o=>{if(o.g.userData.glow)n++});return n}
@@ -106,7 +106,7 @@ export let roomGroup=null,wallsGroup=null,walls=[],grid=null,slabMat=null;
 // Walls are rebuilt when the room or anything on a wall changes: openings cut gaps, and the trim (baseboard,
 // chair rail, panels, crown) is laid out in the stretches of wall that doors, windows and openings leave free.
 let beadTex=null;
-export function beadTexture(){if(beadTex)return beadTex;const cv=document.createElement('canvas');cv.width=256;cv.height=32;const x=cv.getContext('2d');
+function beadTexture(){if(beadTex)return beadTex;const cv=document.createElement('canvas');cv.width=256;cv.height=32;const x=cv.getContext('2d');
   x.fillStyle='#ffffff';x.fillRect(0,0,256,32);for(let i=0;i<8;i++){const gx=i*32;x.fillStyle='rgba(0,0,0,.30)';x.fillRect(gx,0,2,32);x.fillStyle='rgba(0,0,0,.08)';x.fillRect(gx+2,0,2,32);x.fillStyle='rgba(0,0,0,.05)';x.fillRect(gx+16,0,1,32)}
   beadTex=new T.CanvasTexture(cv);beadTex.colorSpace=T.SRGBColorSpace;beadTex.wrapS=beadTex.wrapT=T.RepeatWrapping;beadTex.anisotropy=renderer.capabilities.getMaxAnisotropy();return beadTex}
 // The shell: an invisible copy of the walls (slightly thinner, so it never coincides with a visible face) plus a
@@ -180,7 +180,7 @@ new ResizeObserver(resize).observe(canvasHost);
 
 export function dispose(o){o.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material){if(n.material.map&&!n.material.map.shared)n.material.map.dispose();if(!n.material.userData.shared)n.material.dispose()}})}
 
-export function floorTexture(kind,pattern){const F=FLOORS[kind]||FLOORS.oak;pattern=floorPattern(kind,pattern);const cv=document.createElement('canvas');cv.width=cv.height=1024;const x=cv.getContext('2d');x.scale(2,2);const rnd=mulberry(hashStr(kind+(pattern||'')));
+function floorTexture(kind,pattern){const F=FLOORS[kind]||FLOORS.oak;pattern=floorPattern(kind,pattern);const cv=document.createElement('canvas');cv.width=cv.height=1024;const x=cv.getContext('2d');x.scale(2,2);const rnd=mulberry(hashStr(kind+(pattern||'')));
   const jit=a=>'#'+shade(F.base,(rnd()-.5)*a).getHexString();
   x.fillStyle=F.base;x.fillRect(0,0,512,512);
   // The texture covers 2 × 2 m (512 units), so every pattern repeats a whole number of times across it and tiles seamlessly.

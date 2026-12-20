@@ -703,8 +703,4 @@ function membersLocked(items, target) {
   return groupMembers({ items }, target).some(o => o.locked === true);
 }
 
-export function describeFootprint(it) {
-  const fp = footprint(it);
-  return `${itemLabel(it)} at (${formatCm(fp.x0)}–${formatCm(fp.x1)}, ${formatCm(fp.y0)}–${formatCm(fp.y1)})`;
-}
 export { tvSize, FINISH_PATTERNS };

@@ -80,9 +80,9 @@ Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wa
 - `agent.js` — tool-calling loop, prompt, turn budget, summary fallback.
 - `server.mjs` — dependency-free HTTP server: static UI, `/api/config`, `/api/ask`, `/api/spot`, `/api/health`.
 - `routes.js` — API route handlers and JSON/body helpers used by `server.mjs`.
-- `public/index.html`, `public/app.js`, `public/styles.css` — planner shell: Fitwright header, chat/verdict panels, three.js stage DOM.
+- `public/index.html`, `public/app.js`, `public/styles.css` — planner shell: Fitwright header, messenger/verdict panels, three.js stage DOM.
 - `public/planner3d.js` — planner entry: wires the modules below, installs the shell UI and boots the page.
-- `public/planner/` — planner modules: `palettes` (finishes), `bridge` (Fitwright ↔ planner room conversion), `dom`, `mesh-util`, `room-geo`, `state`, `builders` (furniture), `stage` (three.js scene), `items`, `selection`, `views`, `busy`, `interact` (pointer + render loop), `ui`, `actions`, `photo` (path-traced renders).
+- `public/planner/` — planner modules: `palettes` (finishes), `bridge` (Fitwright ↔ planner room conversion), `dom`, `mesh-util`, `room-geo`, `state`, `builders` (furniture), `stage` (three.js scene), `items`, `selection`, `views`, `busy`, `interact` (pointer + render loop), `ui`, `actions`, `photo` (path-traced renders), `wright` (orb and messenger open/close).
 - `plan-core.js` — room geometry, builders' dimensions, fit checks and placement rules shared by the 3D planner; converted to/from Fitwright's `geometry.js` room format at the planner boundary.
 - `tests/` — `node:test` suites for geometry, the room bridge and the agent loop (scripted provider, no network).
 

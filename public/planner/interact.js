@@ -2,7 +2,7 @@
 import {T} from './mesh-util.js';
 import {isWall,moveTogether} from '../../plan-core.js';
 import {$} from './dom.js';
-import {room,S,SHARED,hooks,getItem,checkpoint,save,snapStep} from './state.js';
+import {room,S,hooks,getItem,checkpoint,save,snapStep} from './state.js';
 import {wallName} from './room-geo.js';
 import {activeCam,canvas,controls,buildWalls,drawAO,flushShadows,itemsGroup,meshes,walls,wallsGroup,renderer,scene,updateLightBudget} from './stage.js';
 import {cancelGroup,computeDims,isLocked,lockedHint,members,pickSelection,refreshSelColor,select,updateDimLabels,updateSelGeometry} from './selection.js';
@@ -19,7 +19,7 @@ function shown(o){while(o){if(!o.visible)return false;o=o.parent}return true}
 function pickItem(){const hits=ray.intersectObjects(itemsGroup.children,true);for(const h of hits){if(!shown(h.object))continue;let o=h.object;while(o&&!o.userData.id)o=o.parent;if(o)return o.userData.id}return null}
 function floorHit(){const v=new T.Vector3();return ray.ray.intersectPlane(floorPlane,v)?v:null}
 export function onDown(e){if(e.pointerType==='mouse'&&e.button!==0)return;setNdc(e);const id=pickItem();S.down={x:e.clientX,y:e.clientY,id};
-  if(S.groupPick&&!id){cancelGroup('No piece picked. Grouping cancelled.');S.down=null;return}if(id){const it=getItem(id),p=floorHit();if((S.groupPick||e.shiftKey||S.selectedId!==id)&&pickSelection(id,e.shiftKey)){S.down=null;return}if(it&&isLocked(it)&&!SHARED){lockedHint(it);controls.enabled=false;S.drag={id,moved:false,locked:true};try{canvas.setPointerCapture(e.pointerId)}catch(_){}return}if(p&&it&&!SHARED){S.drag={id,ox:it.x-p.x,oz:it.z-p.z,moved:false};controls.enabled=false;try{canvas.setPointerCapture(e.pointerId)}catch(_){}canvas.style.cursor='grabbing'}}}
+  if(S.groupPick&&!id){cancelGroup('No piece picked. Grouping cancelled.');S.down=null;return}if(id){const it=getItem(id),p=floorHit();if((S.groupPick||e.shiftKey||S.selectedId!==id)&&pickSelection(id,e.shiftKey)){S.down=null;return}if(it&&isLocked(it)){lockedHint(it);controls.enabled=false;S.drag={id,moved:false,locked:true};try{canvas.setPointerCapture(e.pointerId)}catch(_){}return}if(p&&it){S.drag={id,ox:it.x-p.x,oz:it.z-p.z,moved:false};controls.enabled=false;try{canvas.setPointerCapture(e.pointerId)}catch(_){}canvas.style.cursor='grabbing'}}}
 canvas.addEventListener('pointermove',e=>{setNdc(e);
   if(S.drag){if(S.drag.locked)return;const it=getItem(S.drag.id),p=floorHit();if(!p||!it)return;
     if(!S.drag.moved){if(Math.hypot(e.clientX-S.down.x,e.clientY-S.down.y)<3)return;checkpoint();S.drag.moved=true}

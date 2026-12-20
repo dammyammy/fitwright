@@ -1,5 +1,5 @@
-// Wright — Fitwright's silent companion. An orb that shows what the planner is doing by glow and motion
-// alone: it never speaks, and it never decides anything. The geometry engine stays the only judge.
+// Wright — the orb that opens the messenger and shows what the planner is doing by glow and motion: it never
+// decides anything; the geometry engine stays the only judge.
 import {$} from './dom.js';
 import {S,hooks} from './state.js';
 

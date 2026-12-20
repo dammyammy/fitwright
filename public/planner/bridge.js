@@ -26,7 +26,7 @@ export const FIT_TYPE_ROWS=[
   ['man','man','man'],['woman','woman','woman'],
 ];
 export const FIT_TO_DEC=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d])=>[f,d]));
-export const DEC_TO_FIT=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d])=>[d,f]));
+const DEC_TO_FIT=Object.fromEntries(FIT_TYPE_ROWS.map(([f,d])=>[d,f]));
 export const FIT_GROUPS=[
   ['Seating',['sofa','loveseat','armchair','sectional','recliner','chair','dining_chair','stool']],
   ['Tables',['coffee','side_table','end_table','sofa_table','dining_table','desk','ottoman','nightstand']],
@@ -40,8 +40,8 @@ export const FIT_GROUPS=[
 ];
 export const FIT_ICON=Object.fromEntries(FIT_TYPE_ROWS.map(([f,,i])=>[f,i]));
 
-export const WALL_TO_SIDE={north:'n',south:'s',west:'w',east:'e'};
-export const SIDE_TO_WALL={n:'north',s:'south',w:'west',e:'east'};
+const WALL_TO_SIDE={north:'n',south:'s',west:'w',east:'e'};
+const SIDE_TO_WALL={n:'north',s:'south',w:'west',e:'east'};
 
 export function mk(type,x,z,rot,extra){return makeItem(type,x,z,rot,extra,uid)}
 

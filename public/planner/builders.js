@@ -301,7 +301,7 @@ function bOpening(g,it){B(g,it.w,.008,.16,mat('#cfc8bb',{roughness:.9}),0,0,0,fa
   const e=new T.EdgesGeometry(new T.PlaneGeometry(it.w,.6));const ln=new T.LineSegments(e,new T.LineDashedMaterial({color:lin('#2f5bd0'),dashSize:.06,gapSize:.05,transparent:true,opacity:.6}));ln.computeLineDistances();ln.rotation.x=-Math.PI/2;ln.position.set(0,.015,.3);g.add(ln)}
 // How each catalogue type is drawn. Its label, group, usual size and kind (wall piece, person, and so on) are in
 // plan-core.js as CATALOG_SPECS; CATALOG joins the two, in the same order.
-export const BUILDERS={
+const BUILDERS={
   sofa:(g,it)=>bSofa(g,it),
   loveseat:(g,it)=>bSofa(g,it),
   armchair:(g,it)=>bSofa(g,it,1),
@@ -355,7 +355,7 @@ export const BUILDERS={
 };
 export const CATALOG=Object.fromEntries(Object.entries(CATALOG_SPECS).map(([k,c])=>[k,Object.assign({},c,{build:BUILDERS[k]})]));
 export const SKINS=[['Light','#f1c9a5'],['Medium','#d39a72'],['Tan','#b27a52'],['Brown','#875636'],['Deep','#5a3824']];
-export const SEAT_H=.45; // seat height a sitting person sits at: most sofas and chairs are 42–48 cm
+const SEAT_H=.45; // seat height a sitting person sits at: most sofas and chairs are 42–48 cm
 export const TV_SIZES=[50,55,75,85,100];
 export const tvRange=size=>[size*.0254*1.5,size*.0254*2.5];
 export const ICONS={

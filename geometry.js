@@ -119,13 +119,6 @@ export function groupMembers(room, it) {
 export function groupLocked(room, it) {
   return groupMembers(room, it).some(o => o.locked === true);
 }
-export function moveGroup(room, it, dx, dy) {
-  const members = groupMembers(room, it);
-  if (members.some(o => o.locked === true)) return false;
-  for (const o of members) { o.x = r1(o.x + dx); o.y = r1(o.y + dy); }
-  return true;
-}
-
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const CLOSE_MIN = Object.fromEntries(Object.entries(CLOSE_OK).map(([k, v]) => {
   const [a, b] = k.split('|');
@@ -411,8 +404,8 @@ export function footprint(it) {
 
 export function isPerson(it) { return PERSONS.has(it.type); }
 export function isWallItem(it) { return WALL_TYPES.has(it.type) || (it.type === 'tv' && it.mount === 'wall'); }
-export function isElevated(it) { return (it.elev || 0) >= 40; }
-export function isSolid(it) { return !NON_SOLID.has(it.type) && !PERSONS.has(it.type) && !WALL_TYPES.has(it.type) && !isElevated(it); }
+function isElevated(it) { return (it.elev || 0) >= 40; }
+function isSolid(it) { return !NON_SOLID.has(it.type) && !PERSONS.has(it.type) && !WALL_TYPES.has(it.type) && !isElevated(it); }
 
 const overlaps = (a, b) =>
   Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.5 &&
@@ -422,7 +415,7 @@ const contains = (outer, inner, tol = 1) =>
   inner.x0 >= outer.x0 - tol && inner.x1 <= outer.x1 + tol &&
   inner.y0 >= outer.y0 - tol && inner.y1 <= outer.y1 + tol;
 
-export function gapBetween(a, b) {
+function gapBetween(a, b) {
   const dx = Math.max(0, b.x0 - a.x1, a.x0 - b.x1);
   const dy = Math.max(0, b.y0 - a.y1, a.y0 - b.y1);
   return Math.hypot(dx, dy);
