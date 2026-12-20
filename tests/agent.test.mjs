@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ask, providerConfigured, AgentError } from '../src/agent.js';
+import { ask, planSpace, providerConfigured, AgentError } from '../src/agent.js';
 import { defaultRoom, normalizeRoom, roomIssues } from '../src/geometry.js';
 
 const env = { NEXUS_BASE_URL: 'https://nexus.example.test/v1', NEXUS_API_KEY: 'test-key' };
@@ -279,6 +279,148 @@ test('ask returns one step per mutating tool call and a photo request without a 
   assert.equal(out.steps[1].room.items.length, 1);
   assert.equal(out.room.items.length, 1);
   assert.deepEqual(out.photo, { requested: true, samples: 32 });
+});
+
+test('provider responses over 4 MiB are rejected in ask and planSpace', async () => {
+  const huge = 'x'.repeat(4 * 1024 * 1024 + 1);
+  const { fetchImpl } = scripted([new Response(huge, { status: 200 })]);
+  await assert.rejects(
+    () => ask({ room: defaultRoom(), message: 'hi', env, fetchImpl }),
+    (e) => e instanceof AgentError && e.status === 502 && /too large/.test(e.message),
+  );
+  const space = scripted([new Response(huge, { status: 200 })]);
+  await assert.rejects(
+    () => planSpace({ description: 'A flat', env, fetchImpl: space.fetchImpl }),
+    (e) => e instanceof AgentError && e.status === 502 && /too large/.test(e.message),
+  );
+  const summaryHuge = scripted([
+    reply({
+      content: null,
+      tool_calls: [{ id: 'c1', type: 'function', function: { name: 'get_room', arguments: '{}' } }],
+    }),
+    new Response(huge, { status: 200 }),
+  ]);
+  const out = await ask({
+    room: defaultRoom(),
+    message: 'hi',
+    env,
+    fetchImpl: summaryHuge.fetchImpl,
+    maxTurns: 1,
+  });
+  assert.match(out.reply, /Done\. The room has no errors/);
+});
+
+test('tool_calls per provider response are capped at 16', async () => {
+  const calls = Array.from({ length: 20 }, (_, i) => ({
+    id: `c${i}`,
+    type: 'function',
+    function: { name: 'get_room', arguments: '{}' },
+  }));
+  const { fetchImpl, calls: requests } = scripted([reply({ content: null, tool_calls: calls }), reply({ content: 'ok' })]);
+  const out = await ask({ room: defaultRoom(), message: 'hi', env, fetchImpl });
+  const second = requests[1].body.messages;
+  assert.equal(second.filter((m) => m.role === 'tool').length, 16);
+  assert.equal(second.find((m) => m.role === 'assistant').tool_calls.length, 16);
+  assert.equal(out.trace.filter((t) => t.type === 'tool').length, 16);
+  assert.equal(out.reply, 'ok');
+});
+
+test('oversized tool arguments are reported back to the model, not executed', async () => {
+  const big = JSON.stringify({ type: 'sofa', pad: 'a'.repeat(20_001) });
+  const { fetchImpl, calls } = scripted([
+    reply({
+      content: null,
+      tool_calls: [{ id: 'c1', type: 'function', function: { name: 'add_item', arguments: big } }],
+    }),
+    reply({ content: 'Too big.' }),
+  ]);
+  const out = await ask({ room: defaultRoom(), message: 'add a sofa', env, fetchImpl });
+  const toolMsg = calls[1].body.messages.find((m) => m.role === 'tool');
+  assert.match(toolMsg.content, /too long/);
+  assert.equal(out.room.items.length, 0);
+});
+
+test('ask and planSpace honour a caller abort signal', async () => {
+  const aborted = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
+  const preAborted = new AbortController();
+  preAborted.abort();
+  let providerCalls = 0;
+  await assert.rejects(
+    () =>
+      ask({
+        room: defaultRoom(),
+        message: 'hi',
+        env,
+        signal: preAborted.signal,
+        fetchImpl: async (url, init) => {
+          providerCalls++;
+          if (init.signal.aborted) throw aborted();
+          return reply({ content: 'ok' });
+        },
+      }),
+    (e) => e instanceof AgentError && e.status === 502,
+  );
+  assert.equal(providerCalls, 0);
+  await assert.rejects(
+    () =>
+      planSpace({
+        description: 'A flat',
+        env,
+        signal: preAborted.signal,
+        fetchImpl: async (url, init) => {
+          if (init.signal.aborted) throw aborted();
+          return reply('{}');
+        },
+      }),
+    (e) => e instanceof AgentError && e.status === 502,
+  );
+  const ctl = new AbortController();
+  const started = [];
+  await assert.rejects(
+    () =>
+      ask({
+        room: defaultRoom(),
+        message: 'hi',
+        env,
+        signal: ctl.signal,
+        fetchImpl: (url, init) => {
+          started.push(init.signal);
+          setTimeout(() => ctl.abort(), 5);
+          return new Promise((resolve, reject) => {
+            init.signal.addEventListener('abort', () => reject(aborted()));
+          });
+        },
+      }),
+    (e) => e instanceof AgentError && e.status === 502,
+  );
+  assert.equal(started.length, 1);
+  const summaryCtl = new AbortController();
+  let summaryCalls = 0;
+  const summaryScript = scripted([
+    reply({
+      content: null,
+      tool_calls: [{ id: 'c1', type: 'function', function: { name: 'get_room', arguments: '{}' } }],
+    }),
+    () =>
+      new Promise((resolve, reject) => {
+        summaryCalls++;
+        summaryCtl.abort();
+        reject(aborted());
+      }),
+  ]);
+  await assert.rejects(
+    () =>
+      ask({
+        room: defaultRoom(),
+        message: 'hi',
+        env,
+        maxTurns: 1,
+        signal: summaryCtl.signal,
+        fetchImpl: summaryScript.fetchImpl,
+      }),
+    (e) => e instanceof AgentError && e.status === 502,
+  );
+  assert.equal(summaryCalls, 1);
 });
 
 test('ask omits photo when no render was requested', async () => {

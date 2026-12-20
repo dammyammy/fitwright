@@ -96,6 +96,7 @@ const FLOOR_KEYS = new Set([
   'concrete',
 ]);
 const LEGACY_FLOORS = { whiteoak: 'pale-oak', tile: 'stone-tile' };
+const MAX_DOORS = 12;
 const FLOOR_PATTERNS = {
   plank: ['straight', 'across', 'wide', 'herringbone', 'chevron'],
   tile: ['grid', 'offset', 'diagonal', 'checker'],
@@ -288,7 +289,8 @@ function buildRoom(src) {
   const door = normalizeDoor(src.door && typeof src.door === 'object' ? src.door : {}, width, depth);
   const doors = [];
   if (Array.isArray(src.doors) && src.doors.length) {
-    for (const d of src.doors) if (d && typeof d === 'object') doors.push(normalizeDoor(d, width, depth));
+    for (const d of src.doors.slice(0, MAX_DOORS))
+      if (d && typeof d === 'object') doors.push(normalizeDoor(d, width, depth));
   }
   const finishes = normalizeFinishes(src);
   const shape = normalizeShape(src.shape);
@@ -356,7 +358,34 @@ export function normalizeShape(raw) {
   return { kind: 'round' };
 }
 
+const sameShape = (a, b) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.kind === b.kind &&
+    a.corner === b.corner &&
+    a.size === b.size &&
+    a.notchWidth === b.notchWidth &&
+    a.notchDepth === b.notchDepth &&
+    a.w === b.w &&
+    a.d === b.d);
+
+let outlineCache = { room: null, width: 0, depth: 0, shape: null, points: null };
+
 export function roomOutline(room) {
+  if (
+    outlineCache.room === room &&
+    outlineCache.width === room.width &&
+    outlineCache.depth === room.depth &&
+    sameShape(outlineCache.shape, room.shape)
+  )
+    return outlineCache.points;
+  const points = buildRoomOutline(room);
+  outlineCache = { room, width: room.width, depth: room.depth, shape: room.shape, points };
+  return points;
+}
+
+function buildRoomOutline(room) {
   const W = room.width / 2,
     L = room.depth / 2,
     s = room.shape;
@@ -451,24 +480,26 @@ export function roomOutline(room) {
   return out;
 }
 
-function pointInRoom(room, x, y) {
-  const p = roomOutline(room);
+function pointInPoly(p, x, y) {
   let inside = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const [xi, yi] = p[i],
-      [xj, yj] = p[j];
+    const xi = p[i][0],
+      yi = p[i][1],
+      xj = p[j][0],
+      yj = p[j][1];
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
 }
 
+const footprintInPoly = (p, fp) =>
+  pointInPoly(p, fp.x0, fp.y0) &&
+  pointInPoly(p, fp.x1, fp.y0) &&
+  pointInPoly(p, fp.x1, fp.y1) &&
+  pointInPoly(p, fp.x0, fp.y1);
+
 function footprintInRoom(room, fp) {
-  return [
-    [fp.x0, fp.y0],
-    [fp.x1, fp.y0],
-    [fp.x1, fp.y1],
-    [fp.x0, fp.y1],
-  ].every(([x, y]) => pointInRoom(room, x, y));
+  return footprintInPoly(roomOutline(room), fp);
 }
 
 export function normalizeItem(raw, room) {
@@ -1042,7 +1073,9 @@ export function findSpot(room, id, { step = 5 } = {}) {
   let best = null;
   const cand = { ...target };
   const wallRots = isWall ? [wallRot] : rotations;
-  const roomShape = room.shape != null;
+  const poly = room.shape != null && !isWall ? roomOutline(room) : null;
+  const fp = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  const doorBlock = target.type === 'window' || target.type === 'door' ? target.type : '';
   for (const rotation of wallRots) {
     cand.rotation = rotation;
     const fp0 = footprint(cand);
@@ -1050,6 +1083,7 @@ export function findSpot(room, id, { step = 5 } = {}) {
       hy = (fp0.y1 - fp0.y0) / 2;
     if (hx * 2 > room.width + 0.5 || hy * 2 > room.depth + 0.5) continue;
     const pen = rotation === target.rotation ? 0 : 5;
+    if (best && pen >= best.score - 1e-9) continue;
     const xs = isWall && !wallAxisX ? [target.x] : null,
       ys = isWall && wallAxisX ? [target.y] : null;
     const xLo = xs ? 0 : Math.ceil(hx),
@@ -1079,28 +1113,48 @@ export function findSpot(room, id, { step = 5 } = {}) {
           cand.x = xs ? target.x : xi;
           cand.y = ys ? target.y : yi;
         }
-        const fp = footprint(cand);
+        if (best) {
+          const t = best.score - pen - 1e-9;
+          if (t <= 0) continue;
+          const dx0 = cand.x - target.x,
+            dy0 = cand.y - target.y;
+          if (dx0 * dx0 + dy0 * dy0 > t * t) continue;
+        }
+        fp.x0 = cand.x - hx;
+        fp.x1 = cand.x + hx;
+        fp.y0 = cand.y - hy;
+        fp.y1 = cand.y + hy;
         if (isWall) {
-          if (
-            wallOthers.some(
-              (o) =>
-                o.fp.y0 < fp.y1 - 0.5 &&
-                o.fp.y1 > fp.y0 + 0.5 &&
-                overlaps(fp, o.fp) &&
-                !(
-                  (target.type === 'window' && o.type === 'door') ||
-                  (target.type === 'door' && o.type === 'window')
-                ),
-            )
-          )
-            continue;
+          let wallBad = false;
+          for (let k = 0; k < wallOthers.length; k++) {
+            const o = wallOthers[k];
+            if (
+              o.fp.y0 < fp.y1 - 0.5 &&
+              o.fp.y1 > fp.y0 + 0.5 &&
+              overlaps(fp, o.fp) &&
+              !(
+                (doorBlock === 'window' && o.type === 'door') ||
+                (doorBlock === 'door' && o.type === 'window')
+              )
+            ) {
+              wallBad = true;
+              break;
+            }
+          }
+          if (wallBad) continue;
         } else if (fp.x0 < -0.5 || fp.y0 < -0.5 || fp.x1 > room.width + 0.5 || fp.y1 > room.depth + 0.5)
           continue;
-        if (roomShape && !isWall && !footprintInRoom(room, fp)) continue;
+        if (poly && !footprintInPoly(poly, fp)) continue;
         if (!isRug && !isWall && !isElevated(target)) {
-          if (doorHits.some((hit) => hit(fp))) continue;
           let bad = false;
-          for (const o of solids) {
+          for (let k = 0; k < doorHits.length; k++)
+            if (doorHits[k](fp)) {
+              bad = true;
+              break;
+            }
+          if (bad) continue;
+          for (let k = 0; k < solids.length; k++) {
+            const o = solids[k];
             if (isTv && o.type === 'tv_stand') continue;
             if (isStand && o.type === 'tv') {
               if (!contains(fp, o.fp, 1)) {
@@ -1115,7 +1169,8 @@ export function findSpot(room, id, { step = 5 } = {}) {
             }
           }
           if (bad) continue;
-          for (const o of closeCheck) {
+          for (let k = 0; k < closeCheck.length; k++) {
+            const o = closeCheck[k];
             if (gapBetween(fp, o.fp) < o.min) {
               bad = true;
               break;
@@ -1125,14 +1180,15 @@ export function findSpot(room, id, { step = 5 } = {}) {
         }
         if (isTv) {
           let onStand = false;
-          for (const sfp of stands)
-            if (contains(sfp, fp, 1)) {
+          for (let k = 0; k < stands.length; k++)
+            if (contains(stands[k], fp, 1)) {
               onStand = true;
               break;
             }
           if (!onStand) continue;
         }
         const score = Math.hypot(cand.x - target.x, cand.y - target.y) + pen;
+        if (score === 0) return { found: true, item: { ...cand }, moved: false };
         if (!best || score < best.score - 1e-9) best = { score, item: { ...cand } };
       }
     }

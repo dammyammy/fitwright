@@ -28,6 +28,10 @@ Rules:
 
 const MAX_TURNS = 8;
 
+const MAX_PROVIDER_BODY = 4 * 1024 * 1024;
+const MAX_TOOL_CALLS = 16;
+const MAX_TOOL_ARGS = 20_000;
+
 const SPACE_PROMPT = `You plan a home space as a small set of rooms for Fitwright's 3D planner. Reply with a single JSON object only — no prose, no code fences.
 
 Shape:
@@ -87,6 +91,30 @@ export function providerModel(env = process.env) {
   return apiConfig(env).model;
 }
 
+function turnSignal(signal, ms) {
+  const timeout = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+async function readProviderText(res) {
+  const body = res.body;
+  if (!body || typeof body[Symbol.asyncIterator] !== 'function') {
+    const text = typeof res.text === 'function' ? await res.text() : '';
+    if (Buffer.byteLength(text) > MAX_PROVIDER_BODY)
+      throw new AgentError('The model returned a response that is too large.', 502);
+    return text;
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.length;
+    if (size > MAX_PROVIDER_BODY)
+      throw new AgentError('The model returned a response that is too large.', 502);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 function traceSummary(result) {
   if (result.error) return result.error;
   if (result.photo) return `photo requested (${result.photo.samples} samples)`;
@@ -117,6 +145,7 @@ export async function ask({
   onEvent = () => {},
   maxTurns = MAX_TURNS,
   timeoutMs = 90_000,
+  signal = null,
 }) {
   const attached = normalizeImage(image);
   const text = typeof message === 'string' ? message.trim() : '';
@@ -153,6 +182,7 @@ export async function ask({
   const deadline = Date.now() + timeoutMs;
 
   for (; turns < maxTurns; turns++) {
+    if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
     const remaining = deadline - Date.now();
     if (remaining <= 1000)
       throw new AgentError('The model took too long to respond. Try a smaller request.', 504);
@@ -168,13 +198,22 @@ export async function ask({
           tool_choice: 'auto',
           max_tokens: 1200,
         }),
-        signal: AbortSignal.timeout(remaining),
+        signal: turnSignal(signal, remaining),
       });
     } catch (e) {
+      if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
       console.error('[agent] model request failed:', e.message);
       throw new AgentError('Wright could not reach the model service. Try again.', 502);
     }
-    const text = await res.text();
+    let text;
+    try {
+      text = await readProviderText(res);
+    } catch (e) {
+      if (e instanceof AgentError) throw e;
+      if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
+      console.error('[agent] model response failed:', e.message);
+      throw new AgentError('Wright could not reach the model service. Try again.', 502);
+    }
     if (!res.ok) {
       let detail = text.slice(0, 300);
       try {
@@ -197,7 +236,7 @@ export async function ask({
     const msg = choice && choice.message;
     if (!msg) throw new AgentError('The model returned no message.', 502);
 
-    const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+    const toolCalls = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).slice(0, MAX_TOOL_CALLS);
     if (!toolCalls.length) {
       reply = typeof msg.content === 'string' ? msg.content.trim() : '';
       break;
@@ -210,8 +249,12 @@ export async function ask({
       try {
         const raw = call.function && call.function.arguments;
 
-        if (raw && typeof raw === 'object') args = raw;
-        else if (typeof raw === 'string' && raw.trim()) args = JSON.parse(raw);
+        if (typeof raw === 'string' && raw.length > MAX_TOOL_ARGS)
+          parseError = 'Tool arguments were too long.';
+        else if (raw && typeof raw === 'object') {
+          if (JSON.stringify(raw).length > MAX_TOOL_ARGS) parseError = 'Tool arguments were too long.';
+          else args = raw;
+        } else if (typeof raw === 'string' && raw.trim()) args = JSON.parse(raw);
       } catch {
         parseError = 'Tool arguments were not valid JSON.';
       }
@@ -235,7 +278,7 @@ export async function ask({
   }
 
   if (!reply) {
-
+    if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
     try {
       const remaining = Math.max(1000, deadline - Date.now());
       const res = await fetchImpl(`${baseUrl}/chat/completions`, {
@@ -253,17 +296,17 @@ export async function ask({
           ],
           max_tokens: 300,
         }),
-        signal: AbortSignal.timeout(remaining),
+        signal: turnSignal(signal, remaining),
       });
       if (res.ok) {
-        const data = await res.json();
+        const data = JSON.parse(await readProviderText(res));
         const text =
           data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
         if (typeof text === 'string' && text.trim()) reply = text.trim();
         if (data.model) servedModel = data.model;
       }
     } catch {
-
+      if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
     }
   }
   if (!reply) {
@@ -293,6 +336,7 @@ export async function planSpace({
   env = process.env,
   fetchImpl = fetch,
   timeoutMs = 30_000,
+  signal = null,
 }) {
   const text = typeof description === 'string' ? description.trim() : '';
   if (!text) throw new AgentError('Describe the space you want to plan.', 400);
@@ -303,6 +347,7 @@ export async function planSpace({
       'Space planning is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).',
       503,
     );
+  if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
   const fallback = normalizePlan({ rooms: [{ template: 'living', name: 'Living room' }] });
   let res;
   try {
@@ -317,13 +362,22 @@ export async function planSpace({
         ],
         max_tokens: 500,
       }),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: turnSignal(signal, timeoutMs),
     });
   } catch (e) {
+    if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
     console.error('[agent] model request failed:', e.message);
     throw new AgentError('Wright could not reach the model service. Try again.', 502);
   }
-  const raw = await res.text();
+  let raw;
+  try {
+    raw = await readProviderText(res);
+  } catch (e) {
+    if (e instanceof AgentError) throw e;
+    if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
+    console.error('[agent] model response failed:', e.message);
+    throw new AgentError('Wright could not reach the model service. Try again.', 502);
+  }
   if (!res.ok) {
     let detail = raw.slice(0, 300);
     try {

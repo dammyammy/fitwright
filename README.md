@@ -39,10 +39,10 @@ Without a provider configured the planner and template wizard still work fully (
 ```sh
 npm run lint    # ESLint over JS/MJS, CSS and HTML; comments are errors
 npm run check   # lint, node --check over every JS file, then the test suite
-node --test tests/*.test.mjs   # 93 tests: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants
+node --test tests/*.test.mjs   # 104 tests: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants
 ```
 
-The chat endpoint (`POST /api/ask`) and the space planner (`POST /api/space`, `{ description }`) only accept loopback clients in this build. `/api/ask` takes
+The chat endpoint (`POST /api/ask`) and the space planner (`POST /api/space`, `{ description }`) only accept loopback clients and loopback `Host` authorities (`127.0.0.1`, `localhost`, `[::1]`) in this build. `/api/ask` takes
 `{ room, message, history }` plus an optional `image` — a photo, plan or screenshot attached in the
 messenger. Images are downscaled in the browser to a 1568 px longest side (JPEG, stepping quality down
 to fit), accepted as PNG, JPEG, WebP or GIF, capped at 25 MB before downscale and a 6 MB / 8 MB body

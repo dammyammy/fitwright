@@ -20,6 +20,7 @@ const PROMPTS = [
 let planner = null;
 let history = [];
 let sending = false;
+let askController = null;
 let lastAsk = null;
 let attachment = null;
 let configured = true;
@@ -189,6 +190,10 @@ function syncComposer() {
 }
 
 function resetChat() {
+  if (askController) {
+    askController.abort();
+    askController = null;
+  }
   history = [];
   lastAsk = null;
   const box = $('messages');
@@ -285,6 +290,8 @@ async function sendPrompt(text, image = null) {
   pushMessage('user', message, null, image);
   const pending = pushMessage('assistant', 'Planning…');
   pending.classList.add('thinking');
+  const ctl = new AbortController();
+  askController = ctl;
   try {
     const payload = { room: planner.getRoom(), message, history };
     if (image) payload.image = image.dataUrl;
@@ -292,8 +299,14 @@ async function sendPrompt(text, image = null) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: ctl.signal,
     });
-    const data = await res.json().catch(() => ({}));
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+    }
     pending.remove();
     if (!res.ok) {
       if (image && !attachment) setAttachment(image);
@@ -328,11 +341,13 @@ async function sendPrompt(text, image = null) {
       else pushMessage('error', result.error || 'Could not render the photo.');
     }
   } catch (e) {
+    if (e && e.name === 'AbortError') return;
     pending.remove();
     if (image && !attachment) setAttachment(image);
     restorePrompt(message);
     pushMessage('error', `Wright could not reach the server: ${e.message}`);
   } finally {
+    if (askController === ctl) askController = null;
     sending = false;
     wrightBusy('ai', false);
     syncComposer();

@@ -40,6 +40,37 @@ export function localAddress(req) {
 }
 export const isLoopback = (addr) => addr === '127.0.0.1' || addr === '::1' || addr === 'localhost';
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+export function trustedHost(req) {
+  const host = String(req.headers.host || '')
+    .trim()
+    .toLowerCase();
+  if (!host) return false;
+  let name = host;
+  let port = null;
+  if (host.startsWith('[')) {
+    const end = host.indexOf(']');
+    if (end === -1) return false;
+    name = host.slice(0, end + 1);
+    const rest = host.slice(end + 1);
+    if (rest) {
+      if (rest[0] !== ':') return false;
+      port = rest.slice(1);
+    }
+  } else {
+    const colon = host.indexOf(':');
+    if (colon !== -1) {
+      if (host.indexOf(':', colon + 1) !== -1) return false;
+      name = host.slice(0, colon);
+      port = host.slice(colon + 1);
+    }
+  }
+  if (!LOOPBACK_HOSTS.has(name)) return false;
+  if (port !== null && (!/^\d{1,5}$/.test(port) || Number(port) > 65535)) return false;
+  return true;
+}
+
 export function sameOrigin(req) {
   const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
   if (site && site !== 'same-origin' && site !== 'none') return false;
@@ -53,9 +84,20 @@ export function sameOrigin(req) {
 }
 
 export function isJson(req) {
-  return String(req.headers['content-type'] || '')
-    .toLowerCase()
-    .startsWith('application/json');
+  return (
+    String(req.headers['content-type'] || '')
+      .toLowerCase()
+      .split(';')[0]
+      .trim() === 'application/json'
+  );
+}
+
+function requestSignal(res) {
+  const ctl = new AbortController();
+  res.once('close', () => {
+    if (!res.writableEnded) ctl.abort();
+  });
+  return ctl.signal;
 }
 
 function gate(req, res) {
@@ -75,6 +117,10 @@ function gate(req, res) {
 }
 
 export async function handleApi(req, res, url) {
+  if (!trustedHost(req)) {
+    json(res, 403, { error: 'Requests must use the loopback host (127.0.0.1, localhost or [::1]).' });
+    return true;
+  }
   if (req.method === 'GET' && url.pathname === '/api/config') {
     const env = process.env;
     json(res, 200, {
@@ -98,12 +144,14 @@ export async function handleApi(req, res, url) {
   }
   if (req.method === 'POST' && url.pathname === '/api/ask') {
     if (!gate(req, res)) return true;
+    const signal = requestSignal(res);
     const body = await readBody(req, MAX_ASK_BODY);
     const result = await ask({
       room: body.room,
       message: body.message,
       history: body.history,
       image: body.image,
+      signal,
     });
     json(res, 200, {
       room: result.room,
@@ -118,8 +166,9 @@ export async function handleApi(req, res, url) {
   }
   if (req.method === 'POST' && url.pathname === '/api/space') {
     if (!gate(req, res)) return true;
+    const signal = requestSignal(res);
     const body = await readBody(req);
-    const plan = await planSpace({ description: body.description });
+    const plan = await planSpace({ description: body.description, signal });
     json(res, 200, plan);
     return true;
   }

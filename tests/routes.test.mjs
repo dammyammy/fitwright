@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Readable } from 'node:stream';
-import { handleApi, isLoopback, json, localAddress, readBody } from '../src/routes.js';
+import { request as httpRequest } from 'node:http';
+import { handleApi, isJson, isLoopback, json, localAddress, readBody, trustedHost } from '../src/routes.js';
 import { AgentError } from '../src/agent.js';
 import { defaultRoom } from '../src/geometry.js';
+import { server } from '../src/server.mjs';
 
 function mockReq({
   method = 'GET',
@@ -15,7 +17,7 @@ function mockReq({
   const req = Readable.from(body === '' ? [] : [Buffer.from(body)]);
   req.method = method;
   req.url = url;
-  req.headers = { ...headers };
+  req.headers = { host: '127.0.0.1:4321', ...headers };
   if (body !== '' && !('content-length' in req.headers))
     req.headers['content-length'] = String(Buffer.byteLength(body));
   if (body !== '' && !('content-type' in req.headers))
@@ -35,6 +37,9 @@ function mockRes() {
     },
     end(text) {
       this.body = text;
+    },
+    once() {
+      return this;
     },
     get json() {
       return JSON.parse(this.body);
@@ -57,6 +62,38 @@ async function callApi(options) {
     throw e;
   }
 }
+
+test('trustedHost pins the request authority to loopback hosts', () => {
+  const host = (value) => ({ headers: { host: value } });
+  for (const ok of ['127.0.0.1:4321', '127.0.0.1', 'localhost', 'LOCALHOST:80', '[::1]', '[::1]:4321'])
+    assert.equal(trustedHost(host(ok)), true, ok);
+  for (const bad of [
+    '',
+    undefined,
+    'evil.test:4321',
+    '127.0.0.1.evil.test',
+    '127.0.0.1:99999',
+    '127.0.0.1:abc',
+    '127.0.0.1:',
+    '127.0.0.1:1:2',
+    '[::1',
+    '[::1]x',
+    '::1:4321',
+    'localhost@evil.test',
+  ])
+    assert.equal(trustedHost(host(bad)), false, String(bad));
+});
+
+test('isJson matches the parsed media type exactly', () => {
+  const type = (value) => ({ headers: { 'content-type': value } });
+  assert.equal(isJson(type('application/json')), true);
+  assert.equal(isJson(type('Application/JSON; charset=utf-8')), true);
+  assert.equal(isJson(type('application/json;charset=utf-8')), true);
+  assert.equal(isJson(type('application/jsonp')), false);
+  assert.equal(isJson(type('application/json-patch+json')), false);
+  assert.equal(isJson(type('text/plain')), false);
+  assert.equal(isJson(type('')), false);
+});
 
 test('isLoopback and localAddress recognise local clients only', () => {
   assert.equal(isLoopback('127.0.0.1'), true);
@@ -141,6 +178,57 @@ test('POST routes reject cross-site, cross-origin and non-JSON requests', async 
   });
   assert.equal(spotRemote.res.status, 403);
   assert.match(spotRemote.res.json.error, /localhost/);
+
+  const evilHost = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { host: 'evil.test:4321', origin: 'http://evil.test:4321' },
+  });
+  assert.equal(evilHost.res.status, 403);
+  assert.match(evilHost.res.json.error, /loopback host/);
+
+  const missingHost = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { host: '' },
+  });
+  assert.equal(missingHost.res.status, 403);
+  assert.match(missingHost.res.json.error, /loopback host/);
+
+  const badPort = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { host: '127.0.0.1:99999' },
+  });
+  assert.equal(badPort.res.status, 403);
+
+  const localhost = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { host: 'localhost:4321' },
+  });
+  assert.equal(localhost.res.status, 404);
+
+  const ipv6 = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { host: '[::1]:4321' },
+  });
+  assert.equal(ipv6.res.status, 404);
+});
+
+test('GET routes also reject untrusted hosts', async () => {
+  const health = await callApi({ url: '/api/health', headers: { host: 'evil.test:4321' } });
+  assert.equal(health.handled, true);
+  assert.equal(health.res.status, 403);
+  assert.match(health.res.json.error, /loopback host/);
+  const config = await callApi({ url: '/api/config', headers: { host: 'evil.test:4321' } });
+  assert.equal(config.res.status, 403);
 });
 
 test('GET /api/health returns ok', async () => {
@@ -256,6 +344,84 @@ test('POST /api/space refuses non-loopback clients and rejects bad input', async
   });
   assert.equal(tooLong.res.status, 400);
   assert.match(tooLong.res.json.error, /too long/);
+});
+
+test('the server rejects untrusted Host headers on static and API paths', async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const request = (path, host) =>
+    new Promise((resolve, reject) => {
+      const req = httpRequest(
+        { host: '127.0.0.1', port, path, method: 'GET', headers: { host } },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+  try {
+    assert.equal(await request('/', 'evil.test'), 403);
+    assert.equal(await request('/api/health', 'evil.test'), 403);
+    assert.equal(await request('/api/health', '127.0.0.1:' + port), 200);
+    assert.equal(await request('/', 'localhost:' + port), 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('client disconnect aborts the in-flight provider request', async () => {
+  const saved = {
+    NEXUS_BASE_URL: process.env.NEXUS_BASE_URL,
+    NEXUS_API_KEY: process.env.NEXUS_API_KEY,
+    CLIPROXY_URL: process.env.CLIPROXY_URL,
+    CLIPROXY_API_KEY: process.env.CLIPROXY_API_KEY,
+  };
+  process.env.NEXUS_BASE_URL = 'https://nexus.example.test/v1';
+  process.env.NEXUS_API_KEY = 'test-key';
+  delete process.env.CLIPROXY_URL;
+  delete process.env.CLIPROXY_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let providerSignal = null;
+  let started;
+  const providerStarted = new Promise((resolve) => (started = resolve));
+  globalThis.fetch = (url, init) => {
+    if (String(url).startsWith('https://nexus.example.test/')) {
+      providerSignal = init.signal;
+      started();
+      return new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () =>
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+        );
+      });
+    }
+    return originalFetch(url, init);
+  };
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const ctl = new AbortController();
+  try {
+    const pending = originalFetch(`http://127.0.0.1:${port}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room: defaultRoom(), message: 'hi' }),
+      signal: ctl.signal,
+    }).catch((e) => e);
+    await providerStarted;
+    assert.equal(providerSignal.aborted, false);
+    ctl.abort();
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(providerSignal.aborted, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await new Promise((resolve) => server.close(resolve));
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });
 
 test('POST /api/space returns 503 when no provider is configured', async () => {

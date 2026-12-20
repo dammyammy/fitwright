@@ -472,7 +472,34 @@ const lPath = (W, L, nw, nd, corner) => {
   return paths[corner] || paths.fr;
 };
 
+const sameShape = (a, b) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.kind === b.kind &&
+    a.corner === b.corner &&
+    a.size === b.size &&
+    a.w === b.w &&
+    a.d === b.d &&
+    a.notchWidth === b.notchWidth &&
+    a.notchDepth === b.notchDepth);
+
+let outlineCache = { room: null, w: 0, l: 0, shape: null, points: null };
+
 export function outline(r) {
+  if (
+    outlineCache.room === r &&
+    outlineCache.w === r.w &&
+    outlineCache.l === r.l &&
+    sameShape(outlineCache.shape, r.shape)
+  )
+    return outlineCache.points;
+  const points = buildOutline(r);
+  outlineCache = { room: r, w: r.w, l: r.l, shape: r.shape, points };
+  return points;
+}
+
+function buildOutline(r) {
   const W = r.w / 2,
     L = r.l / 2,
     s = r.shape || {},
@@ -566,19 +593,29 @@ export function nearestWall(r, x, z) {
   return best;
 }
 
-export function insideRoom(r, x, z) {
-  const p = outline(r);
+const pointInPoly = (p, x, z) => {
   let inside = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const [xi, zi] = p[i],
-      [xj, zj] = p[j];
+    const xi = p[i][0],
+      zi = p[i][1],
+      xj = p[j][0],
+      zj = p[j][1];
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
+};
+
+const boxInPoly = (p, f) =>
+  pointInPoly(p, f.x0, f.z0) &&
+  pointInPoly(p, f.x1, f.z0) &&
+  pointInPoly(p, f.x1, f.z1) &&
+  pointInPoly(p, f.x0, f.z1);
+
+export function insideRoom(r, x, z) {
+  return pointInPoly(outline(r), x, z);
 }
 
-const boxInside = (r, f) =>
-  [f.x0, f.x1].flatMap((x) => [f.z0, f.z1].map((z) => [x, z])).every(([x, z]) => insideRoom(r, x, z));
+const boxInside = (r, f) => boxInPoly(outline(r), f);
 
 export function roomRugSpec(r, border) {
   const W = r.w / 2,
@@ -1342,11 +1379,152 @@ export function findFloorSpot(r, it) {
     relaxed = nearby
       .map((q) => ({ x0: q.x0 - 0.6, x1: q.x1 + 0.6, z0: q.z0 - 0.6, z1: q.z1 + 0.6 }))
       .concat(zones);
-  const sharedArea = (a, b) =>
-    Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) *
-    Math.max(0, Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0));
   const startRot = it.rot,
     turns = Math.abs(it.w - it.d) < 0.02 ? [startRot] : [startRot, (startRot + 90) % 360];
+  if (isWall(it)) return findFloorSpotWall(r, it, blockers, relaxed, turns, startRot);
+  const poly = outline(r),
+    rect = shapeKind(r) === 'rect',
+    pn = poly.length,
+    pxs = new Float64Array(pn),
+    pzs = new Float64Array(pn);
+  for (let i = 0; i < pn; i++) {
+    pxs[i] = poly[i][0];
+    pzs[i] = poly[i][1];
+  }
+  const inPoly = (x, z) => {
+    let inside = false;
+    for (let i = 0, j = pn - 1; i < pn; j = i++) {
+      const zi = pzs[i],
+        zj = pzs[j];
+      if (zi > z !== zj > z && x < ((pxs[j] - pxs[i]) * (z - zi)) / (zj - zi) + pxs[i]) inside = !inside;
+    }
+    return inside;
+  };
+  const boxOk = (x0, x1, z0, z1) =>
+    rect
+      ? x0 >= -W && x1 < W && z0 >= -L && z1 < L
+      : inPoly(x0, z0) && inPoly(x1, z0) && inPoly(x1, z1) && inPoly(x0, z1);
+  const bx0 = Float64Array.from(blockers, (q) => q.x0),
+    bx1 = Float64Array.from(blockers, (q) => q.x1),
+    bz0 = Float64Array.from(blockers, (q) => q.z0),
+    bz1 = Float64Array.from(blockers, (q) => q.z1),
+    rx0 = Float64Array.from(relaxed, (q) => q.x0),
+    rx1 = Float64Array.from(relaxed, (q) => q.x1),
+    rz0 = Float64Array.from(relaxed, (q) => q.z0),
+    rz1 = Float64Array.from(relaxed, (q) => q.z1),
+    nb = blockers.length,
+    nr = relaxed.length;
+  let best = null,
+    lastCand = null;
+  for (const rot of turns) {
+    if (best && best.tight === 0 && !best.turned) break;
+    const turned = rot !== startRot,
+      base = { ...it, x: 0, z: 0, rot },
+      f0 = fp(base),
+      hx = (f0.x1 - f0.x0) / 2,
+      hz = (f0.z1 - f0.z0) / 2,
+      ox = (f0.x0 + f0.x1) / 2,
+      oz = (f0.z0 + f0.z1) / 2,
+      loX = -W + hx - ox,
+      hiX = W - hx - ox,
+      loZ = -L + hz - oz,
+      hiZ = L - hz - oz,
+      baseParts = flatParts(base),
+      np = baseParts.length,
+      px0 = new Float64Array(np),
+      px1 = new Float64Array(np),
+      pz0 = new Float64Array(np),
+      pz1 = new Float64Array(np);
+    for (let k = 0; k < np; k++) {
+      px0[k] = baseParts[k].x0;
+      px1[k] = baseParts[k].x1;
+      pz0[k] = baseParts[k].z0;
+      pz1[k] = baseParts[k].z1;
+    }
+    let lastZ = NaN;
+    for (let z = -L + 0.1; z <= L - 0.1; z += 0.1) {
+      const cz = clamp(z, loZ, hiZ);
+      if (cz === lastZ) continue;
+      lastZ = cz;
+      let lastX = NaN;
+      for (let x = -W + 0.1; x <= W - 0.1; x += 0.1) {
+        const cx = clamp(x, loX, hiX);
+        if (cx === lastX) continue;
+        lastX = cx;
+        lastCand = { x: cx, z: cz, rot };
+        let inside = true;
+        for (let k = 0; k < np; k++)
+          if (!boxOk(px0[k] + cx, px1[k] + cx, pz0[k] + cz, pz1[k] + cz)) {
+            inside = false;
+            break;
+          }
+        if (!inside) continue;
+        let area = 0;
+        for (let k = 0; k < np; k++) {
+          const ax0 = px0[k] + cx,
+            ax1 = px1[k] + cx,
+            az0 = pz0[k] + cz,
+            az1 = pz1[k] + cz;
+          for (let q = 0; q < nb; q++) {
+            const w = Math.min(ax1, bx1[q]) - Math.max(ax0, bx0[q]);
+            if (w <= 0) continue;
+            const h = Math.min(az1, bz1[q]) - Math.max(az0, bz0[q]);
+            if (h > 0) area += w * h;
+          }
+        }
+        let tight = area > 1e-4 ? 2 : 0;
+        if (tight === 0) {
+          let hit = false;
+          for (let k = 0; k < np && !hit; k++) {
+            const ax0 = px0[k] + cx,
+              ax1 = px1[k] + cx,
+              az0 = pz0[k] + cz,
+              az1 = pz1[k] + cz;
+            for (let q = 0; q < nr; q++) {
+              const w = Math.min(ax1, rx1[q]) - Math.max(ax0, rx0[q]);
+              if (w <= 0) continue;
+              const h = Math.min(az1, rz1[q]) - Math.max(az0, rz0[q]);
+              if (w * h > 1e-4) {
+                hit = true;
+                break;
+              }
+            }
+          }
+          if (hit) tight = 1;
+        }
+        const dist = Math.hypot(cx, cz);
+        if (best) {
+          const better =
+            tight < best.tight ||
+            (tight === best.tight && !turned && best.turned) ||
+            (tight === best.tight &&
+              turned === best.turned &&
+              (area < best.area - 1e-4 || (Math.abs(area - best.area) <= 1e-4 && dist < best.dist)));
+          if (!better) continue;
+        }
+        best = { x: cx, z: cz, rot, dist, area, tight, turned };
+        if (tight === 0 && dist === 0) break;
+      }
+      if (best && best.tight === 0 && best.dist === 0) break;
+    }
+  }
+  it.rot = best ? best.rot : startRot;
+  if (best) {
+    it.x = best.x;
+    it.z = best.z;
+  } else if (lastCand) {
+    it.x = lastCand.x;
+    it.z = lastCand.z;
+  }
+  return { tight: best ? best.tight : 2, turned: !!(best && best.turned) };
+}
+
+function findFloorSpotWall(r, it, blockers, relaxed, turns, startRot) {
+  const W = r.w / 2,
+    L = r.l / 2,
+    sharedArea = (a, b) =>
+      Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) *
+      Math.max(0, Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0));
   let best = null;
   for (const rot of turns) {
     it.rot = rot;

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { providerConfigured, providerModel, AgentError } from './agent.js';
-import { json, handleApi } from './routes.js';
+import { json, handleApi, trustedHost } from './routes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -44,6 +44,10 @@ const publicFiles = {
 
 const server = createServer(async (req, res) => {
   try {
+    if (!trustedHost(req)) {
+      json(res, 403, { error: 'Requests must use the loopback host (127.0.0.1, localhost or [::1]).' });
+      return;
+    }
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (req.method === 'GET' && publicFiles[url.pathname]) {
       const [file, type] = publicFiles[url.pathname];

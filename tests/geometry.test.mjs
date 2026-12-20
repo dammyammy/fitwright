@@ -365,6 +365,14 @@ test('a shaped room rejects pieces in the cut corner', () => {
   assert.deepEqual(roomIssues(ok).errors, []);
 });
 
+test('extra doors are capped at 12 in normalizeRoom', () => {
+  const doors = Array.from({ length: 30 }, (_, i) => ({ wall: 'north', offset: i, width: 70 }));
+  const room = normalizeRoom({ ...defaultRoom(600, 500), doors });
+  assert.equal(room.doors.length, 12);
+  assert.equal(room.doors[0].offset, 0);
+  assert.equal(room.doors[11].offset, 11);
+});
+
 test('findSpot refuses a locked piece and finds a wall spot for a wall piece', () => {
   const room = normalizeRoom({
     ...defaultRoom(400, 400),

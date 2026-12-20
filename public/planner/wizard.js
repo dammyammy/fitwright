@@ -8,6 +8,7 @@ let mode = 'new';
 let source = 'template';
 let selected = 'living';
 let busy = false;
+let spaceController = null;
 let configured = true;
 
 function el(id) {
@@ -90,6 +91,10 @@ export function openWizard(nextMode = 'new') {
 }
 
 export function closeWizard() {
+  if (spaceController) {
+    spaceController.abort();
+    spaceController = null;
+  }
   const dlg = el('wizard');
   if (!dlg) return;
   if (typeof dlg.close === 'function') {
@@ -112,17 +117,20 @@ async function describeSpace() {
   busy = true;
   showError('');
   syncPanes();
+  const ctl = new AbortController();
+  spaceController = ctl;
   try {
     const res = await fetch('/api/space', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ description }),
+      signal: ctl.signal,
     });
     let data = null;
     try {
       data = await res.json();
-    } catch {
-
+    } catch (e) {
+      if (ctl.signal.aborted) throw e;
     }
     if (!res.ok) {
       throw new Error(
@@ -139,10 +147,16 @@ async function describeSpace() {
     hooks.rebuildAll();
     goView(S.view, 0);
     busy = false;
+    if (spaceController === ctl) spaceController = null;
     closeWizard();
     hooks.toast(`Built the space with ${store.rooms.length} room${store.rooms.length === 1 ? '' : 's'}`, UNDO);
   } catch (err) {
     busy = false;
+    if (spaceController === ctl) spaceController = null;
+    if (err && err.name === 'AbortError') {
+      syncPanes();
+      return;
+    }
     showError(err && err.message ? err.message : 'Something went wrong.');
     syncPanes();
   }
