@@ -4,8 +4,8 @@
 //
 // Units. Everything below works the way the planner does inside: metres, measured from the middle of the room, with x
 // across the room (left to right) and z along it (back to front). A rooms file uses centimetres from the back-left
-// corner instead. parseRoomConfig and placementConfig convert between the two, and fitCheck and findSpot take a room
-// straight from a rooms file, so callers outside the planner never need the internal units.
+// corner instead. parseRoomConfig and placementConfig convert between the two, and findSpot takes a room straight from
+// a rooms file, so callers outside the planner never need the internal units.
 //
 // Messages are the planner's own words, in the display units asked for ('cm' or 'in').
 
@@ -40,7 +40,7 @@ export const isHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
 /** Metres to centimetres, to a tenth of a millimetre, as the rooms file stores them. @type {(m:number)=>number} */
 export const cm=m=>Math.round(m*1000)/10;
 /** A product link, kept only if it is a plain http(s) address. @param {unknown} v @returns {string} */
-export function cleanLink(v){if(typeof v!=='string'||v.length>600)return '';try{const u=new URL(v.trim());return /^https?:$/.test(u.protocol)?u.href:''}catch(e){return ''}}
+function cleanLink(v){if(typeof v!=='string'||v.length>600)return '';try{const u=new URL(v.trim());return /^https?:$/.test(u.protocol)?u.href:''}catch(e){return ''}}
 /** A length in metres as the planner shows it: whole centimetres, or feet and inches. @param {number} m @param {Unit} [unit] */
 export function formatLength(m,unit){if(unit==='in'){const t=Math.round(m/.0254),ft=Math.floor(t/12),i=t%12;return ft?`${ft}′ ${i}″`:`${i}″`}return `${Math.round(m*100)} cm`}
 
@@ -161,9 +161,6 @@ export function sectOutline(it){const md=sectMain(it),cw=sectChaise(it),sg=sectS
 const reclineLength=(v,def,lo,hi)=>{const n=(typeof v==='number'||typeof v==='string'&&v.trim())?Number(v):NaN;return Number.isFinite(n)?clamp(n,lo,hi):def};
 /** @param {Item} it */
 export const sectRecline=it=>({depth:reclineLength(it.reclineDepth,.64,.3,1),gap:reclineLength(it.wallGap,.1,0,.8)});
-/** Recognised sectional options only, in rooms-file units. @param {Item} it */
-export function sectionalReclineConfig(it){const o=/** @type {{recline?:string,reclineDepth?:number,wallGap?:number}} */({});if(it.type!=='sectional')return o;
-  if(['ends','left','right'].includes(it.recline))o.recline=it.recline;const {depth,gap}=sectRecline(it);if(Math.abs(depth-.64)>1e-8)o.reclineDepth=cm(depth);if(Math.abs(gap-.1)>1e-8)o.wallGap=cm(gap);return o}
 /** @typedef {{x:number,z:number,w:number,d:number}} SeatZone */
 // An end seat is up to 60 cm wide, immediately inside its 20 cm outer arm, capped by its straight run. For a
 // chaise, the extended end faces forward; corner/angled side seats face into the L. Never put a recliner on the wedge.
@@ -190,16 +187,6 @@ export function makeItem(type,x,z,rot,extra,uid=defaultIds){const c=CATALOG_SPEC
   if(c.person){o.pose='stand';o.skin='#d39a72'}
   if(type==='tv'){const e=/** @type {any} */(extra),size=(e&&e.size)||55,mount=(e&&e.mount)||'stand';Object.assign(o,{size,mount},tvSpec(size,mount));if(mount==='wall')o.elev=wallTvElev(o.h)}
   return Object.assign(o,extra||{})}
-// A centred sink and window, with appliances at the ends of a run. Only add fillers wide enough to be a cabinet.
-// The island needs a metre behind it, in front of it and at both ends; stools sit on its front side, facing the worktop.
-/** @param {number} W @param {number} L @param {()=>string} [uid] @returns {Item[]} */
-export function kitchenLayout(W,L,uid=defaultIds){const mk=/** @param {string} t @param {number} x @param {number} z @param {number} [rot] @param {object} [extra] */(t,x,z,rot,extra)=>makeItem(t,x,z,rot,extra,uid),sw=Math.min(.8,W),half=(W-sw)/2,z=-L/2,
-    out=[mk('door',W/2-Math.min(.6,W/2),L/2,180,{w:Math.min(.85,W-.12)}),mk('window',0,z,0,{w:sw,elev:1.05,h:1}),mk('sink',0,z+.3,0,{w:sw})],
-    counter=/** @param {number} x @param {number} w */(x,w)=>{if(w<.3-1e-6)return;out.push(mk('counter',x,z+.3,0,{w}));out.push(mk('wallcab',x,z,0,{w:w-.04}))};
-  if(half>=.7){out.push(mk('fridge',-W/2+.35,z+.35));counter((-W/2+.7-sw/2)/2,half-.7)}else counter(-sw/2-half/2,half);
-  if(half>=.6){const fill=half-.6,n=fill>=.6-1e-6?2:fill>=.3-1e-6?1:0,cw=n?fill/n:0;
-    counter(sw/2+cw/2,cw);out.push(mk('range',sw/2+cw+.3,z+.3));if(n===2)counter(W/2-cw/2,cw)}else counter(sw/2+half/2,half);
-  if(W>=3.8-1e-6&&L>=3.5-1e-6){const iz=.3;out.push(mk('island',0,iz));[-.45,.45].forEach(x=>out.push(mk('stool',x,iz+.7,180)))}return out}
 /** @param {Room[]} rooms */
 export function normalizeRooms(rooms){rooms.forEach(r=>r.items.forEach(i=>{if(i.opaque)return;if(i.type==='tv'){if(!i.size)i.size=55;if(!i.mount)i.mount='stand'}
   if(i.type==='sectional'){if(!['ends','left','right'].includes(i.recline))delete i.recline;const {depth,gap}=sectRecline(i);if(i.reclineDepth!=null)i.reclineDepth=depth;if(i.wallGap!=null)i.wallGap=gap}
@@ -216,8 +203,11 @@ const defaultIds=sequentialIds();
    centred on the room's width × length box. Rectangles keep their four walls back, right, front and left
    (keys n, e, s, w). Other shapes number their walls from the back-left (keys k0, k1, …): a cut corner, an L-shape,
    or a round or oval room made of straight sections about 90 cm long, so a door or window fits on one section. */
-export const WALL_NAME=/** @type {Record<string,string>} */({n:'back',s:'front',w:'left',e:'right'}),WALL_KEY=/** @type {Record<string,string>} */({back:'n',front:'s',left:'w',right:'e'});
-export const SHAPES=['rect','cut','l','round'],CORNERS=/** @type {Record<string,string>} */({bl:'back-left',br:'back-right',fr:'front-right',fl:'front-left'}),CORNER_KEY=/** @type {Record<string,string>} */({'back-left':'bl','back-right':'br','front-right':'fr','front-left':'fl'});
+const WALL_NAME=/** @type {Record<string,string>} */({n:'back',s:'front',w:'left',e:'right'});
+export const WALL_KEY=/** @type {Record<string,string>} */({back:'n',front:'s',left:'w',right:'e'});
+const SHAPES=['rect','cut','l','round'];
+export const CORNERS=/** @type {Record<string,string>} */({bl:'back-left',br:'back-right',fr:'front-right',fl:'front-left'});
+const CORNER_KEY=/** @type {Record<string,string>} */({'back-left':'bl','back-right':'br','front-right':'fr','front-left':'fl'});
 /** @type {(r:Room)=>string} */
 export const shapeKind=r=>r.shape&&SHAPES.includes(r.shape.kind)?r.shape.kind:'rect';
 /** @param {Room} r @returns {number[][]} */
@@ -250,7 +240,7 @@ export function nearestWall(r,x,z){let best=/** @type {any} */(null);wallsOf(r).
 /** @param {Room} r @param {number} x @param {number} z */
 export function insideRoom(r,x,z){const p=outline(r);let inside=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,zi]=p[i],[xj,zj]=p[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside}return inside}
 /** @type {(r:Room,f:{x0:number,x1:number,z0:number,z1:number})=>boolean} */
-export const fpInside=(r,f)=>[[f.x0,f.z0],[f.x1,f.z0],[f.x1,f.z1],[f.x0,f.z1]].every(([x,z])=>insideRoom(r,x,z));
+const fpInside=(r,f)=>[[f.x0,f.z0],[f.x1,f.z0],[f.x1,f.z1],[f.x0,f.z1]].every(([x,z])=>insideRoom(r,x,z));
 // The biggest rug that fits the room with `border` of floor showing around it. A rectangle gets the whole floor less the
 // border. An L-shaped or cut-corner room gets the larger of the two rectangles that avoid the cut-out; a round or oval
 // room the largest rectangle inside it. Round rooms are drawn as many-sided shapes, so the result is shrunk from its
@@ -421,7 +411,7 @@ export function fitSpotText(r,it,turned,ctx={}){const a=assessItem(r,it,ctx),fmt
 /* ---------- finding a spot ---------- */
 // Floor to keep clear: in front of each wall opening (60 cm) and where each door swings.
 /** @param {Room} r @returns {Box[]} */
-export function keepClear(r){return r.items.filter(o=>(o.type==='opening')||(o.type==='door'&&(o.style==='sliding'||o.style==='bifold'||o.swing!=='out'))).map(o=>{const reach=o.type==='opening'?.6:o.style==='sliding'?.3:doorReach(o);return localRect(o,0,reach/2,o.w/2,reach/2)})}
+function keepClear(r){return r.items.filter(o=>(o.type==='opening')||(o.type==='door'&&(o.style==='sliding'||o.style==='bifold'||o.swing!=='out'))).map(o=>{const reach=o.type==='opening'?.6:o.style==='sliding'?.3:doorReach(o);return localRect(o,0,reach/2,o.w/2,reach/2)})}
 // A free spot for a piece: the clear floor nearest the middle of the room, so it never lands inside other furniture.
 // If the floor is full, it goes where it overlaps least. Moves the piece (and may turn it 90°); returns how clear the
 // spot is (0 roomy, 1 clear but tight, 2 overlapping) and whether it was turned.
@@ -549,17 +539,6 @@ function openForCheck(roomConfig,itemIndex,roomIndex){
 function resultFor(r,it,index,unit){const a=assessItem(r,it,{unit});
   return {verdict:a.v,summary:VERDICT[a.v],reasons:a.out.slice().sort((x,y)=>(x.lv==='no'?0:1)-(y.lv==='no'?0:1)).map(o=>({level:o.lv,text:o.text})),
     item:{index,type:it.type,label:itemLabel(it),wall:isWall(it)}}}
-/**
- * Will this piece fit where it is? The planner's verdict ('fits', 'trade' for fits with trade-offs, 'no'), its heading
- * and its reasons, worst first, in the planner's words. A wall piece (door, window, wall art, wall TV) gets the same
- * checks; the planner lists its reasons as things to fix rather than as a verdict.
- * @param {any} roomConfig one room from a rooms file, in centimetres from the back-left corner
- * @param {number} itemIndex zero-based index into roomConfig.items
- * @param {{unit?:Unit,roomIndex?:number}} [opts] display units for lengths in the reasons (default 'cm'), and the room's
- *   zero-based place in its file, for error messages (default 0)
- * @returns {FitResult}
- */
-export function fitCheck(roomConfig,itemIndex,{unit='cm',roomIndex=0}={}){const {r,it}=openForCheck(roomConfig,itemIndex,roomIndex);return resultFor(r,it,itemIndex,unit)}
 /**
  * Find a spot where it fits: where the planner's button would move this piece, as rooms-file placement (centimetres
  * from the back-left corner), whether it was turned 90°, the planner's message, and the verdict there. Only suggests:
