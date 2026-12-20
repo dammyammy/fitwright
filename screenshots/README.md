@@ -4,20 +4,20 @@ All 3200×1800 at 2× DPR unless noted. Originals also live in the browser artif
 
 | File | Shows |
 | --- | --- |
-| `01-empty-room.png` | Empty 4.2 × 3.6 m room, catalogue, assistant greeting, All clear |
-| `02-sofa-coffee-table-plant.png` | Chat turn: "Add a sofa and a coffee table" + plant, All clear |
+| `01-empty-room.png` | Empty 4.2 × 3.6 m room, catalogue, Wright greeting in the messenger, All clear |
+| `02-sofa-coffee-table-plant.png` | Live turn: "Add a sofa with a coffee table in front of it, and a plant in the corner", All clear |
 | `03-preview-mode-empty-room.png` | Preview mode: room fills the window, empty room |
-| `04-preview-mode-living-room-1600x900.png` | Preview mode: finished living room filling the window, Exit preview button |
-| `05-ai-six-piece-living-room-all-clear-scrolled-end.png` | Six-piece living room from one prompt, All clear, scrolled chat |
-| `06-ai-six-piece-living-room-trace-scrolled.png` | Same room, chat scrolled to reply end |
-| `07-all-clear-chip-after-fix.png` | All clear verdict + All clear viewport chip (after TV-on-stand fix) |
-| `08-tradeoff-walkway-chat.png` | Second turn: floor lamp + bookshelf, trade-off verdict (30 cm walkway) |
-| `09-tradeoff-tool-trace-expanded.png` | Trade-off room with expanded tool trace |
-| `10-tradeoff-chat-end-metadata.png` | Trade-off chat end: tool trace + model/token metadata |
-| `11-tradeoff-before-chip-fix-archive.png` | Archive: trade-off room while the TV-on-stand chip bug was still present |
-| `12-user-prompt-reply-verdict.png` | Six-piece prompt: user bubble, assistant reply, All clear verdict and chip |
-| `13-chat-top-verdict.png` | Chat at top: greeting, user prompt, All clear verdict |
-| `14-all-clear-trace-and-metadata-end.png` | Six-piece room: end of reply, 11-call tool trace, model + 59,758 tokens |
+| `04-preview-mode-living-room.png` | Preview mode: finished living room filling the window |
+| `05-six-piece-living-room-all-clear.png` | Six-piece living room from one prompt, All clear, chat scrolled to the end with the expanded tool trace |
+| `06-six-piece-chat-end.png` | Same room, chat scrolled to the reply end with the trace collapsed |
+| `07-six-piece-chat-top.png` | Same room, chat at the top: greeting, user prompt, start of the reply |
+| `08-tradeoff-walkway-chat.png` | Second turn: floor lamp beside the sofa, trade-off verdict (5 cm sofa–lamp gap) |
+| `09-tradeoff-tool-trace-expanded.png` | Trade-off room with the expanded tool trace |
+| `10-tradeoff-chat-end.png` | Trade-off chat at the end of the reply |
+| `11-attachment-preview.png` | Attaching a floor-plan image: thumbnail, filename, and a typed prompt |
+| `12-mobile-room-sheet.png` | Mobile (390×844): room settings sheet open |
+| `13-mobile-messenger.png` | Mobile (390×844): Wright messenger open with a prompt and reply |
+| `14-dark-mode.png` | Dark mode across panels, messenger, and room |
 | `15-wright-persona-fitwright.png` | Wright persona sheet in Fitwright's design tokens (6 states); editable source `15-wright-persona-fitwright.svg` |
 
-Hero image for the README is `../screenshot.png` (1600×900 downscale of the six-piece All clear capture).
+Hero image for the README is `../screenshot.png` (1600×900 capture of the six-piece All clear turn).
