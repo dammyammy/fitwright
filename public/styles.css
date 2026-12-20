@@ -319,22 +319,37 @@ button{cursor:pointer}
 .hud.chip .bad{color:var(--warn)}
 .chip-link{font:inherit;color:var(--warn);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .chip-link:hover{text-decoration-thickness:2px}
-.checks{position:absolute;right:10px;bottom:46px;width:min(340px,calc(100% - 20px));max-height:min(60%,420px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);z-index:20;overflow:hidden}
+/* Messenger: a floating popup anchored above Wright in the bottom-left of the room. It carries the checks list
+   (when the geometry engine has something to fix), the conversation, and the composer. */
+.messenger{position:absolute;left:10px;bottom:64px;width:min(380px,calc(100% - 20px));max-height:min(72%,560px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 42px rgba(10,14,20,.24);z-index:24;overflow:hidden}
+.messenger[hidden]{display:none}
+.msg-head{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-bottom:1px solid var(--line);flex:none}
+.msg-orb{width:28px;height:28px;border-radius:50%;flex:none;background:radial-gradient(circle at 34% 28%,var(--wright-b1),var(--wright-b3) 62%,var(--wright-b4));box-shadow:0 0 0 3px var(--wright-halo);border:1px solid var(--line)}
+.messenger[data-wright="drafting"] .msg-orb{animation:w-breathe 1.6s ease-in-out infinite}
+.messenger[data-wright="ask"] .msg-orb{background:radial-gradient(circle at 34% 28%,var(--wright-ask),var(--wright-ask-ink))}
+.msg-id{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.25}
+.msg-id b{font-family:var(--font-display);font-size:15px;font-weight:600}
+.msg-state{font-size:11.5px;color:var(--muted)}
+.messenger[data-wright="ask"] .msg-state{color:var(--warn);font-weight:600}
+.messenger[data-wright="saved"] .msg-state{color:var(--ok);font-weight:600}
+.msg-close{width:32px;height:32px;flex:none;display:grid;place-items:center;border:1px solid transparent;border-radius:8px;background:none;color:var(--muted)}
+.msg-close:hover{background:var(--sunken);color:var(--ink)}
+.checks{display:flex;flex-direction:column;background:var(--warn-soft);border-bottom:1px solid var(--line);flex:none;max-height:38%}
 .checks[hidden]{display:none}
-.checks-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px;border-bottom:1px solid var(--line)}
-.checks-head b{font-size:13px}
-.checks-head small{color:var(--muted)}
-.checks ul{list-style:none;margin:0;padding:6px;overflow:auto;display:flex;flex-direction:column;gap:2px}
-.checks li button{width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;color:var(--ink);cursor:pointer}
-.checks li button:hover,.checks li button:focus-visible{background:var(--sunken)}
-.checks li button[aria-current="true"]{background:var(--warn-soft)}
+.checks-head{padding:8px 12px 6px}
+.checks-head b{font-size:13px;color:var(--warn)}
+.checks-head small{color:var(--muted);font-size:11.5px}
+.checks ul{list-style:none;margin:0;padding:0 6px 6px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.checks li button{width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:7px 10px;display:flex;flex-direction:column;gap:2px;color:var(--ink);cursor:pointer}
+.checks li button:hover,.checks li button:focus-visible{background:color-mix(in srgb,var(--warn-soft) 55%,var(--panel))}
+.checks li button[aria-current="true"]{background:var(--panel)}
 .checks li b{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px}
 .checks li b::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--warn);flex:none}
 .checks li span{font-size:12px;color:var(--muted);padding-left:13px}
 .photo-bar{left:10px;right:10px;bottom:10px;background:var(--hud);border:1px solid var(--line);border-radius:10px;padding:6px 8px 6px 12px;gap:10px;backdrop-filter:blur(6px);font-size:12.5px;flex-wrap:nowrap}
 .photo-bar[hidden]{display:none}
 .photo-bar span{flex:1;min-width:0}
-.stage.photo .bl,.stage.photo .br,.stage.photo .checks,.stage.photo .tr .seg,.stage.photo #snapBtn{display:none}
+.stage.photo .bl,.stage.photo .br,.stage.photo .messenger,.stage.photo .tr .seg,.stage.photo #snapBtn{display:none}
 .photo-bar .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 #photoBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .toast{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 14px;border-radius:8px;font-size:13px;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
@@ -609,7 +624,7 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
   .tabbar button.bad{color:var(--warn)}
   .seg .long{display:none}.seg .short{display:inline}
   .hud.br .size-chip{display:none}
-  .checks{position:fixed;left:8px;right:8px;width:auto;bottom:calc(66px + env(safe-area-inset-bottom,0px))}
+  .messenger{position:fixed;left:8px;right:8px;width:auto;bottom:calc(120px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - var(--top-h,52px) - 130px);z-index:34}
 
   .welcome{bottom:10px}
   /* The room fills the screen below the top bar, so a banner floats over it instead of sitting behind it, inside the
@@ -649,7 +664,7 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
   .left,.right{top:var(--top-h,52px);bottom:0;left:auto;right:calc(76px + env(safe-area-inset-right,0px));width:min(380px,50vw);height:auto;max-height:none;border-top:0;border-left:1px solid var(--line);border-radius:16px 0 0 16px;box-shadow:-10px 0 30px rgba(10,14,20,.18);padding-top:10px;transform:translateX(calc(100% + 120px))}
   body[data-detent="full"]{--sheet:auto}
   .grabber{display:none}
-  .checks{left:auto;right:calc(84px + env(safe-area-inset-right,0px));width:min(360px,60vw);bottom:8px}
+  .messenger{left:max(8px,env(safe-area-inset-left,0px));right:calc(84px + env(safe-area-inset-right,0px));width:auto;bottom:calc(52px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - var(--top-h,52px) - 60px)}
   .welcome{bottom:8px;left:max(8px,env(safe-area-inset-left,0px))}
   .banner{right:calc(84px + env(safe-area-inset-right,0px))}
 }
@@ -657,12 +672,7 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
 
 /* ---------- Fitwright additions: branding, chat, geometry verdict ---------- */
 .brand .tagline{font-family:var(--font-body);font-weight:500;font-size:12px;color:var(--muted);letter-spacing:0;margin-left:2px}
-.provider{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
-.provider .dot{width:8px;height:8px;border-radius:50%;background:#d99a2b;flex:none}
-.provider.ready .dot{background:var(--ok)}
-.provider.off .dot{background:var(--bad,#a32a1f)}
-.panel.chat{gap:8px}
-.messages{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;padding:2px 2px 4px 0;scrollbar-width:thin}
+.messages{display:flex;flex-direction:column;gap:8px;flex:1;min-height:90px;overflow:auto;padding:10px 10px 4px;scrollbar-width:thin}
 .msg{font-size:12.5px;line-height:1.45;padding:8px 10px;border-radius:9px;max-width:96%}
 .msg p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.user{align-self:flex-end;background:var(--ink);color:var(--bg);border-bottom-right-radius:3px}
@@ -675,11 +685,22 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
 .msg code{font-family:var(--font-mono);font-size:11px;background:var(--accent-soft);color:var(--accent);padding:1px 4px;border-radius:4px}
 .msg .meta{display:block;margin-top:5px;font-size:10.5px;color:var(--muted)}
 .thinking{color:var(--muted);font-style:italic}
-.composer{display:flex;gap:6px;align-items:flex-end;border-top:1px solid var(--line);padding-top:8px}
+.composer{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding:8px 10px 10px;flex:none}
+.composer-row{display:flex;gap:6px;align-items:flex-end}
 .composer textarea{resize:none;flex:1;min-width:0;min-height:44px;max-height:120px;border:1px solid var(--line);border-radius:8px;background:var(--sunken);padding:6px 8px;font:inherit;font-size:13px}
 .composer textarea:focus{border-color:var(--accent);outline:none}
-.composer button{font:inherit;font-weight:600;font-size:13px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:0 14px;cursor:pointer;min-height:44px}
-.composer button:disabled{opacity:.55;cursor:progress}
+.composer-row button[type="submit"]{font:inherit;font-weight:600;font-size:13px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:0 14px;cursor:pointer;min-height:44px}
+.composer-row button[type="submit"]:disabled{opacity:.55;cursor:progress}
+.attach-btn{width:40px;height:44px;flex:none;display:grid;place-items:center;background:var(--sunken);border:1px solid var(--line);border-radius:8px;color:var(--muted);cursor:pointer}
+.attach-btn:hover,.attach-btn:focus-visible{color:var(--ink);border-color:var(--accent)}
+.attach-row{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 5px;border:1px solid var(--line);border-radius:8px;background:var(--sunken)}
+.attach-row[hidden]{display:none}
+.attach-thumb{width:40px;height:40px;flex:none;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--panel)}
+.attach-name{flex:1;min-width:0;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attach-remove{width:26px;height:26px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
+.attach-remove:hover{background:var(--panel);color:var(--ink)}
+.msg .msg-attach{display:block;max-width:180px;max-height:120px;border-radius:7px;margin-top:6px;object-fit:cover;border:1px solid var(--line)}
+.msg.user .msg-attach{margin-left:auto}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 #verdictPanel .verdict{margin:0}
 .issues{display:flex;flex-direction:column;gap:4px}
@@ -693,10 +714,6 @@ details.bought summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-w
 .issues .clear{font-size:12px;color:var(--ok);padding:2px 0}
 @media (max-width: 700px), (orientation: landscape) and (max-height: 500px){
   .brand .tagline{display:none}
-  .provider #provider-label{display:none}
-  .provider{width:40px;height:40px;justify-content:center;border:1px solid var(--line);background:var(--panel);border-radius:9px}
-  .chat .messages{max-height:none}
-  .right .chat{order:-1}
 }
 
 /* Fitwright header actions */
@@ -717,15 +734,13 @@ body.preview{overflow:hidden}
 body.preview .stage{position:fixed;inset:0;z-index:60;width:auto;height:auto;min-height:0;border:0;border-radius:0}
 body.preview .stage .hud.tr #previewBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 
-/* Fitwright phone sheets: chat lives in the Ask sheet; Room opens the room panel */
+/* Fitwright phone sheets: Room opens the room panel, a selected piece opens the inspector. Wright is a floating popup. */
 @media (max-width: 700px){
   .left,.right{visibility:hidden;transform:translateY(105%);transition:transform .2s ease,visibility .2s}
   body[data-sheet="add"] .left,body[data-sheet="list"] .left{transform:none;visibility:visible}
-  body[data-sheet="room"] .right,body[data-sheet="piece"] .right,body[data-sheet="chat"] .right{transform:none;visibility:visible}
-  body[data-sheet="chat"] .right>.panel:not(#chatPanel){display:none}
+  body[data-sheet="room"] .right,body[data-sheet="piece"] .right{transform:none;visibility:visible}
   body[data-sheet="room"] .right>.panel:not(#roomPanel){display:none}
   body[data-sheet="piece"] .right>.panel:not(#inspector){display:none}
   body[data-sheet="list"] .left>.panel:not(:nth-child(2)){display:none}
   body[data-sheet="add"] .left>.panel:not(:first-child){display:none}
-  .right .chat{order:0}
 }

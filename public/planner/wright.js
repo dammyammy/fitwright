@@ -1,7 +1,7 @@
 // Wright — Fitwright's silent companion. An orb that shows what the planner is doing by glow and motion
 // alone: it never speaks, and it never decides anything. The geometry engine stays the only judge.
 import {$} from './dom.js';
-import {S} from './state.js';
+import {S,hooks} from './state.js';
 
 /* ---------- states ----------
    ready      default — the halo breathes; Wright is watching the room
@@ -12,8 +12,15 @@ import {S} from './state.js';
    saved      the room was just saved — the check flashes, then Wright returns to ready */
 const HOST=()=>$('#wright'),TICKS={saved:900,comparing:440};
 const busySet=new Set();let ask=false,timer=null,flash=null,selected=false;
+const LABELS={ready:'Ready',selected:'Piece selected',drafting:'Planning…',comparing:'Looking around',ask:'Needs a look',saved:'Saved'};
 
-function render(state){const h=HOST();if(h)h.dataset.wright=state}
+function render(state){const h=HOST();if(h)h.dataset.wright=state;
+  const m=$('#messenger'),c=$('#checks'),l=$('#wrightState');
+  if(m)m.dataset.wright=state;
+  if(l)l.textContent=state==='ask'?`${S.problems.length} ${S.problems.length===1?'thing':'things'} to fix`:(LABELS[state]||'Ready');
+  const show=ask&&!!m&&!m.hidden;
+  if(c)c.hidden=!show;
+  if(show)hooks.renderChecks?.()}
 function refresh(){clearTimeout(timer);timer=null;
   if(flash){render(flash.state);timer=setTimeout(()=>{flash=null;refresh()},TICKS[flash.state]);return}
   if(ask){render('ask');return}       // holds until the room has nothing left to fix
@@ -27,13 +34,28 @@ export function wrightSelected(){selected=!!S.selectedId;refresh()}
 export function wrightView(){flap('comparing')}
 export function wrightRoom(){ask=!!(S.problems&&S.problems.length);refresh()}
 
-/* A click on Wright looks where you should look: opens the checks list when something needs fixing, and
-   otherwise brings the hint line back. The one gesture a silent guide gets. */
+/* A click on Wright opens the messenger: a floating popup anchored above the orb, with the room's checks at the
+   top when the geometry engine found something to fix, the conversation, and the composer. The orb stays silent;
+   the messenger is where Wright talks with the user. */
+export function openMessenger(){const m=$('#messenger');if(!m)return;
+  m.hidden=false;
+  window.dispatchEvent(new CustomEvent('wright:open'));
+  const h=HOST();if(h)h.setAttribute('aria-expanded','true');
+  const b=$('#checksBtn');if(b)b.setAttribute('aria-expanded','true');
+  const t=$('#tabbar [data-tab="chat"]');if(t)t.setAttribute('aria-pressed','true');
+  refresh();
+  const p=$('#prompt');if(p&&matchMedia('(min-width:701px)').matches)p.focus()}
+export function closeMessenger(){const m=$('#messenger');if(!m||m.hidden)return;
+  const hadFocus=m.contains(document.activeElement);
+  m.hidden=true;
+  const h=HOST();if(h){h.setAttribute('aria-expanded','false');if(hadFocus)h.focus()}
+  const b=$('#checksBtn');if(b)b.setAttribute('aria-expanded','false');
+  const t=$('#tabbar [data-tab="chat"]');if(t)t.setAttribute('aria-pressed','false')}
+export function toggleMessenger(){const m=$('#messenger');if(!m)return;m.hidden?openMessenger():closeMessenger()}
 function init(){const h=HOST();if(!h)return;
-  const go=()=>{const c=$('#checks'),b=$('#checksBtn');
-    if(ask){if(b&&c&&c.hidden)b.click();else{const x=$('#checksClose');if(x)x.click()}}
-    else{const hint=$('#hint');if(hint)hint.classList.remove('faded')}};
-  h.addEventListener('click',go);
-  h.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}});
+  h.addEventListener('click',toggleMessenger);
+  h.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleMessenger()}});
+  const x=$('#messengerClose');if(x)x.addEventListener('click',closeMessenger);
+  window.addEventListener('wright:close',closeMessenger);
   wrightRoom()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();

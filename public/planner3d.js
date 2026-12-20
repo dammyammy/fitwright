@@ -9,13 +9,13 @@ import {setRugAO} from './planner/builders.js';
 import {select,phone,setSheet,updateSelHelper} from './planner/selection.js';
 import {loop,onDown} from './planner/interact.js';
 import {goView,showHint} from './planner/views.js';
-import {renderCatalog,renderWalls,rebuildAll,openChecks,closeChecks,toast,renderInspector,renderItemList} from './planner/ui.js';
+import {renderCatalog,renderWalls,rebuildAll,renderChecks,toast,renderInspector,renderItemList} from './planner/ui.js';
 import {addItem,closeMenus,rotate,duplicate,removeSel,afterItemChange} from './planner/actions.js';
 import {onSceneChange,enterPhoto,exitPhoto,photoFrame,renderPhoto} from './planner/photo.js';
-import {wrightSaved} from './planner/wright.js';
+import {wrightSaved,openMessenger,closeMessenger,toggleMessenger} from './planner/wright.js';
 
 // Wire the callbacks higher layers need, then create the camera controls (pointerdown before OrbitControls).
-Object.assign(hooks,{rebuildAll,toast,onSceneChange,updateSelHelper,rotate,duplicate,removeSel,afterItemChange,renderInspector,renderItemList,showHint,exitPhoto,photoFrame,saved:wrightSaved});
+Object.assign(hooks,{rebuildAll,toast,onSceneChange,updateSelHelper,rotate,duplicate,removeSel,afterItemChange,renderInspector,renderItemList,renderChecks,showHint,exitPhoto,photoFrame,saved:wrightSaved});
 setRugAO(AO.rug);
 initControls(onDown);
 
@@ -23,8 +23,10 @@ $('#tabbar').addEventListener('click',e=>{const b=e.target.closest('[data-tab]')
   if(t==='add')setSheet(cur==='add'?'':'add');
   else if(t==='room'){if(S.selectedId)select(null);setSheet(cur==='room'?'':'room')}
   else if(t==='list'){if(S.selectedId)select(null);setSheet(cur==='list'?'':'list')}
-  else if(t==='checks'){setSheet('');if(S.problems.length)$('#checks').hidden?openChecks():closeChecks();else toast('All clear: nothing blocks a door, window or walkway')}
-  else if(t==='chat')setSheet(cur==='chat'?'':'chat','full')});
+  else if(t==='checks'){if(cur)setSheet('');if(S.problems.length)openMessenger();else toast('All clear: nothing blocks a door, window or walkway')}
+  else if(t==='chat'){if(cur)setSheet('');toggleMessenger()}});
+
+window.addEventListener('wright:open',()=>{if(document.body.dataset.sheet)setSheet('')});
 
 // Phones: the grabber follows the finger. Let go above the middle for the tall sheet, below it for the short one, or
 // near the bottom to close it. A tap (or Enter on the keyboard) switches between short and tall; × closes.

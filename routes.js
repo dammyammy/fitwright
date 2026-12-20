@@ -4,6 +4,8 @@ import { ask, providerConfigured, providerModel, AgentError } from './agent.js';
 import { normalizeRoom, defaultRoom, CATALOGUE, findSpot, tvSize } from './geometry.js';
 
 export const MAX_BODY = 64 * 1024;
+// /api/ask carries an optional downscaled image data URL; cap it above agent.js's 6 MB image limit.
+export const MAX_ASK_BODY = 8 * 1024 * 1024;
 
 export function json(res, status, body) {
   const text = JSON.stringify(body);
@@ -11,14 +13,14 @@ export function json(res, status, body) {
   res.end(text);
 }
 
-export async function readBody(req) {
+export async function readBody(req, limit = MAX_BODY) {
   const length = Number(req.headers['content-length'] || 0);
-  if (length > MAX_BODY) throw new AgentError('Request is too large.', 413);
+  if (length > limit) throw new AgentError('Request is too large.', 413);
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new AgentError('Request is too large.', 413);
+    if (size > limit) throw new AgentError('Request is too large.', 413);
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); }
@@ -51,8 +53,8 @@ export async function handleApi(req, res, url) {
       json(res, 403, { error: 'The AI endpoint is only available on localhost in this build.' });
       return true;
     }
-    const body = await readBody(req);
-    const result = await ask({ room: body.room, message: body.message, history: body.history });
+    const body = await readBody(req, MAX_ASK_BODY);
+    const result = await ask({ room: body.room, message: body.message, history: body.history, image: body.image });
     json(res, 200, { room: result.room, reply: result.reply, trace: result.trace, steps: result.steps || [], ...(result.photo ? { photo: result.photo } : {}), model: result.model, usage: result.usage });
     return true;
   }

@@ -8,6 +8,65 @@ let planner = null;
 let history = [];
 let sending = false;
 let lastAsk = null;
+let attachment = null;
+
+/* ---------- image attachments ----------
+   Photos are downscaled in the browser before upload: the server caps an attachment at 6 MB and the
+   model only needs enough detail to read the room. Longest side 1568 px, JPEG, stepping quality down if needed. */
+const ATTACH_MAX_SIDE = 1568;
+const ATTACH_MAX_CHARS = 4_500_000;
+
+function loadImage(file) {
+  if (typeof createImageBitmap === 'function') return createImageBitmap(file);
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+    img.src = url;
+  });
+}
+
+async function encodeAttachment(file) {
+  if (!file || !/^image\//.test(file.type || '')) throw new Error('Choose an image file (PNG, JPEG, WebP or GIF).');
+  if (file.size > 25 * 1024 * 1024) throw new Error('That image is over 25 MB. Use a smaller one.');
+  const bitmap = await loadImage(file);
+  const w0 = bitmap.width || bitmap.naturalWidth, h0 = bitmap.height || bitmap.naturalHeight;
+  if (!w0 || !h0) throw new Error('That image could not be read.');
+  let scale = Math.min(1, ATTACH_MAX_SIDE / Math.max(w0, h0));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.86 - attempt * 0.1);
+    if (dataUrl.length <= ATTACH_MAX_CHARS) {
+      if (bitmap.close) bitmap.close();
+      return { dataUrl, name: file.name || 'image', width: w, height: h };
+    }
+    scale *= 0.7;
+  }
+  if (bitmap.close) bitmap.close();
+  throw new Error('That image is too large to attach. Try a smaller one.');
+}
+
+function setAttachment(next) {
+  attachment = next;
+  const row = $('attachRow'), thumb = $('attachThumb'), name = $('attachName');
+  if (row) row.hidden = !next;
+  if (next) {
+    if (thumb) { thumb.src = next.dataUrl; thumb.alt = `Attached image: ${next.name}`; }
+    if (name) name.textContent = next.name;
+  } else {
+    if (thumb) thumb.removeAttribute('src');
+    if (name) name.textContent = '';
+  }
+  const btn = $('attachBtn');
+  if (btn) btn.setAttribute('aria-label', next ? 'Replace attached image' : 'Attach an image');
+}
 
 function waitForPlanner() {
   if (window.__fitwrightPlanner) return Promise.resolve(window.__fitwrightPlanner);
@@ -99,14 +158,23 @@ function renderFormatted(el, text) {
   if (el.lastChild && el.lastChild.nodeName === 'BR') el.lastChild.remove();
 }
 
-function pushMessage(role, text, extra = null) {
+function pushMessage(role, text, extra = null, image = null) {
   const box = $('messages');
   if (!box) return document.createElement('div');
   const div = document.createElement('div');
   div.className = `msg ${role}`;
-  const p = document.createElement('p');
-  renderFormatted(p, text);
-  div.append(p);
+  if (text) {
+    const p = document.createElement('p');
+    renderFormatted(p, text);
+    div.append(p);
+  }
+  if (image) {
+    const img = document.createElement('img');
+    img.className = 'msg-attach';
+    img.src = image.dataUrl;
+    img.alt = `Attached image: ${image.name}`;
+    div.append(img);
+  }
   if (extra) div.append(extra);
   box.append(div);
   scrollMessages();
@@ -131,30 +199,34 @@ function traceDetails(trace) {
   return details;
 }
 
-async function sendPrompt(text) {
+async function sendPrompt(text, image = null) {
   if (sending) return;
   const message = text.trim();
-  if (!message) return;
+  if (!message && !image) return;
   sending = true;
   wrightBusy('ai', true);
   const sendBtn = $('send');
   if (sendBtn) sendBtn.disabled = true;
-  pushMessage('user', message);
-  const pending = pushMessage('assistant', 'Thinking…');
+  pushMessage('user', message, null, image);
+  const pending = pushMessage('assistant', 'Planning…');
   pending.classList.add('thinking');
   try {
+    const payload = { room: planner.getRoom(), message, history };
+    if (image) payload.image = image.dataUrl;
     const res = await fetch('/api/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ room: planner.getRoom(), message, history }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
     pending.remove();
     if (!res.ok) {
+      if (image && !attachment) setAttachment(image);
       pushMessage('error', data.error || `Request failed (${res.status}).`);
       return;
     }
-    history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply }].slice(-8);
+    const historyText = message || 'Use the attached image as context.';
+    history = [...history, { role: 'user', content: historyText }, { role: 'assistant', content: data.reply }].slice(-8);
     lastAsk = data;
     if (Array.isArray(data.steps) && data.steps.length) {
       // One checkpoint per mutating tool call, so Undo steps back through the AI's changes.
@@ -166,12 +238,7 @@ async function sendPrompt(text) {
       planner.setDecRoom(fromFitPreserving(data.room, planner.toDec()));
       renderVerdict();
     }
-    const meta = document.createElement('span');
-    meta.className = 'meta';
-    const tokens = data.usage ? ` · ${data.usage.total_tokens} tokens` : '';
-    meta.textContent = `Model: ${data.model || 'auto'}${tokens}`;
-    const div = pushMessage('assistant', data.reply || 'Done.', traceDetails(data.trace || []));
-    div.append(meta);
+    pushMessage('assistant', data.reply || 'Done.', traceDetails(data.trace || []));
     scrollMessages();
     if (data.photo && data.photo.requested) {
       const note = pushMessage('assistant', 'Rendering a photo of the room…');
@@ -183,35 +250,14 @@ async function sendPrompt(text) {
     }
   } catch (e) {
     pending.remove();
-    pushMessage('error', `Could not reach the server: ${e.message}`);
+    if (image && !attachment) setAttachment(image);
+    pushMessage('error', `Wright could not reach the server: ${e.message}`);
   } finally {
     sending = false;
     wrightBusy('ai', false);
     if (sendBtn) sendBtn.disabled = false;
     const prompt = $('prompt');
-    if (prompt) prompt.focus();
-  }
-}
-
-/* ---------- provider pill ---------- */
-
-async function loadProvider() {
-  const provider = $('provider');
-  const label = $('provider-label');
-  if (!provider || !label) return;
-  try {
-    const res = await fetch('/api/config');
-    const cfg = await res.json();
-    if (cfg.provider === 'nexus') {
-      provider.classList.add('ready');
-      label.textContent = `Nexus → ${cfg.model === 'auto' ? 'auto-routed model' : cfg.model}`;
-    } else {
-      provider.classList.add('off');
-      label.textContent = 'Nexus not configured — chat is off, planner works';
-    }
-  } catch {
-    provider.classList.add('off');
-    label.textContent = 'Nexus not reachable — planner works';
+    if (prompt && !$('messenger').hidden) prompt.focus();
   }
 }
 
@@ -228,10 +274,29 @@ async function init() {
     const input = $('prompt');
     if (!input) return;
     const text = input.value;
-    if (!text.trim()) return;
+    if (!text.trim() && !attachment) return;
+    if (sending) return;
+    const image = attachment;
     input.value = '';
-    sendPrompt(text);
+    setAttachment(null);
+    sendPrompt(text, image);
   });
+  const attachBtn = $('attachBtn'), attachInput = $('attachInput');
+  if (attachBtn && attachInput) attachBtn.addEventListener('click', () => attachInput.click());
+  if (attachInput) attachInput.addEventListener('change', async () => {
+    const file = attachInput.files && attachInput.files[0];
+    attachInput.value = '';
+    if (!file) return;
+    try {
+      setAttachment(await encodeAttachment(file));
+      const prompt = $('prompt');
+      if (prompt) prompt.focus();
+    } catch (e) {
+      pushMessage('error', e.message || 'Could not attach that image.');
+    }
+  });
+  const attachRemove = $('attachRemove');
+  if (attachRemove) attachRemove.addEventListener('click', () => { setAttachment(null); const p = $('prompt'); if (p) p.focus(); });
   const prompt = $('prompt');
   if (prompt) prompt.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -239,8 +304,6 @@ async function init() {
       composer.requestSubmit();
     }
   });
-
-  loadProvider();
 
   window.__fitwright = {
     get room() { return planner.getRoom(); },

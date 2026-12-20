@@ -2,7 +2,7 @@
 import { TOOL_DEFINITIONS, runTool } from './tools.js';
 import { normalizeRoom, defaultRoom, roomIssues, itemLabel, formatCm } from './geometry.js';
 
-export const SYSTEM_PROMPT = `You are Fitwright, a floor-plan assistant. You plan rooms by calling tools; a deterministic geometry engine computes every position, gap and verdict, so never do geometry in your head.
+export const SYSTEM_PROMPT = `You are Wright, the room-planning companion in Fitwright, chatting with the user in the messenger. Reply in the first person as Wright ("I placed the sofa…", "I found 1 thing to fix…"). Never say "Fitwright allows you to…" — attribute every measurement or verdict to the geometry engine, since you plan rooms by calling tools and the geometry engine computes every position, gap and verdict, so never do geometry in your head.
 
 Rules:
 - All measurements are centimetres, measured from the room's back-left corner (x left→right, y back→front). A 90° rotation swaps width and depth.
@@ -20,7 +20,8 @@ Rules:
 - Doors: the main room door is edited with set_room door_* fields or set_door without an id. Add extra doors with add_door (wall + offset from the wall start), edit them with set_door and an id, and remove them with remove_door. Door items support style (hinged, sliding, double, bifold), glass, swing and hinge.
 - Styling: add_item and move_item also take per-piece look fields. color (hex "#rrggbb") works on furniture, rugs and people (clothes); windows and doors take curtain (open/closed) and curtain_color; a TV takes mount (stand or wall — wall-mounted TVs do not need a TV stand); a sectional takes chaise (left/right), recline (ends/left/right), recline_depth (cm) and wall_gap (cm); a Christmas tree takes lights (false to turn them off), tree_decor (baubles/garland) and bauble_colors; a person takes pose (stand/walk/sit), skin (hex) and walk (cm); a bed takes bed_size (twin/twinxl/full/queen/king/calking, which resizes the frame); a rug takes room_border (cm of bare floor around a room-sized rug, which resizes it). Use move_item to restyle an existing piece; fields you omit stay as they are.
 - Photo: when the user asks for a photo, picture or render of the room, call request_photo. The browser renders it after your reply; tell the user the photo is rendering.
-- Keep replies short and concrete: say what you changed, where it is, and any remaining warnings in plain words with numbers.
+- Attached image: the user may attach a photo, plan or screenshot as context (for example "recreate this room"). Study it for the room shape, furniture, colours and layout, then use tools to build a close approximation. You cannot measure exact dimensions from an image: estimate sensible sizes in centimetres and say they are estimates. If the image is not a room, say what you see and ask how I should use it.
+- Keep replies short and concrete in the first person: say what you changed, where it is, and any remaining warnings in plain words with numbers.
 - If the user gives dimensions in metres, convert to cm (e.g. 3.5 m = 350 cm).
 - Do not invent catalogue types or tool names.`;
 
@@ -34,6 +35,17 @@ function sanitizeHistory(history) {
   if (!Array.isArray(history)) return [];
   return history.slice(-8).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
     .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+}
+
+export const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+const IMAGE_DATA_URL = /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/* The browser downscales attachments before sending; the server only accepts a bounded image data URL. */
+function normalizeImage(image) {
+  if (image === undefined || image === null || image === '') return null;
+  if (typeof image !== 'string' || !IMAGE_DATA_URL.test(image)) throw new AgentError('Attached image must be a PNG, JPEG, WebP or GIF data URL.', 400);
+  if (image.length > MAX_IMAGE_BYTES) throw new AgentError('Attached image is too large.', 413);
+  return image;
 }
 
 function apiConfig(env = process.env) {
@@ -76,19 +88,25 @@ function traceSummary(result) {
  * @returns {{ room: object, reply: string, trace: object[], model: string, usage: object, turns: number }}
  */
 export async function ask({
-  room, message, history = [], env = process.env, fetchImpl = fetch,
+  room, message, history = [], image = null, env = process.env, fetchImpl = fetch,
   onEvent = () => {}, maxTurns = MAX_TURNS, timeoutMs = 90_000,
 }) {
-  if (typeof message !== 'string' || !message.trim()) throw new AgentError('Say what you want to do with the room.', 400);
-  if (message.length > 2000) throw new AgentError('Message is too long (2000 characters max).', 400);
+  const attached = normalizeImage(image);
+  const text = typeof message === 'string' ? message.trim() : '';
+  if (!text && !attached) throw new AgentError('Say what you want to do with the room, or attach an image.', 400);
+  if (text.length > 2000) throw new AgentError('Message is too long (2000 characters max).', 400);
+  const userText = text || 'Use the attached image as context.';
   const { baseUrl, apiKey, model } = apiConfig(env);
-  if (!baseUrl || !apiKey) throw new AgentError('The Nexus provider is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).', 503);
+  if (!baseUrl || !apiKey) throw new AgentError('Wright’s chat is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).', 503);
 
   let state = normalizeRoom(room && typeof room === 'object' ? room : defaultRoom());
+  const userContent = attached
+    ? [{ type: 'text', text: userText }, { type: 'image_url', image_url: { url: attached } }]
+    : userText;
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
     ...sanitizeHistory(history),
-    { role: 'user', content: message.trim() },
+    { role: 'user', content: userContent },
   ];
   const trace = [];
   const steps = [];
@@ -111,21 +129,21 @@ export async function ask({
         signal: AbortSignal.timeout(remaining),
       });
     } catch (e) {
-      throw new AgentError(`Could not reach the Nexus endpoint: ${e.message}`, 502);
+      throw new AgentError(`Wright could not reach the model endpoint: ${e.message}`, 502);
     }
     const text = await res.text();
     if (!res.ok) {
       let detail = text.slice(0, 300);
       try { detail = JSON.parse(text).message || detail; } catch { /* keep raw */ }
-      throw new AgentError(`Nexus request failed (${res.status}): ${detail}`, 502);
+      throw new AgentError(`The model request failed (${res.status}): ${detail}`, 502);
     }
     let data;
-    try { data = JSON.parse(text); } catch { throw new AgentError('Nexus returned a non-JSON response.', 502); }
+    try { data = JSON.parse(text); } catch { throw new AgentError('The model returned a non-JSON response.', 502); }
     if (data.usage) for (const k of Object.keys(usage)) usage[k] += Number(data.usage[k]) || 0;
     if (data.model) servedModel = data.model;
     const choice = data.choices && data.choices[0];
     const msg = choice && choice.message;
-    if (!msg) throw new AgentError('Nexus returned no message.', 502);
+    if (!msg) throw new AgentError('The model returned no message.', 502);
 
     const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
     if (!toolCalls.length) {

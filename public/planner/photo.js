@@ -16,7 +16,7 @@ export function onSceneChange(){if(S.photo&&!S.photo.starting)exitPhoto()}
 export async function enterPhoto(){if(S.photo){exitPhoto();return}
   select(null);S.photo={starting:true};$('#stage').classList.add('photo');$('#photoBtn').setAttribute('aria-pressed','true');
   $('#photoBar').hidden=false;$('#photoMsg').textContent='Preparing the photo…';$('#photoSave').disabled=true;
-  busyStart('photo',['Preparing the photo…','Tracing light…','Rendering…','Thinking…'],0);
+  busyStart('photo',['Preparing the photo…','Tracing light…','Rendering…'],0);
   let mod;try{mod=await import('three-gpu-pathtracer')}catch(e){console.error(e);busyEnd('photo');exitPhoto();toast('Couldn’t load the photo renderer. Check the internet connection and try again.');return}
   if(!S.photo){busyEnd('photo');return}
   await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));if(!S.photo){busyEnd('photo');return}

@@ -69,5 +69,7 @@ export function select(id){S.selectedId=id;computeDims();updateSelHelper();wrigh
 // Phones: one sheet at a time (Add, Room, or the selected piece), at a short or tall height.
 export const phone=matchMedia('(max-width: 700px), (orientation: landscape) and (max-height: 500px)');
 export function setSheet(name,detent){document.body.dataset.sheet=name||'';document.body.dataset.detent=detent||'peek';
-  document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(!!name&&(b.dataset.tab===name||(name==='piece'&&b.dataset.tab==='room')))))}
+  const msg=document.getElementById('messenger');
+  if(name&&msg&&!msg.hidden)window.dispatchEvent(new CustomEvent('wright:close'));
+  document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab==='chat'?!!(msg&&!msg.hidden):!!name&&(b.dataset.tab===name||(name==='piece'&&b.dataset.tab==='room')))))}
 

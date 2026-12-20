@@ -12,9 +12,9 @@ import {wallName} from './room-geo.js';
 import {members,isLocked,lockedHint,toggleLock,cancelGroup,select,pickSelection,phone,setSheet,computeDims,refreshSelColor} from './selection.js';
 import {buildRoom,buildWalls,invalidate,resize} from './stage.js';
 import {placeMesh,syncItems,clampItem} from './items.js';
-import {renderTabs,renderRoomPanel,paintNow,setPaint,filterCatalog,CAT_COLLAPSED_KEY,renderCatalogDims,renderItemList,updateChip,renderChecks,openChecks,closeChecks,focusItem,renderInspector,renderUnits,renderWalls,rebuildAll,applyTheme,toast,updateClearance,fitSpotMessage} from './ui.js';
+import {renderTabs,renderRoomPanel,paintNow,setPaint,filterCatalog,CAT_COLLAPSED_KEY,renderCatalogDims,renderItemList,updateChip,focusItem,renderInspector,renderUnits,renderWalls,rebuildAll,applyTheme,toast,updateClearance,fitSpotMessage} from './ui.js';
 import {goView,showHint} from './views.js';
-import {wrightSaved} from './wright.js';
+import {wrightSaved,openMessenger,closeMessenger} from './wright.js';
 
 /* ---------- actions ---------- */
 export function afterItemChange(){syncItems();computeDims();updateClearance();renderItemList();updateChip();refreshSelColor();save()}
@@ -80,10 +80,8 @@ $('#catalog').addEventListener('click',e=>{const toggle=e.target.closest('.cat-t
   if(m){S.tvMountPref=m.dataset.tvmount;document.querySelectorAll('[data-tvmount]').forEach(x=>x.setAttribute('aria-pressed',String(x===m)));return}
   const b=e.target.closest('[data-add]');if(!b)return;addItem(b.dataset.add,b.dataset.size?{size:+b.dataset.size,mount:S.tvMountPref}:null)});
 $('#itemList').addEventListener('click',e=>{const b=e.target.closest('[data-sel]');if(!b)return;if(pickSelection(b.dataset.sel,e.shiftKey))return;const it=getItem(b.dataset.sel);if(it)focusItem(it)});
-$('#checksBtn').addEventListener('click',()=>{if(!S.problems.length)return;$('#checks').hidden?openChecks():closeChecks()});
-$('#checksClose').addEventListener('click',()=>closeChecks(true));
-$('#checksList').addEventListener('click',e=>{const b=e.target.closest('[data-check]');if(!b)return;const it=getItem(b.dataset.check);if(!it)return;closeChecks();select(it.id);focusItem(it)});
-document.addEventListener('pointerdown',e=>{const c=$('#checks');if(!c.hidden&&!c.contains(e.target)&&!e.target.closest('#checksBtn'))closeChecks()});
+$('#checksBtn').addEventListener('click',()=>{if(!S.problems.length)return;$('#messenger').hidden?openMessenger():closeMessenger()});
+$('#checksList').addEventListener('click',e=>{const b=e.target.closest('[data-check]');if(!b)return;const it=getItem(b.dataset.check);if(!it)return;closeMessenger();select(it.id);focusItem(it)});
 $('#inspector').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||SHARED)return;const it=getItem(S.selectedId);if(!it)return;
   if(isLocked(it)&&b.matches('[data-rot],[data-tvsize],[data-treeheight],[data-rugborder],[data-bedsize],[data-mount],[data-dstyle],[data-sstyle],[data-chaise],[data-act=fitspot]')){lockedHint(it);return}
   if(b.dataset.act==='lock'){toggleLock(it);return}
@@ -151,7 +149,7 @@ document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey;
 
   if(e.key==='Escape'&&S.groupPick){cancelGroup();return}
   if(e.key==='Escape'&&S.photo){hooks.exitPhoto();return}
-  if(e.key==='Escape'&&!$('#checks').hidden){closeChecks(true);return}
+  if(e.key==='Escape'&&!$('#messenger').hidden){closeMessenger();return}
   if(e.key==='Escape'&&anyMenuOpen()){closeMenus();return}
   if(e.key==='Escape'&&previewOn()){setPreview(false);return}
   if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;

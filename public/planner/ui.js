@@ -99,7 +99,7 @@ export function updateChip(){const r=room(),n=S.problems.length,b=$('#checksBtn'
   b.title=n?'See what to fix':'No clashes, blocked doors, windows or walkways';
   const tc=$('#tabChecks');if(tc){tc.textContent=n?`${n} to fix`:'All clear';tc.parentElement.classList.toggle('bad',!!n)}
   wrightRoom();
-  if(!n)closeChecks();else if(!$('#checks').hidden)renderChecks()}
+  if(n&&!$('#checks').hidden)renderChecks()}
 /* The "to check" list: every piece with a problem, and what the problem is. Picking one selects it and turns the camera to it. */
 /* ---------- "Will it fit?" ----------
    One verdict for the selected piece, from the same checks as everything else: it doesn't fit if anything is at the
@@ -115,8 +115,6 @@ function verdictHtml(it){const a=assess(it),reasons=a.out.slice().sort((x,y)=>(x
     <div class="v-acts">${a.v==='no'?'<button type="button" class="btn sm" data-act="fitspot">Find a spot where it fits</button>':''}${it.link?`<a class="btn sm primary" href="${esc(it.link)}" target="_blank" rel="noopener">Buy it</a>`:''}</div></div>`}
 export function renderChecks(){const n=S.problems.length;$('#checksTitle').textContent=`${n} ${n===1?'thing':'things'} to fix`;
   $('#checksList').innerHTML=S.problems.map(q=>{const it=getItem(q.ids[0]);return it?`<li><button type="button" data-check="${q.ids[0]}" aria-current="${q.ids[0]===S.selectedId}"><b>${esc(q.text)}</b><span>Show me</span></button></li>`:''}).join('')}
-export function openChecks(){renderChecks();$('#checks').hidden=false;const b=$('#checksBtn');if(b)b.setAttribute('aria-expanded','true');const f=$('#checksList button');if(f)f.focus()}
-export function closeChecks(focusBack){const c=$('#checks');if(c.hidden)return;c.hidden=true;const b=$('#checksBtn');if(b){b.setAttribute('aria-expanded','false');if(focusBack)b.focus()}}
 export function focusItem(it){const f=fp(it),boxes=members(it).map(fp),size=Math.max(it.w,it.d,it.h,.4,Math.max(...boxes.map(b=>b.x1))-Math.min(...boxes.map(b=>b.x0)),Math.max(...boxes.map(b=>b.z1))-Math.min(...boxes.map(b=>b.z0))),c=new T.Vector3((f.x0+f.x1)/2,(f.y0+f.y1)/2,(f.z0+f.z1)/2);
   // In the plan, centring on the piece and zooming in frames it: height changes nothing orthographic, so the zoom does
   // the work, leaving the piece about half the height of the view, as the 3D view's distance does.

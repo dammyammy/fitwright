@@ -6,7 +6,7 @@ import {wrightBusy} from './wright.js';
    A pill over the 3D view with a spinner and a status word that changes every second while the planner is busy:
    loading at the start, building a room, preparing a photo. It shows only when the work takes longer than a moment,
    and the spinner turns on the compositor, so it keeps going while the page is busy building. */
-const BUSY={jobs:new Map(),timer:null,shown:false,words:[],i:0},BOOT_WORDS=['Loading the planner…','Rendering…','Vectorizing…','Positioning…','Lighting the room…','Thinking…'];
+const BUSY={jobs:new Map(),timer:null,shown:false,words:[],i:0},BOOT_WORDS=['Loading the planner…','Rendering…','Vectorizing…','Positioning…','Lighting the room…','Wright is planning…'];
 BUSY.jobs.set('boot',BOOT_WORDS);BUSY.words=BOOT_WORDS;BUSY.shown=true;BUSY.timer=setInterval(nextBusyWord,1100);
 export function nextBusyWord(){const el=$('#busyWord');if(!el||!BUSY.words.length)return;BUSY.i=(BUSY.i+1)%BUSY.words.length;el.textContent=BUSY.words[BUSY.i];el.classList.remove('swap');void el.offsetWidth;el.classList.add('swap')}
 export function busyStart(key,words,delay){BUSY.jobs.set(key,words);BUSY.words=words;BUSY.i=-1;wrightBusy(key,true);

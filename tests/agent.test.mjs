@@ -185,3 +185,25 @@ test('ask omits photo when no render was requested', async () => {
   assert.equal(out.photo, undefined);
   assert.deepEqual(out.steps, []);
 });
+
+test('ask sends an attached image to the model as multimodal user content', async () => {
+  const { fetchImpl, calls } = scripted([reply({ content: 'Wright studied the photo and will rebuild the room.' })]);
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const out = await ask({ room: defaultRoom(), message: 'Recreate this room', image, env, fetchImpl });
+  const content = calls[0].body.messages.at(-1).content;
+  assert.equal(Array.isArray(content), true);
+  assert.deepEqual(content[0], { type: 'text', text: 'Recreate this room' });
+  assert.equal(content[1].type, 'image_url');
+  assert.equal(content[1].image_url.url, image);
+  assert.equal(out.reply, 'Wright studied the photo and will rebuild the room.');
+});
+
+test('ask accepts an image with no message and rejects invalid or oversized images', async () => {
+  const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==';
+  const { fetchImpl, calls } = scripted([reply({ content: 'Wright used the image.' })]);
+  await ask({ room: defaultRoom(), message: '', image, env, fetchImpl });
+  assert.equal(calls[0].body.messages.at(-1).content[0].text, 'Use the attached image as context.');
+  await assert.rejects(() => ask({ room: defaultRoom(), message: 'hi', image: 'data:text/html;base64,PHNjcmlwdD4=', env, fetchImpl }), /PNG, JPEG, WebP or GIF/);
+  await assert.rejects(() => ask({ room: defaultRoom(), message: 'hi', image: 'data:image/png;base64,' + 'A'.repeat(6 * 1024 * 1024), env, fetchImpl }), /too large/i);
+  await assert.rejects(() => ask({ room: defaultRoom(), message: '   ', env, fetchImpl }), /Say what you want/);
+});
