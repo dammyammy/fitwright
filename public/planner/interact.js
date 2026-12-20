@@ -1,6 +1,6 @@
 // Pointer picking and dragging, wall tapping, and the render loop.
 import { T } from './mesh-util.js';
-import { isWall, moveTogether } from '../../plan-core.js';
+import { isWall, moveTogether } from '../../src/plan-core.js';
 import { $ } from './dom.js';
 import { room, S, hooks, getItem, checkpoint, save, snapStep } from './state.js';
 import { wallName } from './room-geo.js';

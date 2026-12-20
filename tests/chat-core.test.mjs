@@ -10,7 +10,7 @@ import {
   encodeStep,
   fitScale,
   verdictCopy,
-} from '../chat-core.js';
+} from '../src/chat-core.js';
 
 test('checkImageFile accepts images and rejects other files and oversized images', () => {
   assert.doesNotThrow(() => checkImageFile({ type: 'image/png', size: 100 }));

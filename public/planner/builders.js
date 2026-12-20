@@ -42,7 +42,7 @@ import {
   sectRecline,
   sectReclineZones,
   clamp,
-} from '../../plan-core.js';
+} from '../../src/plan-core.js';
 import { outlineSlab } from './room-geo.js';
 
 // The rug builder samples the floor contact map, created by stage.js after this module loads.

@@ -10,7 +10,7 @@ import {
   footprint,
   tvSize,
   doorCells,
-} from '../geometry.js';
+} from '../src/geometry.js';
 
 const codes = (room) => roomIssues(room).issues.map((i) => i.code);
 const add = (room, type, x, y, extra = {}) => {

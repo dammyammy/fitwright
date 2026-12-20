@@ -1,6 +1,6 @@
 // Room-derived geometry and wall-paint helpers. Pure functions of a room plus three.js; no scene state.
 import { T } from './mesh-util.js';
-import { isHex, clamp, outline, wallsOf, wallByKey, insideRoom } from '../../plan-core.js';
+import { isHex, clamp, outline, wallsOf, wallByKey, insideRoom } from '../../src/plan-core.js';
 import { room } from './state.js';
 
 export function wallName(key, r) {

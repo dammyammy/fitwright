@@ -1,5 +1,5 @@
 // Placing items in the scene and keeping them in sync with the room: mesh rebuild, walls, AO and fit checks.
-import { DEG, along, wallByKey, clampToRoom, checkRoom } from '../../plan-core.js';
+import { DEG, along, wallByKey, clampToRoom, checkRoom } from '../../src/plan-core.js';
 import { T } from './mesh-util.js';
 import { CATALOG } from './builders.js';
 import { room, S, hooks, store } from './state.js';

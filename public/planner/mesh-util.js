@@ -2,7 +2,7 @@
 // reused across furniture builders; canvas textures marked shared are never disposed with an item.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { clamp } from '../../plan-core.js';
+import { clamp } from '../../src/plan-core.js';
 
 export const T = THREE;
 export function mulberry(a) {

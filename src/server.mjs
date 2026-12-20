@@ -7,15 +7,16 @@ import { providerConfigured, providerModel, AgentError } from './agent.js';
 import { json, handleApi } from './routes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
 const PORT = Number(process.env.PORT || 4321);
 
 const publicFiles = {
   '/': ['public/index.html', 'text/html; charset=utf-8'],
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
-  '/geometry.js': ['geometry.js', 'text/javascript; charset=utf-8'],
-  '/chat-core.js': ['chat-core.js', 'text/javascript; charset=utf-8'],
-  '/plan-core.js': ['plan-core.js', 'text/javascript; charset=utf-8'],
+  '/src/geometry.js': ['src/geometry.js', 'text/javascript; charset=utf-8'],
+  '/src/chat-core.js': ['src/chat-core.js', 'text/javascript; charset=utf-8'],
+  '/src/plan-core.js': ['src/plan-core.js', 'text/javascript; charset=utf-8'],
   '/planner3d.js': ['public/planner3d.js', 'text/javascript; charset=utf-8'],
   '/planner/palettes.js': ['public/planner/palettes.js', 'text/javascript; charset=utf-8'],
   '/planner/mesh-util.js': ['public/planner/mesh-util.js', 'text/javascript; charset=utf-8'],
@@ -42,7 +43,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (req.method === 'GET' && publicFiles[url.pathname]) {
       const [file, type] = publicFiles[url.pathname];
-      const body = await readFile(join(here, file));
+      const body = await readFile(join(root, file));
       res.writeHead(200, {
         'Content-Type': type,
         'Cache-Control': 'no-cache',

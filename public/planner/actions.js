@@ -19,9 +19,9 @@ import {
   findWallSpot,
   clampToRoom,
   sentenceLabel as lbl,
-} from '../../plan-core.js';
+} from '../../src/plan-core.js';
 import { FIT_TO_DEC, uid, makeFitItem, mk, fromFit } from './bridge.js';
-import { normalizeRoom } from '../../geometry.js';
+import { normalizeRoom } from '../../src/geometry.js';
 import { floorPattern } from './palettes.js';
 import { CATALOG, TV_SIZES } from './builders.js';
 import { FIT_CATALOGUE } from './bridge.js';

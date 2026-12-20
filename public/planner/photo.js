@@ -1,6 +1,6 @@
 // Photo mode: path-traced renders of the current view (three-gpu-pathtracer, loaded on first use).
 import { mat } from './mesh-util.js';
-import { insideRoom } from '../../plan-core.js';
+import { insideRoom } from '../../src/plan-core.js';
 import { $ } from './dom.js';
 import { room, S, hooks } from './state.js';
 import { grownOutline, outlineSlab } from './room-geo.js';

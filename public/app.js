@@ -1,5 +1,5 @@
 /* Messenger + geometry verdict glue around the 3D planner (planner3d.js): sends turns to /api/ask, shows tool traces. */
-import { normalizeRoom, roomIssues } from '/geometry.js';
+import { normalizeRoom, roomIssues } from '/src/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
 import {
@@ -9,7 +9,7 @@ import {
   encodeStep,
   fitScale,
   verdictCopy,
-} from '/chat-core.js';
+} from '/src/chat-core.js';
 
 const $ = (id) => document.getElementById(id);
 let planner = null;

@@ -2,7 +2,7 @@
 // The room rules live in plan-core.js; furniture builders in planner/builders.js; rendering in planner/stage.js.
 // Dependency direction: state.js (data + hooks) -> stage/items/selection -> ui/actions/wright -> this entry.
 // Modules never import planner3d.js; callbacks that point upward go through hooks in state.js, wired here.
-import { normalizeRoom } from './geometry.js';
+import { normalizeRoom } from '/src/geometry.js';
 import { $ } from './planner/dom.js';
 import { fromFit, toFit as toFitRoom } from './planner/bridge.js';
 import { S, store, hooks, toFit, room, getItem, checkpoint, save, setRoomChange } from './planner/state.js';

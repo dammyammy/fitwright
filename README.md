@@ -27,7 +27,7 @@ Built for the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026).
 ```sh
 NEXUS_BASE_URL=https://api.fireworks.ai/inference/v1 \
 NEXUS_API_KEY=fw_… \
-node server.mjs
+node src/server.mjs
 # Fitwright on http://127.0.0.1:4321 (provider: auto via Nexus)
 ```
 
@@ -81,16 +81,16 @@ Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wa
 
 ## Files
 
-- `geometry.js` — catalogue, normalization, footprints, door sector, fit checks, spot finder. Pure ES module, no DOM.
-- `tools.js` — tool schemas and `runTool()`; the only way room state changes on the server.
-- `agent.js` — tool-calling loop, prompt, turn budget, summary fallback.
-- `server.mjs` — dependency-free HTTP server: static UI, `/api/config`, `/api/ask`, `/api/spot`, `/api/health`.
-- `routes.js` — API route handlers and JSON/body helpers used by `server.mjs`.
+- `src/geometry.js` — catalogue, normalization, footprints, door sector, fit checks, spot finder. Pure ES module, no DOM.
+- `src/tools.js` — tool schemas and `runTool()`; the only way room state changes on the server.
+- `src/agent.js` — tool-calling loop, prompt, turn budget, summary fallback.
+- `src/server.mjs` — dependency-free HTTP server: static UI, `/api/config`, `/api/ask`, `/api/spot`, `/api/health`.
+- `src/routes.js` — API route handlers and JSON/body helpers used by `src/server.mjs`.
 - `public/index.html`, `public/app.js`, `public/styles.css` — planner shell: Fitwright header, messenger/verdict panels, three.js stage DOM.
 - `public/planner3d.js` — planner entry: wires the modules below, installs the shell UI and boots the page.
 - `public/planner/` — planner modules: `palettes` (finishes), `bridge` (Fitwright ↔ planner room conversion), `dom`, `mesh-util`, `room-geo`, `state`, `builders` (furniture), `stage` (three.js scene), `items`, `selection`, `views`, `busy`, `interact` (pointer + render loop), `ui`, `actions`, `photo` (path-traced renders), `wright` (orb and messenger open/close).
-- `plan-core.js` — room geometry, builders' dimensions, fit checks and placement rules shared by the 3D planner; converted to/from Fitwright's `geometry.js` room format at the planner boundary.
-- `chat-core.js` — pure messenger helpers (attachment encode plan, verdict copy) shared by the browser and tests.
+- `src/plan-core.js` — room geometry, builders' dimensions, fit checks and placement rules shared by the 3D planner; converted to/from Fitwright's `geometry.js` room format at the planner boundary.
+- `src/chat-core.js` — pure messenger helpers (attachment encode plan, verdict copy) shared by the browser and tests.
 - `tests/` — `node:test` suites for geometry, tools, the room bridge, the agent loop (scripted provider, no network), API routes (mock req/res) and the chat helpers.
 
 ## Buildathon notes

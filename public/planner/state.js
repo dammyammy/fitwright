@@ -1,7 +1,7 @@
 // Planner state: the single Fitwright room, undo history, units and mutable UI state.
-import { normalizeRoom, defaultRoom } from '../../geometry.js';
+import { normalizeRoom, defaultRoom } from '../../src/geometry.js';
 import { fromFit, toFit as toFitRoom } from './bridge.js';
-import { formatLength } from '../../plan-core.js';
+import { formatLength } from '../../src/plan-core.js';
 import { $ } from './dom.js';
 
 // Callbacks wired by planner3d.js after every module has loaded, so lower layers never import higher ones.

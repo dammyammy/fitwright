@@ -16,7 +16,7 @@ import {
   isPerson,
   isWall,
   clampToRoom,
-} from '../../plan-core.js';
+} from '../../src/plan-core.js';
 import { FLOORS, floorPattern } from './palettes.js';
 import { $, cssVar } from './dom.js';
 import { room, S, hooks, isIn } from './state.js';

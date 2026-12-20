@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ask, providerConfigured, AgentError } from '../agent.js';
-import { defaultRoom, normalizeRoom, roomIssues } from '../geometry.js';
+import { ask, providerConfigured, AgentError } from '../src/agent.js';
+import { defaultRoom, normalizeRoom, roomIssues } from '../src/geometry.js';
 
 const env = { NEXUS_BASE_URL: 'https://nexus.example.test/v1', NEXUS_API_KEY: 'test-key' };
 

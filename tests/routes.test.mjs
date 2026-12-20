@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Readable } from 'node:stream';
-import { handleApi, isLoopback, json, localAddress, readBody } from '../routes.js';
-import { AgentError } from '../agent.js';
-import { defaultRoom } from '../geometry.js';
+import { handleApi, isLoopback, json, localAddress, readBody } from '../src/routes.js';
+import { AgentError } from '../src/agent.js';
+import { defaultRoom } from '../src/geometry.js';
 
 function mockReq({
   method = 'GET',

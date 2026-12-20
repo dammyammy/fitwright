@@ -8,7 +8,7 @@ import {
   groupLocked,
   measureGaps,
   sectOutline,
-} from '../../plan-core.js';
+} from '../../src/plan-core.js';
 import { uid } from './bridge.js';
 import { $, cssVar } from './dom.js';
 import { T, lin } from './mesh-util.js';

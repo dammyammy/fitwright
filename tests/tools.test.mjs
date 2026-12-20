@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultRoom, normalizeRoom, roomIssues, groupMembers, groupLocked } from '../geometry.js';
-import { runTool, roomSummary } from '../tools.js';
+import { defaultRoom, normalizeRoom, roomIssues, groupMembers, groupLocked } from '../src/geometry.js';
+import { runTool, roomSummary } from '../src/tools.js';
 
 const base = () => normalizeRoom(defaultRoom());
 const add = (room, type, x, y, extra = {}) => {

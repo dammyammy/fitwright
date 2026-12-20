@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fromFit, fromFitPreserving, toFit, fitTypeOf, FIT_TO_DEC } from '../public/planner/bridge.js';
-import { defaultRoom, normalizeRoom, CATALOGUE } from '../geometry.js';
+import { defaultRoom, normalizeRoom, CATALOGUE } from '../src/geometry.js';
 
 // A room large enough that no piece is clamped by settleRoom, so positions survive the round trip.
 const room = () => ({ ...defaultRoom(), width: 1200, depth: 1200 });

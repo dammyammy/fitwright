@@ -33,7 +33,7 @@ import {
   VERDICT,
   sentenceLabel as lbl,
   DEG,
-} from '../../plan-core.js';
+} from '../../src/plan-core.js';
 import { FIT_CATALOGUE, FIT_GROUPS, FIT_ICON, fitTypeOf } from './bridge.js';
 import {
   WALL_PAINTS,

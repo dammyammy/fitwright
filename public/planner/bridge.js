@@ -9,8 +9,8 @@
 // is the verdict for /api/ask, tools.js and the messenger badge (Fitwright-format rooms only); the planner's
 // live checks panel runs plan-core.js's checkRoom on the internal room. The two must agree on rules.
 // Changing either catalogue or unit convention means updating FIT_TYPE_ROWS and the tests in bridge.test.mjs.
-import { CATALOG_SPECS, makeItem, cm, along, wallByKey, settleRoom, personSize } from '../../plan-core.js';
-import { normalizeRoom, CATALOGUE as FIT_CATALOGUE } from '../../geometry.js';
+import { CATALOG_SPECS, makeItem, cm, along, wallByKey, settleRoom, personSize } from '../../src/plan-core.js';
+import { normalizeRoom, CATALOGUE as FIT_CATALOGUE } from '../../src/geometry.js';
 export { FIT_CATALOGUE };
 import { FLOORS, LEGACY_FLOORS, DECOR_KEYS, floorPattern } from './palettes.js';
 
