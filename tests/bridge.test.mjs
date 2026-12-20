@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fromFit, fromFitPreserving, toFit, fitTypeOf, FIT_TO_DEC } from '../public/planner/bridge.js';
-import { defaultRoom, normalizeRoom, CATALOGUE } from '../src/geometry.js';
+import { defaultRoom, normalizeRoom, roomOutline, CATALOGUE } from '../src/geometry.js';
 
 const room = () => ({ ...defaultRoom(), width: 1200, depth: 1200 });
 const add = (base, type, x, y, extra = {}) => ({
@@ -205,6 +205,92 @@ test('shapes convert between centimetres and the planner format', () => {
   const round = normalizeRoom({ ...defaultRoom(), width: 400, depth: 400, shape: { kind: 'round' } });
   assert.deepEqual(toFit(fromFit(round)).shape, { kind: 'round' });
   assert.equal(toFit(fromFit(defaultRoom())).shape, null);
+});
+
+test('wall pieces and the door keep their wall and along-wall position on shaped rooms', () => {
+  const shapes = [
+    null,
+    { kind: 'cut', corner: 'bl', size: 80 },
+    { kind: 'cut', corner: 'br', size: 80 },
+    { kind: 'cut', corner: 'fl', size: 80 },
+    { kind: 'cut', corner: 'fr', size: 80 },
+    { kind: 'l', corner: 'fr', notchWidth: 150, notchDepth: 150 },
+    { kind: 'l', corner: 'fl', notchWidth: 150, notchDepth: 150 },
+    { kind: 'l', corner: 'br', notchWidth: 150, notchDepth: 150 },
+    { kind: 'l', corner: 'bl', notchWidth: 150, notchDepth: 150 },
+  ];
+  const W = 520,
+    L = 420;
+  const spansFor = (shape) => {
+    const p = roomOutline({ ...defaultRoom(), width: W, depth: L, shape });
+    const spans = { north: [], south: [], west: [], east: [] };
+    for (let i = 0; i < p.length; i++) {
+      const [x1, y1] = p[i],
+        [x2, y2] = p[(i + 1) % p.length];
+      if (Math.abs(y2 - y1) < 0.5) {
+        const wall = Math.abs(y1) < 0.5 ? 'north' : Math.abs(y1 - L) < 0.5 ? 'south' : null;
+        if (wall) spans[wall].push([Math.min(x1, x2), Math.max(x1, x2)]);
+      } else if (Math.abs(x2 - x1) < 0.5) {
+        const wall = Math.abs(x1) < 0.5 ? 'west' : Math.abs(x1 - W) < 0.5 ? 'east' : null;
+        if (wall) spans[wall].push([Math.min(y1, y2), Math.max(y1, y2)]);
+      }
+    }
+    return spans;
+  };
+  const at = (it) => (it.wall === 'north' || it.wall === 'south' ? it.x : it.y);
+  for (const shape of shapes) {
+    const spans = spansFor(shape);
+    for (const wall of ['north', 'south', 'west', 'east']) {
+      for (const hinge of ['low', 'high']) {
+        const [lo, hi] = spans[wall].sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
+        const centre = Math.round((lo + hi) / 2);
+        const fit = normalizeRoom({
+          ...defaultRoom(),
+          width: W,
+          depth: L,
+          height: 250,
+          shape,
+          door: { wall, offset: centre - 43, width: 85, swing: 'in', hinge },
+          items: [
+            {
+              id: 'w1',
+              type: 'window',
+              wall,
+              x: wall === 'north' || wall === 'south' ? centre : 0,
+              y: wall === 'north' || wall === 'south' ? 0 : centre,
+              w: 100,
+              h: 120,
+            },
+            {
+              id: 'w2',
+              type: 'wall_art',
+              wall,
+              x: wall === 'north' || wall === 'south' ? centre : 0,
+              y: wall === 'north' || wall === 'south' ? 0 : centre,
+              w: 60,
+              h: 80,
+            },
+          ],
+        });
+        const back = toFit(fromFit(fit));
+        const tag = `${JSON.stringify(shape)} ${wall}/${hinge}`;
+        assert.deepEqual(back.door, fit.door, `${tag} door`);
+        for (const it of fit.items) {
+          const got = back.items.find((x) => x.id === it.id);
+          assert.ok(got, `${tag} ${it.id} missing`);
+          assert.equal(got.wall, it.wall, `${tag} ${it.id} wall`);
+          assert.ok(Math.abs(at(got) - at(it)) < 1, `${tag} ${it.id} along ${at(it)} -> ${at(got)}`);
+        }
+        const again = toFit(fromFit(back));
+        assert.deepEqual(again.door, back.door, `${tag} door stable`);
+        for (const it of back.items) {
+          const o = again.items.find((x) => x.id === it.id);
+          assert.equal(o.wall, it.wall, `${tag} ${it.id} wall stable`);
+          assert.ok(Math.abs(at(o) - at(it)) < 1, `${tag} ${it.id} along stable`);
+        }
+      }
+    }
+  }
 });
 
 test('locked and group survive the round trip', () => {

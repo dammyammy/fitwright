@@ -1,4 +1,12 @@
-import { CATALOG_SPECS, makeItem, cm, along, wallByKey, settleRoom, personSize } from '../../src/plan-core.js';
+import {
+  CATALOG_SPECS,
+  makeItem,
+  cm,
+  wallByKey,
+  wallsOf,
+  settleRoom,
+  personSize,
+} from '../../src/plan-core.js';
 import { normalizeRoom, CATALOGUE as FIT_CATALOGUE } from '../../src/geometry.js';
 export { FIT_CATALOGUE };
 import { FLOORS, LEGACY_FLOORS, DECOR_KEYS, floorPattern } from './palettes.js';
@@ -196,12 +204,38 @@ function sideOfWall(w) {
   return a > b ? (w.nx > 0 ? 'w' : 'e') : w.nz > 0 ? 'n' : 's';
 }
 
+const WALL_ROT = { n: 0, e: 90, s: 180, w: 270 };
+
 function wallSpot(f, W, L) {
   const side = WALL_TO_SIDE[f.wall] || 's';
   if (side === 'n') return { side, x: f.x / 100 - W / 2, z: -L / 2, rot: 0 };
   if (side === 'e') return { side, x: W / 2, z: f.y / 100 - L / 2, rot: 90 };
   if (side === 's') return { side, x: f.x / 100 - W / 2, z: L / 2, rot: 180 };
   return { side, x: -W / 2, z: f.y / 100 - L / 2, rot: 270 };
+}
+
+function wallPoint(r, side, alongCm, W, L, reach) {
+  const horiz = side === 'n' || side === 's';
+  let best = null;
+  for (const w of wallsOf(r)) {
+    if (sideOfWall(w) !== side) continue;
+    if (horiz ? Math.abs(w.uz) > 1e-6 : Math.abs(w.ux) > 1e-6) continue;
+    const lo = (horiz ? Math.min(w.a[0], w.b[0]) : Math.min(w.a[1], w.b[1])) * 100 + (horiz ? W : L) * 50;
+    const hi = (horiz ? Math.max(w.a[0], w.b[0]) : Math.max(w.a[1], w.b[1])) * 100 + (horiz ? W : L) * 50;
+    if (alongCm < lo - 1e-6 || alongCm > hi + 1e-6) continue;
+    if (!best || w.len > best.w.len) best = { w, lo, hi };
+  }
+  if (!best) return null;
+  const w = best.w;
+  const target = alongCm / 100 - (horiz ? W : L) / 2;
+  const raw = horiz ? (target - w.a[0]) / w.ux : (target - w.a[1]) / w.uz;
+  const at = w.len < 2 * reach ? w.len / 2 : Math.min(w.len - reach, Math.max(reach, raw));
+  return {
+    side,
+    x: w.a[0] + w.ux * at,
+    z: w.a[1] + w.uz * at,
+    rot: WALL_ROT[side],
+  };
 }
 
 export function fromFit(fit) {
@@ -240,7 +274,9 @@ export function fromFit(fit) {
         : { w: f.w / 100, d: f.d / 100, h: f.h / 100, color };
     let it;
     if (cat.wall || (f.type === 'tv' && f.mount === 'wall' && f.wall)) {
-      const pos = wallSpot(f, W, L);
+      const side = WALL_TO_SIDE[f.wall] || 's';
+      const along = side === 'n' || side === 's' ? f.x : f.y;
+      const pos = wallPoint(r, side, along, W, L, f.w / 200) || wallSpot(f, W, L);
       it = mk(type, pos.x, pos.z, pos.rot, extra);
       it.side = pos.side;
       it.rot = pos.rot;
@@ -317,8 +353,13 @@ export function fromFit(fit) {
         : door.hinge === 'high'
           ? 'left'
           : 'right';
+    const spot = wallPoint(r, side, door.offset + door.width / 2, W, L, dw / 2 + 0.06);
     let dx, dz, drot;
-    if (side === 'n') {
+    if (spot) {
+      dx = spot.x;
+      dz = spot.z;
+      drot = spot.rot;
+    } else if (side === 'n') {
       dx = alongWall - W / 2;
       dz = -L / 2;
       drot = 0;
@@ -429,9 +470,7 @@ export function toFit(r) {
     if (CATALOG_SPECS[it.type].wall || (t === 'tv' && it.mount === 'wall' && it.side)) {
       const w = wallByKey(r, it.side || 's'),
         side = sideOfWall(w);
-      const al = w ? along(w, it.x, it.z) : 0;
-      const wallLen = side === 'n' || side === 's' ? W : L;
-      const centre = side === 's' || side === 'w' ? wallLen - al : al;
+      const centre = side === 'n' || side === 's' ? it.x + W / 2 : it.z + L / 2;
       out.wall = SIDE_TO_WALL[side] || 'south';
       if (side === 'n' || side === 's') {
         out.x = cm(centre);
@@ -504,10 +543,8 @@ export function toFit(r) {
   if (doorItem) {
     const dw = wallByKey(r, doorItem.side || 's'),
       side = sideOfWall(dw),
-      wall = SIDE_TO_WALL[side] || 'south',
-      wallLen = side === 'n' || side === 's' ? W : L;
-    const al = dw ? along(dw, doorItem.x, doorItem.z) : 0;
-    const centre = side === 's' || side === 'w' ? wallLen - al : al;
+      wall = SIDE_TO_WALL[side] || 'south';
+    const centre = side === 'n' || side === 's' ? doorItem.x + W / 2 : doorItem.z + L / 2;
     const width = cm(doorItem.w),
       offset = cm(centre - doorItem.w / 2);
     const hinge =

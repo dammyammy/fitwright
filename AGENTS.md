@@ -30,7 +30,7 @@ Chat provider: `NEXUS_BASE_URL` + `NEXUS_API_KEY` (or `CLIPROXY_URL` + `CLIPROXY
 - `public/index.html`, `public/app.js`, `public/styles.css` — shell UI.
 - `public/planner3d.js` — planner entry.
 - `public/planner/` — 19 modules: `config`, `palettes`, `bridge`, `dom`, `mesh-util`, `room-geo`, `state`, `builders`, `stage`, `items`, `selection`, `views`, `busy`, `interact`, `ui`, `actions`, `photo`, `wright`, `wizard`.
-- `tests/` — `node:test` suites: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants. 93 tests.
+- `tests/` — `node:test` suites: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants. 94 tests.
 - `media/` — all screenshots, videos and the visual board: `media/screenshot.png`, `media/screenshots/`, `media/videos/`, `media/planner-board.html`.
 
 ## Invariants
@@ -43,7 +43,7 @@ Chat provider: `NEXUS_BASE_URL` + `NEXUS_API_KEY` (or `CLIPROXY_URL` + `CLIPROXY
 - Import paths: `public/app.js` uses `/src/...`; `public/planner/*.js` uses `../../src/...`; `tests/*.mjs` uses `../src/...`. New browser files must be added to `publicFiles`.
 - `SYSTEM_PROMPT` and tool descriptions are product surface; do not rewrite wording unless asked.
 - Space model: a space is `{name, current, rooms:[{name, fit}]}`; each room's `name` lives in the space layer, not in fit format. Chat/Wright always edits the active room (`planner.getRoom()`).
-- Persistence is local: `localStorage` key `fitwright.space.v1` (file kind `fitwright-space`, version 1) plus JSON space save/open; legacy `fitwright.room.v1` and legacy single-room files migrate to a one-room space on load.
+- Persistence is local: `localStorage` key `fitwright.space.v1` (file kind `fitwright-space`, version 1) plus JSON space save/open (room menu, and the wizard footer for a fresh session); legacy `fitwright.room.v1` and legacy single-room files migrate to a one-room space on load. Opening a file closes the wizard and reframes the camera.
 - Comments are forbidden in JS/MJS, CSS and HTML; ESLint enforces this without suppression comments.
 
 ## Conventions

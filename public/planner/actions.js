@@ -84,7 +84,7 @@ import {
 } from './ui.js';
 import { goView, showHint } from './views.js';
 import { wrightSaved, openMessenger, closeMessenger } from './wright.js';
-import { openWizard } from './wizard.js';
+import { openWizard, closeWizard } from './wizard.js';
 
 export function afterItemChange() {
   syncItems();
@@ -945,6 +945,11 @@ $('#loadFileBtn').addEventListener('click', () => {
   closeMenus();
   $('#loadFileInput').click();
 });
+const wizardOpenFileBtn = $('#wizardOpenFileBtn');
+if (wizardOpenFileBtn)
+  wizardOpenFileBtn.addEventListener('click', () => {
+    $('#loadFileInput').click();
+  });
 $('#loadFileInput').addEventListener('change', async (e) => {
   const file = e.target.files && e.target.files[0];
   e.target.value = '';
@@ -963,6 +968,8 @@ $('#loadFileInput').addEventListener('change', async (e) => {
     S.selectedId = null;
     setSpace(space);
     hooks.rebuildAll();
+    goView(S.view, 0);
+    closeWizard();
     save();
     toast(`Opened ${store.spaceName} (${store.rooms.length} room${store.rooms.length === 1 ? '' : 's'})`, UNDO);
   } catch (err) {
