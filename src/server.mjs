@@ -36,6 +36,7 @@ const publicFiles = {
   '/planner/photo.js': ['public/planner/photo.js', 'text/javascript; charset=utf-8'],
   '/planner/wright.js': ['public/planner/wright.js', 'text/javascript; charset=utf-8'],
   '/logo.svg': ['public/logo.svg', 'image/svg+xml; charset=utf-8'],
+  '/planner-board.html': ['planner-board.html', 'text/html; charset=utf-8'],
 };
 
 const server = createServer(async (req, res) => {
