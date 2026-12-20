@@ -15,7 +15,7 @@ import {
 import { normalizeRoom, roomIssues, defaultRoom } from '../src/geometry.js';
 import { planSpace, AgentError } from '../src/agent.js';
 
-const env = { NEXUS_BASE_URL: 'https://nexus.example.test/v1', NEXUS_API_KEY: 'test-key' };
+const provider = { baseUrl: 'https://nexus.example.test/v1', apiKey: 'test-key', model: 'auto' };
 
 function reply(content) {
   return new Response(JSON.stringify({ model: 'auto-test', choices: [{ message: { content } }] }), {
@@ -152,15 +152,15 @@ test('planToSpace instantiates local templates for each planned room', () => {
 
 test('planSpace validates input and provider configuration', async () => {
   await assert.rejects(
-    planSpace({ description: '   ', env, fetchImpl: async () => reply('{}') }),
+    planSpace({ description: '   ', provider, fetchImpl: async () => reply('{}') }),
     (e) => e instanceof AgentError && e.status === 400,
   );
   await assert.rejects(
-    planSpace({ description: 'x'.repeat(601), env, fetchImpl: async () => reply('{}') }),
+    planSpace({ description: 'x'.repeat(601), provider, fetchImpl: async () => reply('{}') }),
     (e) => e instanceof AgentError && e.status === 400,
   );
   await assert.rejects(
-    planSpace({ description: 'A flat', env: {}, fetchImpl: async () => reply('{}') }),
+    planSpace({ description: 'A flat', provider: {}, fetchImpl: async () => reply('{}') }),
     (e) => e instanceof AgentError && e.status === 503,
   );
 });
@@ -171,7 +171,7 @@ test('planSpace parses model JSON, including fenced output, and normalizes it', 
       '```json\n{"name":"Flat","rooms":[{"template":"living","name":"Lounge"},{"template":"bedroom","width":300.4}]}\n```',
     ),
   );
-  const plan = await planSpace({ description: 'A two-room flat', env, fetchImpl });
+  const plan = await planSpace({ description: 'A two-room flat', provider, fetchImpl });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'https://nexus.example.test/v1/chat/completions');
   assert.equal(calls[0].body.tools, undefined);
@@ -188,7 +188,7 @@ test('planSpace parses model JSON, including fenced output, and normalizes it', 
 test('planSpace falls back to a living room on bad content and reports upstream errors', async () => {
   const bad = await planSpace({
     description: 'A flat',
-    env,
+    provider,
     fetchImpl: scripted(reply('not json at all')).fetchImpl,
   });
   assert.equal(bad.fallback, true);
@@ -196,7 +196,7 @@ test('planSpace falls back to a living room on bad content and reports upstream 
 
   const empty = await planSpace({
     description: 'A flat',
-    env,
+    provider,
     fetchImpl: scripted(reply('')).fetchImpl,
   });
   assert.equal(empty.fallback, true);
@@ -209,7 +209,7 @@ test('planSpace falls back to a living room on bad content and reports upstream 
   console.error = (...args) => logged.push(args.join(' '));
   try {
     await assert.rejects(
-      planSpace({ description: 'A flat', env, fetchImpl: notOk.fetchImpl }),
+      planSpace({ description: 'A flat', provider, fetchImpl: notOk.fetchImpl }),
       (e) =>
         e instanceof AgentError &&
         e.status === 502 &&
@@ -223,7 +223,7 @@ test('planSpace falls back to a living room on bad content and reports upstream 
   await assert.rejects(
     planSpace({
       description: 'A flat',
-      env,
+      provider,
       fetchImpl: async () => {
         throw new Error('offline');
       },

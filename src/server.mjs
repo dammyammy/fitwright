@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { providerConfigured, providerModel, AgentError } from './agent.js';
-import { json, handleApi, trustedHost } from './routes.js';
+import { AgentError } from './errors.js';
+import { CSP, cspWithNonce, json, handleApi, sessionCookie, trustedHost } from './routes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -18,6 +19,7 @@ const publicFiles = {
   '/src/plan-core.js': ['src/plan-core.js', 'text/javascript; charset=utf-8'],
   '/src/templates.js': ['src/templates.js', 'text/javascript; charset=utf-8'],
   '/src/space.js': ['src/space.js', 'text/javascript; charset=utf-8'],
+  '/src/tools.js': ['src/tools.js', 'text/javascript; charset=utf-8'],
   '/planner3d.js': ['public/planner3d.js', 'text/javascript; charset=utf-8'],
   '/planner/palettes.js': ['public/planner/palettes.js', 'text/javascript; charset=utf-8'],
   '/planner/mesh-util.js': ['public/planner/mesh-util.js', 'text/javascript; charset=utf-8'],
@@ -38,6 +40,7 @@ const publicFiles = {
   '/planner/wright.js': ['public/planner/wright.js', 'text/javascript; charset=utf-8'],
   '/planner/wizard.js': ['public/planner/wizard.js', 'text/javascript; charset=utf-8'],
   '/planner/config.js': ['public/planner/config.js', 'text/javascript; charset=utf-8'],
+  '/planner/settings.js': ['public/planner/settings.js', 'text/javascript; charset=utf-8'],
   '/logo.svg': ['public/logo.svg', 'image/svg+xml; charset=utf-8'],
   '/planner-board.html': ['media/planner-board.html', 'text/html; charset=utf-8'],
 };
@@ -51,15 +54,22 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (req.method === 'GET' && publicFiles[url.pathname]) {
       const [file, type] = publicFiles[url.pathname];
-      const body = await readFile(join(root, file));
-      res.writeHead(200, {
+      let body = await readFile(join(root, file));
+      const headers = {
         'Content-Type': type,
         'Cache-Control': 'no-cache',
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy': "frame-ancestors 'none'",
-      });
+        'Content-Security-Policy': CSP,
+      };
+      if (url.pathname === '/') {
+        const nonce = randomBytes(18).toString('base64url');
+        body = Buffer.from(body.toString('utf8').replace('<script type="importmap">', `<script type="importmap" nonce="${nonce}">`));
+        headers['Content-Security-Policy'] = cspWithNonce(nonce);
+        headers['Set-Cookie'] = sessionCookie();
+      }
+      res.writeHead(200, headers);
       res.end(body);
       return;
     }
@@ -74,9 +84,7 @@ const server = createServer(async (req, res) => {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(
-      `Fitwright on http://127.0.0.1:${PORT} (provider: ${providerConfigured() ? providerModel() + ' via Nexus' : 'not configured'})`,
-    );
+    console.log(`Fitwright on http://127.0.0.1:${PORT} (AI requests run through the local server; key in the OS keyring)`);
   });
 }
 export { server };

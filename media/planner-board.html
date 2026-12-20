@@ -275,7 +275,7 @@
       <li><b>15</b><span>tools</span><small>src/tools.js</small></li>
       <li><b>9</b><span>catalogue groups</span><small>public/planner/bridge.js</small></li>
       <li><b>8</b><span>tool turns per ask</span><small>src/agent.js</small></li>
-      <li><b>104</b><span>tests passing</span><small>tests/*.test.mjs</small></li>
+      <li><b>110</b><span>tests passing</span><small>tests/*.test.mjs</small></li>
     </ul>
   </div>
 </header>
@@ -322,7 +322,7 @@
       </article>
 
       <article class="map-node">
-        <span class="tag">Server · chat &amp; tools</span>
+        <span class="tag">Browser · chat &amp; tools</span>
         <h3>Fitwright room</h3>
         <ul>
           <li>Centimetres from the back-left corner</li>
@@ -330,10 +330,10 @@
           <li>15 tools (<code>TOOL_DEFINITIONS</code>), validated by <code>runTool()</code></li>
           <li>Deterministic verdicts from <code>roomIssues()</code> and <code>findSpot()</code></li>
         </ul>
-        <div class="paths">src/server.mjs · src/routes.js<br>src/agent.js · src/tools.js<br>src/geometry.js · src/chat-core.js</div>
+        <div class="paths">src/agent.js · src/tools.js<br>src/provider.js · src/geometry.js<br>src/chat-core.js</div>
       </article>
     </div>
-    <p class="callout"><b>Shared rule:</b> the two engines must agree on fit rules. <code>geometry.js</code> <code>roomIssues()</code> is the single source for <code>/api/ask</code>, the tools, the verdict panel, the planner's checks list, room badges and Wright's state; <code>plan-core.js</code> <code>checkRoom()</code> adds planner-only detail rules (wall cabinets, curtains, reclining, TV support, openings) to the per-piece inspector. A change to either catalogue or unit convention means updating <code>FIT_TYPE_ROWS</code> and <code>tests/bridge.test.mjs</code>.</p>
+    <p class="callout"><b>Shared rule:</b> the two engines must agree on fit rules. <code>geometry.js</code> <code>roomIssues()</code> is the single source for chat/tool verdicts, the verdict panel, the planner's checks list, room badges and Wright's state; <code>plan-core.js</code> <code>checkRoom()</code> adds planner-only detail rules (wall cabinets, curtains, reclining, TV support, openings) to the per-piece inspector. A change to either catalogue or unit convention means updating <code>FIT_TYPE_ROWS</code> and <code>tests/bridge.test.mjs</code>.</p>
   </section>
 
   <section id="planner">
@@ -373,7 +373,7 @@
       <article class="card">
         <span class="badge">Spaces</span>
         <h3>One space, many rooms</h3>
-        <p>A space holds up to <b>12 rooms</b>. Start from the wizard: pick a template (living, bedroom, dining, home office, kitchen, empty) or describe the space and let <code>POST /api/space</code> choose templates and room names. The room menu switches, adds and removes rooms; Wright edits the active room.</p>
+        <p>A space holds up to <b>12 rooms</b>. Start from the wizard: pick a template (living, bedroom, dining, home office, kitchen, empty) or describe the space and let Wright's browser-side <code>planSpace()</code> choose templates and room names. The room menu switches, adds and removes rooms; Wright edits the active room.</p>
         <span class="meta">src/space.js · src/templates.js · public/planner/wizard.js</span>
       </article>
       <article class="card">
@@ -414,8 +414,8 @@
     <p class="sec-sub">The model never edits geometry directly. It calls tools; the server validates arguments, normalizes the room and returns deterministic issues. After the tool loop, the model replies in plain words.</p>
     <div class="split">
       <ol class="loop">
-        <li><div><b>Request</b><span><code>POST /api/ask</code> takes <code>{ room, message, history }</code> plus an optional <code>image</code>. Loopback clients only; body capped at 8 MB.</span></div></li>
-        <li><div><b>Model call</b><span><code>src/agent.js</code> sends the system prompt, history and <code>src/tools.js</code> schemas to <code>&lt;base&gt;/chat/completions</code>. Nexus routes the model (<code>auto</code> / <code>nexus-auto</code>).</span></div></li>
+        <li><div><b>Request</b><span><code>public/app.js</code> posts the active room, message, history and optional <code>image</code> to <code>POST /api/ask</code> on the local server, authenticated by an <code>HttpOnly; SameSite=Strict</code> session cookie.</span></div></li>
+        <li><div><b>Model call</b><span><code>src/agent.js</code> loads the provider settings from the OS credential store and sends the system prompt, history and <code>src/tools.js</code> schemas to <code>&lt;base&gt;/chat/completions</code> with the stored key. The browser never sees the key.</span></div></li>
         <li><div><b>Tool loop</b><span>For each call, <code>runTool()</code> validates arguments, normalizes the room through <code>src/geometry.js</code> and returns the new room plus issues. Budget: <b>8 turns</b>, with a deterministic summary fallback.</span></div></li>
         <li><div><b>Reply &amp; steps</b><span>The response carries the updated room, reply text, collapsible tool trace, per-mutation snapshots (<code>steps</code>), model name and token usage. <code>request_photo</code> adds a photo request without a room step.</span></div></li>
         <li><div><b>Browser apply</b><span><code>fromFitPreserving()</code> merges the new room into the planner, each step checkpoints for Undo, and the verdict panel re-runs <code>roomIssues()</code>.</span></div></li>
@@ -445,7 +445,7 @@
         </div>
       </div>
     </div>
-    <p class="note">Other server endpoints: <code>GET /api/config</code> returns provider, model, catalogue and TV sizes; <code>GET /api/health</code> returns <code>{ ok: true }</code>; <code>POST /api/spot</code> runs the spot finder on a Fitwright room.</p>
+    <p class="note">Server endpoints: <code>GET /api/health</code> returns <code>{ ok: true }</code>; <code>POST /api/spot</code> runs the spot finder; <code>GET/POST/DELETE /api/config</code>, <code>POST /api/config/test</code>, <code>POST /api/ask</code> and <code>POST /api/space</code> handle provider settings (OS keyring) and AI calls. All are loopback-only; provider routes require the session cookie, same-origin and JSON, and static responses send a strict CSP.</p>
   </section>
 
   <section id="catalogue">
@@ -528,7 +528,8 @@
         <h3>Known limits</h3>
         <ul>
           <li><b>Single-user local build.</b> A space with up to 12 rooms in <code>localStorage</code> plus JSON space save/open; chat edits the active room; no accounts, sharing or collaboration.</li>
-          <li><b>Chat is loopback-only.</b> <code>POST /api/ask</code> and <code>POST /api/space</code> reject non-local clients and non-loopback <code>Host</code> authorities, cap provider replies at 4 MiB, 16 tool calls and 20k argument characters, and abort provider work when the client disconnects. Without a provider configured, the planner and template wizard work fully; the messenger and space description report that Nexus is not configured.</li>
+          <li><b>Server-proxied AI.</b> The browser talks only to the local Fitwright server. <code>POST /api/ask</code> and <code>POST /api/space</code> require a per-process <code>HttpOnly; SameSite=Strict</code> session cookie, a loopback client and <code>Host</code>, same-origin and JSON; the server calls the provider with the key from the OS credential store. Without a provider, the planner and template wizard work fully; the messenger and space description point to Settings.</li>
+          <li><b>Power up Wright.</b> Settings stores an OpenAI-compatible base URL, key and model in the OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service). The browser never receives the key back; <code>GET /api/config</code> returns only configured state, model and base URL. <b>Test connection</b> posts a minimal <code>/chat/completions</code> request from the server with key redaction in errors. No plaintext fallback: without a working keyring, saving fails with instructions.</li>
           <li><b>8-turn budget, no streaming.</b> If the budget is spent mid-loop, one tool-free call produces the summary; a deterministic summary is the fallback.</li>
           <li><b>Photo rendering is client-side.</b> Needs WebGL 2 with float textures; it cannot run on the server or devices without that support.</li>
           <li><b>Image context is approximate.</b> Attachments are downscaled before upload, not persisted, and sizes read from an image are estimates; history stays text-only.</li>
@@ -544,8 +545,8 @@
         <div class="row"><span><b>src/agent.js</b> MAX_TURNS</span><span class="val">8</span></div>
         <div class="row"><span><b>src/templates.js</b> ROOM_TEMPLATES</span><span class="val">6</span></div>
         <div class="row"><span><b>src/space.js</b> MAX_ROOMS</span><span class="val">12</span></div>
-        <div class="row"><span><b>tests/</b> suites</span><span class="val">8</span></div>
-        <div class="row"><span><b>tests/</b> passing</span><span class="val">104</span></div>
+        <div class="row"><span><b>tests/</b> suites</span><span class="val">10</span></div>
+        <div class="row"><span><b>tests/</b> passing</span><span class="val">110</span></div>
         <div class="row"><span><b>README.md</b></span><span class="val">run + rules</span></div>
       </aside>
     </div>

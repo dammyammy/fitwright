@@ -111,7 +111,7 @@ async function describeSpace() {
   }
   const typedName = el('wizardSpaceName').value.trim();
   if (!configured) {
-    showError('Space planning is not configured on this server. Pick a template instead.');
+    showError('Space planning needs Wright powered up. Open Settings to add a key, or pick a template instead.');
     return;
   }
   busy = true;
@@ -126,19 +126,8 @@ async function describeSpace() {
       body: JSON.stringify({ description }),
       signal: ctl.signal,
     });
-    let data = null;
-    try {
-      data = await res.json();
-    } catch (e) {
-      if (ctl.signal.aborted) throw e;
-    }
-    if (!res.ok) {
-      throw new Error(
-        data && data.error
-          ? data.error
-          : 'Wright could not plan the space. Pick a template instead.',
-      );
-    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
     if (!data || !Array.isArray(data.rooms) || !data.rooms.length)
       throw new Error('Wright did not return any rooms. Pick a template instead.');
     if (typedName) data.name = typedName;
@@ -231,6 +220,11 @@ function initWizard() {
   });
   renderTemplates();
   syncPanes();
+  window.addEventListener('fitwright:config', (e) => {
+    const cfg = (e && e.detail) || {};
+    configured = Boolean(cfg.configured);
+    if (dlg.open) syncPanes();
+  });
   loadConfig().then((cfg) => {
     configured = cfg.configured;
     if (dlg.open) syncPanes();

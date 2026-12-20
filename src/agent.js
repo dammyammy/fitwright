@@ -2,6 +2,10 @@ import { TOOL_DEFINITIONS, runTool } from './tools.js';
 import { normalizeRoom, defaultRoom, roomIssues, itemLabel, formatCm } from './geometry.js';
 import { normalizePlan, MAX_ROOMS } from './space.js';
 import { templatePromptLines } from './templates.js';
+import { AgentError } from './errors.js';
+import { DEFAULT_MODEL, parseBaseUrl, parseModel } from './provider.js';
+
+export { AgentError };
 
 const SYSTEM_PROMPT = `You are Wright, the room-planning companion in Fitwright, chatting with the user in the messenger. Reply in the first person as Wright ("I placed the sofa…", "I found 1 thing to fix…"). Never say "Fitwright allows you to…" — attribute every measurement or verdict to the geometry engine, since you plan rooms by calling tools and the geometry engine computes every position, gap and verdict, so never do geometry in your head.
 
@@ -45,12 +49,6 @@ ${templatePromptLines()}
 - The first room is the initial room the user lands in.
 - Never invent template ids or extra keys.`;
 
-export class AgentError extends Error {
-  constructor(message, status = 502) {
-    super(message);
-    this.status = status;
-  }
-}
 
 function sanitizeHistory(history) {
   if (!Array.isArray(history)) return [];
@@ -73,22 +71,12 @@ function normalizeImage(image) {
   return image;
 }
 
-function apiConfig(env = process.env) {
-  const viaProxy = !env.NEXUS_BASE_URL && Boolean(env.CLIPROXY_URL);
-  const rawBase = env.NEXUS_BASE_URL || (viaProxy ? `${env.CLIPROXY_URL.replace(/\/+$/, '')}/v1` : '');
-  const baseUrl = rawBase.replace(/\/+$/, '');
-  const apiKey = env.NEXUS_API_KEY || env.CLIPROXY_API_KEY || '';
-
-  const model = env.NEXUS_MODEL || (viaProxy ? 'nexus-auto' : 'auto');
+function apiConfig(provider) {
+  if (!provider || typeof provider !== 'object') return { baseUrl: '', apiKey: '', model: DEFAULT_MODEL };
+  const baseUrl = parseBaseUrl(provider.baseUrl) || '';
+  const apiKey = typeof provider.apiKey === 'string' ? provider.apiKey.trim() : '';
+  const model = parseModel(provider.model) || DEFAULT_MODEL;
   return { baseUrl, apiKey, model };
-}
-
-export function providerConfigured(env = process.env) {
-  const { baseUrl, apiKey } = apiConfig(env);
-  return Boolean(baseUrl && apiKey);
-}
-export function providerModel(env = process.env) {
-  return apiConfig(env).model;
 }
 
 function turnSignal(signal, ms) {
@@ -96,23 +84,37 @@ function turnSignal(signal, ms) {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
+const utf8 = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+
+function textBytes(text) {
+  return utf8.encode(text).byteLength;
+}
+
 async function readProviderText(res) {
   const body = res.body;
   if (!body || typeof body[Symbol.asyncIterator] !== 'function') {
     const text = typeof res.text === 'function' ? await res.text() : '';
-    if (Buffer.byteLength(text) > MAX_PROVIDER_BODY)
+    if (textBytes(text) > MAX_PROVIDER_BODY)
       throw new AgentError('The model returned a response that is too large.', 502);
     return text;
   }
   const chunks = [];
   let size = 0;
   for await (const chunk of body) {
-    size += chunk.length;
+    const bytes = typeof chunk === 'string' ? utf8.encode(chunk) : chunk;
+    size += bytes.byteLength;
     if (size > MAX_PROVIDER_BODY)
       throw new AgentError('The model returned a response that is too large.', 502);
-    chunks.push(chunk);
+    chunks.push(bytes);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  const all = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return utf8Decoder.decode(all);
 }
 
 function traceSummary(result) {
@@ -140,7 +142,7 @@ export async function ask({
   message,
   history = [],
   image = null,
-  env = process.env,
+  provider = null,
   fetchImpl = fetch,
   onEvent = () => {},
   maxTurns = MAX_TURNS,
@@ -153,10 +155,10 @@ export async function ask({
     throw new AgentError('Say what you want to do with the room, or attach an image.', 400);
   if (text.length > 2000) throw new AgentError('Message is too long (2000 characters max).', 400);
   const userText = text || 'Use the attached image as context.';
-  const { baseUrl, apiKey, model } = apiConfig(env);
+  const { baseUrl, apiKey, model } = apiConfig(provider);
   if (!baseUrl || !apiKey)
     throw new AgentError(
-      'Wright’s chat is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).',
+      'Wright is not powered up. Power up Wright in Settings to add an AI provider key.',
       503,
     );
 
@@ -203,7 +205,10 @@ export async function ask({
     } catch (e) {
       if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
       console.error('[agent] model request failed:', e.message);
-      throw new AgentError('Wright could not reach the model service. Try again.', 502);
+      throw new AgentError(
+        'Wright could not reach the model service. Check the base URL and your connection.',
+        502,
+      );
     }
     let text;
     try {
@@ -333,7 +338,7 @@ export async function ask({
 
 export async function planSpace({
   description,
-  env = process.env,
+  provider = null,
   fetchImpl = fetch,
   timeoutMs = 30_000,
   signal = null,
@@ -341,10 +346,10 @@ export async function planSpace({
   const text = typeof description === 'string' ? description.trim() : '';
   if (!text) throw new AgentError('Describe the space you want to plan.', 400);
   if (text.length > 600) throw new AgentError('Description is too long (600 characters max).', 400);
-  const { baseUrl, apiKey, model } = apiConfig(env);
+  const { baseUrl, apiKey, model } = apiConfig(provider);
   if (!baseUrl || !apiKey)
     throw new AgentError(
-      'Space planning is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).',
+      'Space planning is not powered up. Power up Wright in Settings to add an AI provider key.',
       503,
     );
   if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
@@ -367,7 +372,10 @@ export async function planSpace({
   } catch (e) {
     if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
     console.error('[agent] model request failed:', e.message);
-    throw new AgentError('Wright could not reach the model service. Try again.', 502);
+    throw new AgentError(
+      'Wright could not reach the model service. Check the base URL and your connection.',
+      502,
+    );
   }
   let raw;
   try {

@@ -2,10 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Readable } from 'node:stream';
 import { request as httpRequest } from 'node:http';
-import { handleApi, isJson, isLoopback, json, localAddress, readBody, trustedHost } from '../src/routes.js';
+import {
+  CSP,
+  handleApi,
+  isJson,
+  isLoopback,
+  json,
+  localAddress,
+  readBody,
+  sessionToken,
+  trustedHost,
+} from '../src/routes.js';
 import { AgentError } from '../src/agent.js';
 import { defaultRoom } from '../src/geometry.js';
 import { server } from '../src/server.mjs';
+import { createMemoryKeychain } from '../src/keychain.js';
+import { resetKeychainBackend, setKeychainBackend } from '../src/provider-store.js';
+
+const SESSION = `fitwright_session=${sessionToken()}`;
 
 function mockReq({
   method = 'GET',
@@ -126,7 +140,7 @@ test('json sets no-store and nosniff headers', () => {
   assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
   assert.equal(res.headers['X-Frame-Options'], 'DENY');
   assert.equal(res.headers['Referrer-Policy'], 'no-referrer');
-  assert.equal(res.headers['Content-Security-Policy'], "frame-ancestors 'none'");
+  assert.equal(res.headers['Content-Security-Policy'], CSP);
   assert.deepEqual(res.json, { ok: true });
 });
 
@@ -167,7 +181,7 @@ test('POST routes reject cross-site, cross-origin and non-JSON requests', async 
   assert.equal(plain.res.status, 415);
   assert.match(plain.res.json.error, /application\/json/);
 
-  const missingType = await callApi({ method: 'POST', url: '/api/ask', body: '' });
+  const missingType = await callApi({ method: 'POST', url: '/api/spot', body: '' });
   assert.equal(missingType.res.status, 415);
 
   const spotRemote = await callApi({
@@ -227,8 +241,8 @@ test('GET routes also reject untrusted hosts', async () => {
   assert.equal(health.handled, true);
   assert.equal(health.res.status, 403);
   assert.match(health.res.json.error, /loopback host/);
-  const config = await callApi({ url: '/api/config', headers: { host: 'evil.test:4321' } });
-  assert.equal(config.res.status, 403);
+  const spot = await callApi({ method: 'POST', url: '/api/spot', headers: { host: 'evil.test:4321' } });
+  assert.equal(spot.res.status, 403);
 });
 
 test('GET /api/health returns ok', async () => {
@@ -238,47 +252,154 @@ test('GET /api/health returns ok', async () => {
   assert.deepEqual(res.json, { ok: true });
 });
 
-test('GET /api/config lists the catalogue and TV sizes', async () => {
-  const { handled, res } = await callApi({ url: '/api/config' });
-  assert.equal(handled, true);
-  assert.equal(res.status, 200);
-  const body = res.json;
-  assert.ok(body.provider === 'nexus' || body.provider === 'none');
-  assert.equal(typeof body.model, 'string');
-  assert.ok(body.catalogue.some((c) => c.type === 'sofa'));
-  assert.ok(
-    body.catalogue.every(
-      (c) => c.label && c.d > 0 && (c.type === 'tv' ? c.screen_inches > 0 : c.w > 0 && c.h > 0),
-    ),
-  );
-  assert.ok(body.tvSizes.some((t) => t.inches === 55 && t.w > 0));
+test('config and chat routes require the session cookie', async () => {
+  for (const [method, url, body] of [
+    ['GET', '/api/config', ''],
+    ['POST', '/api/config', '{"baseUrl":"https://api.example.test/v1","apiKey":"k"}'],
+    ['DELETE', '/api/config', '{}'],
+    ['POST', '/api/config/test', '{"baseUrl":"https://api.example.test/v1","apiKey":"k"}'],
+    ['POST', '/api/ask', '{"message":"hi"}'],
+    ['POST', '/api/space', '{"description":"A flat"}'],
+  ]) {
+    const { handled, res } = await callApi({ method, url, body });
+    assert.equal(handled, true, `${method} ${url}`);
+    assert.equal(res.status, 401, `${method} ${url}`);
+  }
 });
 
-test('POST /api/ask refuses non-loopback clients with 403 before reading the body', async () => {
-  const { handled, res } = await callApi({
-    method: 'POST',
-    url: '/api/ask',
-    body: '{"message":"hi"}',
-    remoteAddress: '192.168.1.20',
-  });
-  assert.equal(handled, true);
-  assert.equal(res.status, 403);
-  assert.match(res.json.error, /localhost/);
+test('config routes save to the keychain, redact the key and remove it', async () => {
+  const keychain = createMemoryKeychain();
+  setKeychainBackend(keychain);
+  try {
+    const empty = await callApi({ url: '/api/config', headers: { cookie: SESSION } });
+    assert.equal(empty.res.status, 200);
+    assert.equal(empty.res.json.configured, false);
+    assert.equal(empty.res.json.source, 'none');
+    assert.equal('apiKey' in empty.res.json, false);
+
+    const saved = await callApi({
+      method: 'POST',
+      url: '/api/config',
+      body: JSON.stringify({
+        baseUrl: 'https://api.example.test/v1/',
+        apiKey: 'secret-key',
+        model: 'auto',
+      }),
+      headers: { cookie: SESSION },
+    });
+    assert.equal(saved.res.status, 200);
+    assert.equal(saved.res.json.configured, true);
+    assert.equal(saved.res.json.source, 'keychain');
+    assert.equal(saved.res.json.keySet, true);
+    assert.equal(saved.res.json.baseUrl, 'https://api.example.test/v1');
+    assert.equal(JSON.stringify(saved.res.json).includes('secret-key'), false);
+    assert.ok(keychain.calls.some((c) => c.op === 'write' && c.value.includes('secret-key')));
+
+    const status = await callApi({ url: '/api/config', headers: { cookie: SESSION } });
+    assert.equal(status.res.json.configured, true);
+    assert.equal(JSON.stringify(status.res.json).includes('secret-key'), false);
+
+    const kept = await callApi({
+      method: 'POST',
+      url: '/api/config',
+      body: JSON.stringify({ baseUrl: 'https://api.example.test/v1', apiKey: '', model: 'auto-test' }),
+      headers: { cookie: SESSION },
+    });
+    assert.equal(kept.res.status, 200);
+    assert.equal(kept.res.json.model, 'auto-test');
+
+    const removed = await callApi({
+      method: 'DELETE',
+      url: '/api/config',
+      headers: { cookie: SESSION, 'content-type': 'application/json' },
+    });
+    assert.equal(removed.res.status, 200);
+    assert.equal(removed.res.json.configured, false);
+    const after = await callApi({ url: '/api/config', headers: { cookie: SESSION } });
+    assert.equal(after.res.json.configured, false);
+  } finally {
+    resetKeychainBackend();
+  }
 });
 
-test('POST /api/ask rejects oversized bodies with 413 and bad JSON with 400', async () => {
-  const big = await callApi({
-    method: 'POST',
-    url: '/api/ask',
-    body: '{}',
-    headers: { 'content-length': String(9 * 1024 * 1024) },
+test('config validation errors and keychain failures stay sanitized', async () => {
+  setKeychainBackend(createMemoryKeychain());
+  try {
+    const bad = await callApi({
+      method: 'POST',
+      url: '/api/config',
+      body: JSON.stringify({ baseUrl: 'ftp://api.example.test/v1', apiKey: 'secret-key' }),
+      headers: { cookie: SESSION },
+    });
+    assert.equal(bad.res.status, 400);
+    assert.equal(bad.res.body.includes('secret-key'), false);
+  } finally {
+    resetKeychainBackend();
+  }
+  setKeychainBackend({
+    name: 'broken',
+    async read() {
+      throw new Error('keyring locked');
+    },
+    async write() {
+      throw new Error('keyring locked');
+    },
+    async remove() {
+      throw new Error('keyring locked');
+    },
   });
-  assert.equal(big.res.status, 413);
-  assert.match(big.res.json.error, /too large/);
+  try {
+    const status = await callApi({ url: '/api/config', headers: { cookie: SESSION } });
+    assert.equal(status.res.status, 200);
+    assert.equal(status.res.json.configured, false);
+    assert.equal(status.res.json.available, false);
+    const saved = await callApi({
+      method: 'POST',
+      url: '/api/config',
+      body: JSON.stringify({ baseUrl: 'https://api.example.test/v1', apiKey: 'secret-key' }),
+      headers: { cookie: SESSION },
+    });
+    assert.equal(saved.res.status, 503);
+    assert.match(saved.res.json.error, /keyring locked/);
+  } finally {
+    resetKeychainBackend();
+  }
+});
 
-  const bad = await callApi({ method: 'POST', url: '/api/ask', body: '{oops' });
-  assert.equal(bad.res.status, 400);
-  assert.match(bad.res.json.error, /not valid JSON/);
+test('POST /api/ask requires a stored provider and caps the body size', async () => {
+  setKeychainBackend(createMemoryKeychain());
+  try {
+    const unconfigured = await callApi({
+      method: 'POST',
+      url: '/api/ask',
+      body: JSON.stringify({ room: defaultRoom(), message: 'hi' }),
+      headers: { cookie: SESSION },
+    });
+    assert.equal(unconfigured.res.status, 503);
+    const big = await callApi({
+      method: 'POST',
+      url: '/api/ask',
+      body: '{}',
+      headers: { cookie: SESSION, 'content-length': String(10 * 1024 * 1024) },
+    });
+    assert.equal(big.res.status, 413);
+    const atLimit = await callApi({
+      method: 'POST',
+      url: '/api/ask',
+      body: '{}',
+      headers: { cookie: SESSION, 'content-length': String(9 * 1024 * 1024) },
+    });
+    assert.equal(atLimit.res.status, 400);
+    const tooBigImage = await callApi({
+      method: 'POST',
+      url: '/api/ask',
+      body: '{}',
+      headers: { cookie: SESSION, 'content-length': String(9 * 1024 * 1024 + 1) },
+    });
+    assert.equal(tooBigImage.res.status, 413);
+  } finally {
+    resetKeychainBackend();
+  }
 });
 
 test('POST /api/spot returns 404 for an unknown item and moves a known one', async () => {
@@ -320,32 +441,6 @@ test('unknown API paths fall through to the caller', async () => {
   assert.equal(wrongMethod.handled, false);
 });
 
-test('POST /api/space refuses non-loopback clients and rejects bad input', async () => {
-  const remote = await callApi({
-    method: 'POST',
-    url: '/api/space',
-    body: '{"description":"A flat"}',
-    remoteAddress: '10.0.0.9',
-  });
-  assert.equal(remote.res.status, 403);
-  assert.match(remote.res.json.error, /localhost/);
-
-  const bad = await callApi({ method: 'POST', url: '/api/space', body: '{oops' });
-  assert.equal(bad.res.status, 400);
-
-  const missing = await callApi({ method: 'POST', url: '/api/space', body: '{}' });
-  assert.equal(missing.res.status, 400);
-  assert.match(missing.res.json.error, /Describe/);
-
-  const tooLong = await callApi({
-    method: 'POST',
-    url: '/api/space',
-    body: JSON.stringify({ description: 'x'.repeat(700) }),
-  });
-  assert.equal(tooLong.res.status, 400);
-  assert.match(tooLong.res.json.error, /too long/);
-});
-
 test('the server rejects untrusted Host headers on static and API paths', async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
@@ -371,82 +466,74 @@ test('the server rejects untrusted Host headers on static and API paths', async 
   }
 });
 
-test('client disconnect aborts the in-flight provider request', async () => {
-  const saved = {
-    NEXUS_BASE_URL: process.env.NEXUS_BASE_URL,
-    NEXUS_API_KEY: process.env.NEXUS_API_KEY,
-    CLIPROXY_URL: process.env.CLIPROXY_URL,
-    CLIPROXY_API_KEY: process.env.CLIPROXY_API_KEY,
-  };
-  process.env.NEXUS_BASE_URL = 'https://nexus.example.test/v1';
-  process.env.NEXUS_API_KEY = 'test-key';
-  delete process.env.CLIPROXY_URL;
-  delete process.env.CLIPROXY_API_KEY;
-  const originalFetch = globalThis.fetch;
-  let providerSignal = null;
-  let started;
-  const providerStarted = new Promise((resolve) => (started = resolve));
-  globalThis.fetch = (url, init) => {
-    if (String(url).startsWith('https://nexus.example.test/')) {
-      providerSignal = init.signal;
-      started();
-      return new Promise((resolve, reject) => {
-        init.signal.addEventListener('abort', () =>
-          reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
-        );
-      });
-    }
-    return originalFetch(url, init);
-  };
+test('server-only provider modules are not served to the browser', async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
-  const ctl = new AbortController();
   try {
-    const pending = originalFetch(`http://127.0.0.1:${port}/api/ask`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ room: defaultRoom(), message: 'hi' }),
-      signal: ctl.signal,
-    }).catch((e) => e);
-    await providerStarted;
-    assert.equal(providerSignal.aborted, false);
-    ctl.abort();
-    await pending;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal(providerSignal.aborted, true);
+    const get = (path) =>
+      new Promise((resolve, reject) => {
+        const req = httpRequest(
+          { host: '127.0.0.1', port, path, method: 'GET', headers: { host: '127.0.0.1:' + port } },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          },
+        );
+        req.on('error', reject);
+        req.end();
+      });
+    for (const path of ['/src/agent.js', '/src/provider.js', '/src/errors.js', '/src/keychain.js', '/src/provider-store.js'])
+      assert.equal(await get(path), 404, path);
+    for (const path of ['/src/tools.js', '/src/geometry.js', '/src/space.js', '/src/templates.js'])
+      assert.equal(await get(path), 200, path);
   } finally {
-    globalThis.fetch = originalFetch;
     await new Promise((resolve) => server.close(resolve));
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
   }
 });
 
-test('POST /api/space returns 503 when no provider is configured', async () => {
-  const saved = {
-    NEXUS_BASE_URL: process.env.NEXUS_BASE_URL,
-    NEXUS_API_KEY: process.env.NEXUS_API_KEY,
-    CLIPROXY_URL: process.env.CLIPROXY_URL,
-    CLIPROXY_API_KEY: process.env.CLIPROXY_API_KEY,
-  };
-  delete process.env.NEXUS_BASE_URL;
-  delete process.env.NEXUS_API_KEY;
-  delete process.env.CLIPROXY_URL;
-  delete process.env.CLIPROXY_API_KEY;
+test('static root sets an HttpOnly strict session cookie and CSP', async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
   try {
-    const { res } = await callApi({
-      method: 'POST',
-      url: '/api/space',
-      body: JSON.stringify({ description: 'A small flat' }),
+    const headers = await new Promise((resolve, reject) => {
+      const req = httpRequest(
+        { host: '127.0.0.1', port, path: '/', method: 'GET', headers: { host: '127.0.0.1:' + port } },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.headers));
+        },
+      );
+      req.on('error', reject);
+      req.end();
     });
-    assert.equal(res.status, 503);
-    assert.match(res.json.error, /not configured/);
+    assert.match(headers['set-cookie'][0], /^fitwright_session=[A-Za-z0-9_-]+; HttpOnly; SameSite=Strict; Path=\/$/);
+    assert.match(
+      headers['content-security-policy'],
+      /^default-src 'self'; script-src 'self' https:\/\/cdn\.jsdelivr\.net 'nonce-[A-Za-z0-9_-]+'; /,
+    );
+    assert.match(headers['content-security-policy'], /frame-ancestors 'none'/);
   } finally {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
+    await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('POST /api/spot refuses non-loopback clients and rejects oversized bodies', async () => {
+  const remote = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: JSON.stringify({ room: defaultRoom(), id: 'x' }),
+    remoteAddress: '192.168.1.20',
+  });
+  assert.equal(remote.res.status, 403);
+  assert.match(remote.res.json.error, /localhost/);
+  const big = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: '{}',
+    headers: { 'content-length': String(9 * 1024 * 1024) },
+  });
+  assert.equal(big.res.status, 413);
+  const bad = await callApi({ method: 'POST', url: '/api/spot', body: '{oops' });
+  assert.equal(bad.res.status, 400);
+});
+

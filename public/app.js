@@ -2,6 +2,7 @@ import { normalizeRoom, roomIssues } from '/src/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
 import { loadConfig } from '/planner/config.js';
+import { initSettings } from '/planner/settings.js';
 import {
   ATTACH_ATTEMPTS,
   ATTACH_MAX_CHARS,
@@ -179,6 +180,13 @@ function renderChips() {
   );
 }
 
+function applyConfig(next) {
+  configured = next;
+  const p = $('prompt');
+  if (p) p.placeholder = configured ? 'Tell Wright what you want in the room…' : 'Power up Wright in Settings';
+  syncComposer();
+}
+
 function syncComposer() {
   const input = $('prompt'),
     sendBtn = $('send'),
@@ -293,27 +301,21 @@ async function sendPrompt(text, image = null) {
   const ctl = new AbortController();
   askController = ctl;
   try {
-    const payload = { room: planner.getRoom(), message, history };
-    if (image) payload.image = image.dataUrl;
     const res = await fetch('/api/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        room: planner.getRoom(),
+        message,
+        history,
+        image: image ? image.dataUrl : null,
+      }),
       signal: ctl.signal,
     });
-    let data = {};
-    try {
-      data = await res.json();
-    } catch (e) {
-      if (e && e.name === 'AbortError') throw e;
-    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
+    if (!data) throw new Error('The server returned an unexpected response.');
     pending.remove();
-    if (!res.ok) {
-      if (image && !attachment) setAttachment(image);
-      restorePrompt(message);
-      pushMessage('error', data.error || `Request failed (${res.status}).`);
-      return;
-    }
     const historyText = message || 'Use the attached image as context.';
     history = [
       ...history,
@@ -345,7 +347,7 @@ async function sendPrompt(text, image = null) {
     pending.remove();
     if (image && !attachment) setAttachment(image);
     restorePrompt(message);
-    pushMessage('error', `Wright could not reach the server: ${e.message}`);
+    pushMessage('error', e && e.message ? e.message : 'Wright could not reach the model service.');
   } finally {
     if (askController === ctl) askController = null;
     sending = false;
@@ -372,14 +374,12 @@ async function init() {
     });
   window.addEventListener('fitwright:room-context', () => resetChat());
   window.addEventListener('wright:open', () => syncRoomLabel());
-  loadConfig().then((cfg) => {
-    configured = cfg.configured;
-    syncComposer();
-    if (!configured) {
-      const p = $('prompt');
-      if (p) p.placeholder = 'Wright is not configured on this server';
-    }
+  initSettings();
+  window.addEventListener('fitwright:config', (e) => {
+    const cfg = (e && e.detail) || {};
+    applyConfig(Boolean(cfg.configured));
   });
+  loadConfig().then((cfg) => applyConfig(Boolean(cfg.configured)));
   syncComposer();
 
   const composer = $('composer');

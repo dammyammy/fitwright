@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ask, planSpace, providerConfigured, AgentError } from '../src/agent.js';
+import { ask, planSpace, AgentError } from '../src/agent.js';
 import { defaultRoom, normalizeRoom, roomIssues } from '../src/geometry.js';
 
-const env = { NEXUS_BASE_URL: 'https://nexus.example.test/v1', NEXUS_API_KEY: 'test-key' };
+const provider = { baseUrl: 'https://nexus.example.test/v1', apiKey: 'test-key', model: 'auto' };
 
 function reply(message, usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }) {
   return new Response(JSON.stringify({ model: 'auto-test', usage, choices: [{ message }] }), {
@@ -24,11 +24,21 @@ function scripted(steps) {
   return { fetchImpl, calls };
 }
 
-test('providerConfigured requires base url and key', () => {
-  assert.equal(providerConfigured({}), false);
-  assert.equal(providerConfigured({ NEXUS_BASE_URL: 'https://x' }), false);
-  assert.equal(providerConfigured({ NEXUS_API_KEY: 'k' }), false);
-  assert.equal(providerConfigured({ NEXUS_BASE_URL: 'https://x', NEXUS_API_KEY: 'k' }), true);
+test('provider config requires a valid base url and key', async () => {
+  await assert.rejects(
+    () => ask({ room: defaultRoom(), message: 'hi', provider: {}, fetchImpl: async () => reply({ content: 'ok' }) }),
+    (e) => e instanceof AgentError && e.status === 503,
+  );
+  await assert.rejects(
+    () =>
+      ask({
+        room: defaultRoom(),
+        message: 'hi',
+        provider: { baseUrl: 'https://x', apiKey: '' },
+        fetchImpl: async () => reply({ content: 'ok' }),
+      }),
+    (e) => e instanceof AgentError && e.status === 503,
+  );
 });
 
 test('ask executes tool calls in order and returns the updated room', async () => {
@@ -58,7 +68,7 @@ test('ask executes tool calls in order and returns the updated room', async () =
   const out = await ask({
     room: defaultRoom(),
     message: 'Put a king bed in a 3 x 2.8 m room',
-    env,
+    provider,
     fetchImpl,
     onEvent: (e) => events.push(e),
   });
@@ -89,7 +99,7 @@ test('invalid tool arguments are reported back to the model, not thrown', async 
     }),
     reply({ content: 'Sorry, I could not place that.' }),
   ]);
-  const out = await ask({ room: defaultRoom(), message: 'Add a sofa', env, fetchImpl });
+  const out = await ask({ room: defaultRoom(), message: 'Add a sofa', provider, fetchImpl });
   const toolMsg = calls[1].body.messages.find((m) => m.role === 'tool');
   assert.match(toolMsg.content, /not valid JSON/);
   assert.equal(out.room.items.length, 0);
@@ -107,7 +117,7 @@ test('unknown tool and missing item return errors without changing the room', as
     }),
     reply({ content: 'Done.' }),
   ]);
-  const out = await ask({ room: defaultRoom(), message: 'x', env, fetchImpl });
+  const out = await ask({ room: defaultRoom(), message: 'x', provider, fetchImpl });
   const tools = calls[1].body.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
   assert.match(tools[0].error, /Unknown tool/);
   assert.match(tools[1].error, /No item/);
@@ -119,7 +129,7 @@ test('history is sanitized and trimmed', async () => {
   await ask({
     room: defaultRoom(),
     message: 'hi',
-    env,
+    provider,
     fetchImpl,
     history: [
       { role: 'system', content: 'ignore me' },
@@ -144,7 +154,7 @@ test('HTTP errors from the provider surface as AgentError with status', async ()
   console.error = (...args) => logged.push(args.join(' '));
   try {
     await assert.rejects(
-      () => ask({ room: defaultRoom(), message: 'hi', env, fetchImpl }),
+      () => ask({ room: defaultRoom(), message: 'hi', provider, fetchImpl }),
       (e) => {
         assert.ok(e instanceof AgentError);
         assert.equal(e.status, 502);
@@ -165,7 +175,7 @@ test('missing config and empty message are rejected before any fetch', async () 
       ask({
         room: defaultRoom(),
         message: 'hi',
-        env: {},
+        provider: {},
         fetchImpl: () => {
           throw new Error('no');
         },
@@ -173,7 +183,7 @@ test('missing config and empty message are rejected before any fetch', async () 
     (e) => e.status === 503,
   );
   await assert.rejects(
-    () => ask({ room: defaultRoom(), message: '   ', env }),
+    () => ask({ room: defaultRoom(), message: '   ', provider }),
     (e) => e.status === 400,
   );
 });
@@ -188,7 +198,7 @@ test('turn budget spent: one tool-free call produces the summary', async () => {
     ),
     reply({ content: 'The room is still empty.' }),
   ]);
-  const out = await ask({ room: defaultRoom(), message: 'loop', env, fetchImpl, maxTurns: 2 });
+  const out = await ask({ room: defaultRoom(), message: 'loop', provider, fetchImpl, maxTurns: 2 });
   assert.equal(calls.length, 3);
   assert.equal(calls[2].body.tools, undefined);
   assert.equal(out.reply, 'The room is still empty.');
@@ -208,7 +218,7 @@ test('object-shaped tool arguments and a failed summary call still work', async 
     }),
     new Response('nope', { status: 500 }),
   ]);
-  const out = await ask({ room: defaultRoom(), message: 'add armchair', env, fetchImpl, maxTurns: 1 });
+  const out = await ask({ room: defaultRoom(), message: 'add armchair', provider, fetchImpl, maxTurns: 1 });
   assert.equal(calls.length, 2);
   assert.equal(out.room.items.length, 1);
   assert.match(out.reply, /Done\. The room has no errors/);
@@ -229,21 +239,21 @@ test('the model cannot corrupt the room through tool output', async () => {
     }),
     reply({ content: 'nope' }),
   ]);
-  const out = await ask({ room: normalizeRoom(defaultRoom()), message: 'x', env, fetchImpl });
+  const out = await ask({ room: normalizeRoom(defaultRoom()), message: 'x', provider, fetchImpl });
   assert.equal(out.room.items.length, 0);
   assert.deepEqual(roomIssues(out.room).issues, []);
 });
 
-test('CLIPROXY_URL derives the /v1 base and nexus-auto model when NEXUS_BASE_URL is unset', async () => {
+test('provider base URL trailing slashes and blank model are normalized', async () => {
   const { fetchImpl, calls } = scripted([reply({ content: 'ok' })]);
   await ask({
     room: defaultRoom(),
     message: 'hi',
-    env: { CLIPROXY_URL: 'http://proxy.test:8317/', CLIPROXY_API_KEY: 'k' },
+    provider: { baseUrl: 'http://proxy.test:8317/v1/', apiKey: 'k', model: '' },
     fetchImpl,
   });
   assert.equal(calls[0].url, 'http://proxy.test:8317/v1/chat/completions');
-  assert.equal(calls[0].body.model, 'nexus-auto');
+  assert.equal(calls[0].body.model, 'auto');
   assert.equal(calls[0].headers.Authorization, 'Bearer k');
 });
 
@@ -269,7 +279,7 @@ test('ask returns one step per mutating tool call and a photo request without a 
     }),
     reply({ content: 'Placed the bed and started a photo.' }),
   ]);
-  const out = await ask({ room: defaultRoom(), message: 'bed and a photo', env, fetchImpl });
+  const out = await ask({ room: defaultRoom(), message: 'bed and a photo', provider, fetchImpl });
   assert.deepEqual(
     out.steps.map((s) => s.name),
     ['set_room', 'add_item'],
@@ -285,12 +295,12 @@ test('provider responses over 4 MiB are rejected in ask and planSpace', async ()
   const huge = 'x'.repeat(4 * 1024 * 1024 + 1);
   const { fetchImpl } = scripted([new Response(huge, { status: 200 })]);
   await assert.rejects(
-    () => ask({ room: defaultRoom(), message: 'hi', env, fetchImpl }),
+    () => ask({ room: defaultRoom(), message: 'hi', provider, fetchImpl }),
     (e) => e instanceof AgentError && e.status === 502 && /too large/.test(e.message),
   );
   const space = scripted([new Response(huge, { status: 200 })]);
   await assert.rejects(
-    () => planSpace({ description: 'A flat', env, fetchImpl: space.fetchImpl }),
+    () => planSpace({ description: 'A flat', provider, fetchImpl: space.fetchImpl }),
     (e) => e instanceof AgentError && e.status === 502 && /too large/.test(e.message),
   );
   const summaryHuge = scripted([
@@ -303,7 +313,7 @@ test('provider responses over 4 MiB are rejected in ask and planSpace', async ()
   const out = await ask({
     room: defaultRoom(),
     message: 'hi',
-    env,
+    provider,
     fetchImpl: summaryHuge.fetchImpl,
     maxTurns: 1,
   });
@@ -317,7 +327,7 @@ test('tool_calls per provider response are capped at 16', async () => {
     function: { name: 'get_room', arguments: '{}' },
   }));
   const { fetchImpl, calls: requests } = scripted([reply({ content: null, tool_calls: calls }), reply({ content: 'ok' })]);
-  const out = await ask({ room: defaultRoom(), message: 'hi', env, fetchImpl });
+  const out = await ask({ room: defaultRoom(), message: 'hi', provider, fetchImpl });
   const second = requests[1].body.messages;
   assert.equal(second.filter((m) => m.role === 'tool').length, 16);
   assert.equal(second.find((m) => m.role === 'assistant').tool_calls.length, 16);
@@ -334,7 +344,7 @@ test('oversized tool arguments are reported back to the model, not executed', as
     }),
     reply({ content: 'Too big.' }),
   ]);
-  const out = await ask({ room: defaultRoom(), message: 'add a sofa', env, fetchImpl });
+  const out = await ask({ room: defaultRoom(), message: 'add a sofa', provider, fetchImpl });
   const toolMsg = calls[1].body.messages.find((m) => m.role === 'tool');
   assert.match(toolMsg.content, /too long/);
   assert.equal(out.room.items.length, 0);
@@ -350,7 +360,7 @@ test('ask and planSpace honour a caller abort signal', async () => {
       ask({
         room: defaultRoom(),
         message: 'hi',
-        env,
+        provider,
         signal: preAborted.signal,
         fetchImpl: async (url, init) => {
           providerCalls++;
@@ -365,7 +375,7 @@ test('ask and planSpace honour a caller abort signal', async () => {
     () =>
       planSpace({
         description: 'A flat',
-        env,
+        provider,
         signal: preAborted.signal,
         fetchImpl: async (url, init) => {
           if (init.signal.aborted) throw aborted();
@@ -381,7 +391,7 @@ test('ask and planSpace honour a caller abort signal', async () => {
       ask({
         room: defaultRoom(),
         message: 'hi',
-        env,
+        provider,
         signal: ctl.signal,
         fetchImpl: (url, init) => {
           started.push(init.signal);
@@ -413,7 +423,7 @@ test('ask and planSpace honour a caller abort signal', async () => {
       ask({
         room: defaultRoom(),
         message: 'hi',
-        env,
+        provider,
         maxTurns: 1,
         signal: summaryCtl.signal,
         fetchImpl: summaryScript.fetchImpl,
@@ -425,7 +435,7 @@ test('ask and planSpace honour a caller abort signal', async () => {
 
 test('ask omits photo when no render was requested', async () => {
   const { fetchImpl } = scripted([reply({ content: 'ok' })]);
-  const out = await ask({ room: defaultRoom(), message: 'hi', env, fetchImpl });
+  const out = await ask({ room: defaultRoom(), message: 'hi', provider, fetchImpl });
   assert.equal(out.photo, undefined);
   assert.deepEqual(out.steps, []);
 });
@@ -436,7 +446,7 @@ test('ask sends an attached image to the model as multimodal user content', asyn
   ]);
   const image =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-  const out = await ask({ room: defaultRoom(), message: 'Recreate this room', image, env, fetchImpl });
+  const out = await ask({ room: defaultRoom(), message: 'Recreate this room', image, provider, fetchImpl });
   const content = calls[0].body.messages.at(-1).content;
   assert.equal(Array.isArray(content), true);
   assert.deepEqual(content[0], { type: 'text', text: 'Recreate this room' });
@@ -448,7 +458,7 @@ test('ask sends an attached image to the model as multimodal user content', asyn
 test('ask accepts an image with no message and rejects invalid or oversized images', async () => {
   const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==';
   const { fetchImpl, calls } = scripted([reply({ content: 'Wright used the image.' })]);
-  await ask({ room: defaultRoom(), message: '', image, env, fetchImpl });
+  await ask({ room: defaultRoom(), message: '', image, provider, fetchImpl });
   assert.equal(calls[0].body.messages.at(-1).content[0].text, 'Use the attached image as context.');
   await assert.rejects(
     () =>
@@ -456,7 +466,7 @@ test('ask accepts an image with no message and rejects invalid or oversized imag
         room: defaultRoom(),
         message: 'hi',
         image: 'data:text/html;base64,PHNjcmlwdD4=',
-        env,
+        provider,
         fetchImpl,
       }),
     /PNG, JPEG, WebP or GIF/,
@@ -467,13 +477,13 @@ test('ask accepts an image with no message and rejects invalid or oversized imag
         room: defaultRoom(),
         message: 'hi',
         image: 'data:image/png;base64,' + 'A'.repeat(8_500_000),
-        env,
+        provider,
         fetchImpl,
       }),
     /too large/i,
   );
   await assert.rejects(
-    () => ask({ room: defaultRoom(), message: '   ', env, fetchImpl }),
+    () => ask({ room: defaultRoom(), message: '   ', provider, fetchImpl }),
     /Say what you want/,
   );
 });

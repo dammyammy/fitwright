@@ -1,11 +1,66 @@
-import { ask, planSpace, providerConfigured, providerModel, AgentError } from './agent.js';
-import { normalizeRoom, defaultRoom, CATALOGUE, findSpot, tvSize } from './geometry.js';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { AgentError } from './errors.js';
+import { normalizeRoom, defaultRoom, findSpot } from './geometry.js';
+import { ask, planSpace } from './agent.js';
+import { testProviderConnection } from './provider.js';
+import {
+  configStatus,
+  getProviderConfig,
+  removeProviderConfig,
+  saveProviderConfig,
+} from './provider-store.js';
 
 const MAX_BODY = 64 * 1024;
+const ASK_BODY_LIMIT = 9 * 1024 * 1024;
+const SESSION_COOKIE = 'fitwright_session';
+const session = randomBytes(32).toString('base64url');
 
-const MAX_ASK_BODY = 8 * 1024 * 1024;
+const CSP_BASE = [
+  "default-src 'self'",
+  "script-src 'self' https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  'font-src https://fonts.gstatic.com',
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+];
 
-export function json(res, status, body) {
+export const CSP = CSP_BASE.join('; ');
+
+export function cspWithNonce(nonce) {
+  return CSP_BASE.map((part) =>
+    part.startsWith('script-src ') ? `${part} 'nonce-${nonce}'` : part,
+  ).join('; ');
+}
+
+export function sessionToken() {
+  return session;
+}
+
+export function sessionCookie() {
+  return `${SESSION_COOKIE}=${session}; HttpOnly; SameSite=Strict; Path=/`;
+}
+
+function cookieValue(req, name) {
+  const raw = String(req.headers.cookie || '');
+  for (const part of raw.split(';')) {
+    const index = part.indexOf('=');
+    if (index === -1) continue;
+    if (part.slice(0, index).trim() === name) return part.slice(index + 1).trim();
+  }
+  return '';
+}
+
+export function hasSession(req) {
+  const got = Buffer.from(cookieValue(req, SESSION_COOKIE));
+  const want = Buffer.from(session);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
+export function json(res, status, body, extraHeaders = {}) {
   const text = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -13,7 +68,8 @@ export function json(res, status, body) {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
-    'Content-Security-Policy': "frame-ancestors 'none'",
+    'Content-Security-Policy': CSP,
+    ...extraHeaders,
   });
   res.end(text);
 }
@@ -92,27 +148,77 @@ export function isJson(req) {
   );
 }
 
-function requestSignal(res) {
-  const ctl = new AbortController();
-  res.once('close', () => {
-    if (!res.writableEnded) ctl.abort();
-  });
-  return ctl.signal;
-}
-
-function gate(req, res) {
+function gate(req, res, options = {}) {
   if (!isLoopback(localAddress(req))) {
-    json(res, 403, { error: 'The AI endpoint is only available on localhost in this build.' });
+    json(res, 403, { error: 'This endpoint is only available on localhost in this build.' });
     return false;
   }
   if (!sameOrigin(req)) {
     json(res, 403, { error: 'Cross-site requests are not allowed.' });
     return false;
   }
-  if (!isJson(req)) {
+  if (options.json !== false && !isJson(req)) {
     json(res, 415, { error: 'Send JSON with Content-Type: application/json.' });
     return false;
   }
+  if (options.session && !hasSession(req)) {
+    json(res, 401, { error: 'Session expired. Reload the page and try again.' });
+    return false;
+  }
+  return true;
+}
+
+async function handleConfig(req, res, url) {
+  if (url.pathname === '/api/config') {
+    if (req.method === 'GET') {
+      if (!gate(req, res, { json: false, session: true })) return true;
+      json(res, 200, await configStatus());
+      return true;
+    }
+    if (req.method === 'POST') {
+      if (!gate(req, res, { session: true })) return true;
+      const body = await readBody(req);
+      json(res, 200, await saveProviderConfig(body));
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      if (!gate(req, res, { session: true })) return true;
+      json(res, 200, await removeProviderConfig());
+      return true;
+    }
+    return false;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/config/test') {
+    if (!gate(req, res, { session: true })) return true;
+    const body = await readBody(req);
+    const resolved = await getProviderConfig();
+    const out = await testProviderConnection(body, { resolved });
+    json(res, 200, out);
+    return true;
+  }
+  return false;
+}
+
+async function handleAsk(req, res) {
+  if (!gate(req, res, { session: true })) return true;
+  const body = await readBody(req, ASK_BODY_LIMIT);
+  const provider = await getProviderConfig();
+  const out = await ask({
+    room: body.room,
+    message: body.message,
+    history: body.history,
+    image: body.image,
+    provider,
+  });
+  json(res, 200, out);
+  return true;
+}
+
+async function handleSpace(req, res) {
+  if (!gate(req, res, { session: true })) return true;
+  const body = await readBody(req);
+  const provider = await getProviderConfig();
+  json(res, 200, await planSpace({ description: body.description, provider }));
   return true;
 }
 
@@ -121,55 +227,8 @@ export async function handleApi(req, res, url) {
     json(res, 403, { error: 'Requests must use the loopback host (127.0.0.1, localhost or [::1]).' });
     return true;
   }
-  if (req.method === 'GET' && url.pathname === '/api/config') {
-    const env = process.env;
-    json(res, 200, {
-      provider: providerConfigured(env) ? 'nexus' : 'none',
-      model: providerModel(env),
-      catalogue: Object.entries(CATALOGUE).map(([type, c]) => ({
-        type,
-        label: c.label,
-        w: c.w,
-        d: c.d,
-        h: c.h,
-        ...(type === 'tv' ? { screen_inches: c.screen_inches } : {}),
-      })),
-      tvSizes: [43, 55, 65, 75, 85].map((inches) => ({ inches, ...tvSize(inches) })),
-    });
-    return true;
-  }
   if (req.method === 'GET' && url.pathname === '/api/health') {
     json(res, 200, { ok: true });
-    return true;
-  }
-  if (req.method === 'POST' && url.pathname === '/api/ask') {
-    if (!gate(req, res)) return true;
-    const signal = requestSignal(res);
-    const body = await readBody(req, MAX_ASK_BODY);
-    const result = await ask({
-      room: body.room,
-      message: body.message,
-      history: body.history,
-      image: body.image,
-      signal,
-    });
-    json(res, 200, {
-      room: result.room,
-      reply: result.reply,
-      trace: result.trace,
-      steps: result.steps || [],
-      ...(result.photo ? { photo: result.photo } : {}),
-      model: result.model,
-      usage: result.usage,
-    });
-    return true;
-  }
-  if (req.method === 'POST' && url.pathname === '/api/space') {
-    if (!gate(req, res)) return true;
-    const signal = requestSignal(res);
-    const body = await readBody(req);
-    const plan = await planSpace({ description: body.description, signal });
-    json(res, 200, plan);
     return true;
   }
   if (req.method === 'POST' && url.pathname === '/api/spot') {
@@ -189,5 +248,10 @@ export async function handleApi(req, res, url) {
     json(res, 200, { found: true, moved: spot.moved, room: normalizeRoom({ ...room, items }) });
     return true;
   }
+  if (url.pathname === '/api/config' || url.pathname === '/api/config/test') {
+    if (await handleConfig(req, res, url)) return true;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/ask') return handleAsk(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/space') return handleSpace(req, res);
   return false;
 }
