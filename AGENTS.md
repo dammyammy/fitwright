@@ -29,8 +29,8 @@ Chat provider: `NEXUS_BASE_URL` + `NEXUS_API_KEY` (or `CLIPROXY_URL` + `CLIPROXY
 - `src/chat-core.js` — pure browser/test helpers.
 - `public/index.html`, `public/app.js`, `public/styles.css` — shell UI.
 - `public/planner3d.js` — planner entry.
-- `public/planner/` — 18 modules: `palettes`, `bridge`, `dom`, `mesh-util`, `room-geo`, `state`, `builders`, `stage`, `items`, `selection`, `views`, `busy`, `interact`, `ui`, `actions`, `photo`, `wright`, `wizard`.
-- `tests/` — `node:test` suites: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants. 87 tests.
+- `public/planner/` — 19 modules: `config`, `palettes`, `bridge`, `dom`, `mesh-util`, `room-geo`, `state`, `builders`, `stage`, `items`, `selection`, `views`, `busy`, `interact`, `ui`, `actions`, `photo`, `wright`, `wizard`.
+- `tests/` — `node:test` suites: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants. 89 tests.
 - `media/` — all screenshots, videos and the visual board: `media/screenshot.png`, `media/screenshots/`, `media/videos/`, `media/planner-board.html`.
 
 ## Invariants
