@@ -5,6 +5,8 @@ import {
   MAX_ROOMS,
   cleanSpaceName,
   cleanRoomName,
+  uniqueRoomName,
+  spaceFileSlug,
   isFitRoom,
   normalizeSpace,
   normalizePlan,
@@ -92,6 +94,22 @@ test('clean names trim control characters and respect limits', () => {
   assert.equal(cleanSpaceName(''), 'My space');
   assert.equal(cleanRoomName('', 'Kitchen'), 'Kitchen');
   assert.equal(cleanRoomName('x'.repeat(80)).length, 40);
+});
+
+test('uniqueRoomName avoids duplicates without empty loops', () => {
+  assert.equal(uniqueRoomName('Living room', ['Kitchen']), 'Living room');
+  assert.equal(uniqueRoomName('Living room', ['Living room']), 'Living room 2');
+  assert.equal(uniqueRoomName('Living room', ['Living room', 'Living room 2']), 'Living room 3');
+  assert.equal(uniqueRoomName('living room', ['Living Room']), 'living room 2');
+  assert.equal(uniqueRoomName('', []), 'Room');
+  assert.ok(uniqueRoomName('x'.repeat(40), ['x'.repeat(40)]).length <= 40);
+});
+
+test('spaceFileSlug turns a space name into a safe filename stem', () => {
+  assert.equal(spaceFileSlug('My space'), 'my-space');
+  assert.equal(spaceFileSlug('  Flat 2 — Main/Bedroom!  '), 'flat-2-main-bedroom');
+  assert.equal(spaceFileSlug(''), 'my-space');
+  assert.equal(spaceFileSlug('***'), 'space');
 });
 
 test('normalizePlan falls back to empty template, rounds dimensions and defaults rooms', () => {

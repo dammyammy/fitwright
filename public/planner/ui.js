@@ -57,6 +57,8 @@ import {
   toUnit,
   unitLabel,
   updateUndo,
+  roomIssueCounts,
+  MAX_ROOMS,
 } from './state.js';
 import { wallName, roomArea, paintOf } from './room-geo.js';
 import { dimLines, dims, LOCK_ICON, members, isLocked, computeDims, refreshSelColor } from './selection.js';
@@ -104,11 +106,24 @@ export function renderRoomMenu() {
   const label = $('#spaceNameLabel');
   if (label) label.textContent = store.spaceName;
   const only = store.rooms.length <= 1;
+  const counts = roomIssueCounts();
+  const flagged = counts.filter((n) => n > 0).length;
+  const summary = $('#spaceSummary');
+  if (summary) {
+    summary.hidden = store.rooms.length <= 1;
+    summary.textContent = flagged
+      ? `${flagged} of ${store.rooms.length} rooms ${flagged === 1 ? 'has' : 'have'} something to fix`
+      : `${store.rooms.length} rooms · all clear`;
+    summary.classList.toggle('bad', !!flagged);
+  }
   list.innerHTML = store.rooms
-    .map(
-      (r, i) =>
-        `<div class="room-row"><button class="room-item" type="button" role="menuitemradio" aria-checked="${i === store.current}" data-room-index="${i}"><span>${esc(r.name)}</span><small class="mono">${fmt(r.w)} × ${fmt(r.l)}</small></button><button class="room-del" type="button" data-room-remove="${i}" aria-label="Remove ${esc(r.name)}" title="${only ? 'A space keeps at least one room' : 'Remove room'}"${only ? ' disabled' : ''}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>`,
-    )
+    .map((r, i) => {
+      const n = counts[i] || 0;
+      const badge = n
+        ? `<i class="dot room-dot" title="${n} ${n === 1 ? 'thing' : 'things'} to fix" aria-label="${n} to fix"></i>`
+        : '';
+      return `<div class="room-row"><button class="room-item" type="button" role="menuitemradio" aria-checked="${i === store.current}" data-room-index="${i}"><span>${badge}${esc(r.name)}</span><small class="mono">${fmt(r.w)} × ${fmt(r.l)}</small></button><button class="room-dup" type="button" data-room-dup="${i}" aria-label="Duplicate ${esc(r.name)}" title="${store.rooms.length >= MAX_ROOMS ? `A space holds up to ${MAX_ROOMS} rooms` : 'Duplicate room'}"${store.rooms.length >= MAX_ROOMS ? ' disabled' : ''}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1.4"/><path d="M3 10.5V3.5A1.5 1.5 0 014.5 2h6"/></svg></button><button class="room-del" type="button" data-room-remove="${i}" aria-label="Remove ${esc(r.name)}" title="${only ? 'A space keeps at least one room' : 'Remove room'}"${only ? ' disabled' : ''}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>`;
+    })
     .join('');
 }
 function areaText(r) {

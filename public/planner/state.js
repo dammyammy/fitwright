@@ -1,8 +1,15 @@
 import { defaultRoom } from '../../src/geometry.js';
-import { normalizeSpace, cleanSpaceName, cleanRoomName, planToSpace, MAX_ROOMS } from '../../src/space.js';
+import {
+  normalizeSpace,
+  cleanSpaceName,
+  cleanRoomName,
+  uniqueRoomName,
+  planToSpace,
+  MAX_ROOMS,
+} from '../../src/space.js';
 import { templateRoom, templateById } from '../../src/templates.js';
 import { fromFit, toFit as toFitRoom } from './bridge.js';
-import { formatLength } from '../../src/plan-core.js';
+import { checkRoom, formatLength } from '../../src/plan-core.js';
 import { $ } from './dom.js';
 
 export const hooks = {};
@@ -90,6 +97,10 @@ export function setSpace(space) {
   store.current = norm.current;
   store.fresh = false;
   S.selectedId = null;
+  if (typeof hooks.roomContextChanged === 'function') hooks.roomContextChanged();
+}
+export function roomIssueCounts() {
+  return store.rooms.map((r) => checkRoom(r, store.unit).problems.length);
 }
 
 export function applyPlan(plan) {
@@ -103,6 +114,7 @@ export function switchRoom(index) {
   S.selectedId = null;
   save();
   hooks.rebuildAll();
+  if (typeof hooks.roomContextChanged === 'function') hooks.roomContextChanged();
   return true;
 }
 
@@ -117,6 +129,7 @@ export function addRoom(templateId = 'empty', name = '', size = {}) {
   S.selectedId = null;
   save();
   hooks.rebuildAll();
+  if (typeof hooks.roomContextChanged === 'function') hooks.roomContextChanged();
   return store.current;
 }
 
@@ -130,7 +143,21 @@ export function removeRoom(index = store.current) {
   S.selectedId = null;
   save();
   hooks.rebuildAll();
+  if (typeof hooks.roomContextChanged === 'function') hooks.roomContextChanged();
   return true;
+}
+export function duplicateRoom(index = store.current) {
+  if (store.rooms.length >= MAX_ROOMS || !store.rooms[index]) return -1;
+  checkpoint();
+  const src = store.rooms[index];
+  const name = uniqueRoomName(src.name, store.rooms.map((r) => r.name));
+  store.rooms.splice(index + 1, 0, { ...src, name });
+  store.current = index + 1;
+  S.selectedId = null;
+  save();
+  hooks.rebuildAll();
+  if (typeof hooks.roomContextChanged === 'function') hooks.roomContextChanged();
+  return store.current;
 }
 
 export function renameRoom(index, name) {

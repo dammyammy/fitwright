@@ -20,7 +20,7 @@ import {
   sentenceLabel as lbl,
 } from '../../src/plan-core.js';
 import { FIT_TO_DEC, uid, makeFitItem, mk } from './bridge.js';
-import { normalizeSpace, isFitRoom } from '../../src/space.js';
+import { normalizeSpace, isFitRoom, spaceFileSlug } from '../../src/space.js';
 import { floorPattern } from './palettes.js';
 import { CATALOG } from './builders.js';
 import { FIT_CATALOGUE } from './bridge.js';
@@ -41,6 +41,7 @@ import {
   fromUnit,
   switchRoom,
   removeRoom,
+  duplicateRoom,
   setSpace,
   spaceToFile,
   setSpaceName,
@@ -931,7 +932,7 @@ $('#saveFileBtn').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(space, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'fitwright-space.json';
+  a.download = `fitwright-${spaceFileSlug(space.name)}.json`;
   document.body.append(a);
   a.click();
   a.remove();
@@ -977,6 +978,18 @@ $('#roomMenu').addEventListener('click', (e) => {
       goView(S.view, 0);
       closeMenus();
       toast(`Removed ${name}`, UNDO);
+    }
+    return;
+  }
+  const dup = e.target.closest('[data-room-dup]');
+  if (dup) {
+    e.stopPropagation();
+    const i = Number(dup.dataset.roomDup);
+    const idx = duplicateRoom(i);
+    if (idx >= 0) {
+      goView(S.view, 0);
+      closeMenus();
+      toast(`Duplicated as ${store.rooms[idx].name}`, UNDO);
     }
     return;
   }

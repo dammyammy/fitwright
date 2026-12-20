@@ -19,5 +19,6 @@ All 3200×1800 at 2× DPR unless noted. Originals also live in the browser artif
 | `13-mobile-messenger.png` | Mobile (390×844): Wright messenger open with a prompt and reply |
 | `14-dark-mode.png` | Dark mode across panels, messenger, and room |
 | `15-wright-persona-fitwright.png` | Wright persona sheet in Fitwright's design tokens (6 states); editable source `15-wright-persona-fitwright.svg` |
+| `16-spaces-two-rooms.png` | Multi-room space: three rooms in the space menu, active room in 3D, floor-lamp chat reply and space summary |
 
 Hero image for the README is `../screenshot.png` (1600×900 capture of the six-piece All clear turn).

@@ -44,6 +44,7 @@
   <div class="menu-wrap room-switch"><button class="room-btn" id="roomBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="roomMenu"><span id="roomBtnName">My room</span></button>
     <div class="menu start" id="roomMenu" role="menu" hidden>
       <div class="menu-label" id="spaceNameLabel">My space</div>
+      <div class="room-summary" id="spaceSummary" hidden></div>
       <div id="roomList" role="group" aria-label="Rooms"></div>
       <hr>
       <button id="addRoomBtn" role="menuitem">Add a room…</button>
@@ -125,7 +126,8 @@
     <section class="messenger" id="messenger" hidden role="dialog" aria-label="Wright messenger" data-wright="ready">
       <header class="msg-head">
         <span class="msg-orb" aria-hidden="true"></span>
-        <div class="msg-id"><b>Wright</b><span class="msg-state" id="wrightState">Ready</span></div>
+        <div class="msg-id"><div class="msg-title"><b>Wright</b><span class="msg-room" id="wrightRoom"></span></div><span class="msg-state" id="wrightState">Ready</span></div>
+        <button class="msg-reset" id="chatReset" type="button" title="Clear this conversation and start fresh in the active room">New chat</button>
         <button class="msg-close" id="messengerClose" type="button" aria-label="Close messenger"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </header>
       <div class="checks" id="checks" hidden>
@@ -135,6 +137,8 @@
       <div class="messages" id="messages" aria-live="polite">
         <div class="msg assistant"><p>I'm Wright. I plan the room — describe your room and what you want in it, and I place the pieces with tools. The geometry engine measures every overlap, walkway, door swing and TV viewing distance, and I show what it found right here.</p></div>
       </div>
+      <div class="chips" id="chips" hidden></div>
+      <p class="chat-offline" id="chatOffline" hidden>Wright's chat is not configured on this server. Set <code>NEXUS_BASE_URL</code> and <code>NEXUS_API_KEY</code> to enable it; the planner and templates work without it.</p>
       <form class="composer" id="composer">
         <div class="attach-row" id="attachRow" hidden>
           <img class="attach-thumb" id="attachThumb" alt="Attached image preview">
@@ -190,7 +194,8 @@
     </div>
     <div id="wizardDescribePane" hidden>
       <label class="field wide" for="wizardDesc"><span>Describe the space and its rooms</span><textarea id="wizardDesc" rows="4" maxlength="600" placeholder="A two-bedroom flat: a bright living room with a sofa and TV, a main bedroom with a double bed, and a small home office."></textarea></label>
-      <p class="muted small">Wright picks templates and room names; you can change every room afterwards.</p>
+      <p class="muted small" id="wizardDescribeNote">Wright picks templates and room names; you can change every room afterwards.</p>
+      <p class="wizard-error" id="wizardOffline" hidden>Space planning is not configured on this server. Pick a template instead, or set <code>NEXUS_BASE_URL</code> and <code>NEXUS_API_KEY</code>.</p>
     </div>
     <div class="wizard-fields">
       <label class="field wide" id="wizardSpaceNameField" for="wizardSpaceName"><span>Space name</span><input id="wizardSpaceName" maxlength="60" placeholder="My space"></label>

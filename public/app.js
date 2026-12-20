@@ -1,6 +1,7 @@
 import { normalizeRoom, roomIssues } from '/src/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
+import { loadConfig } from '/planner/config.js';
 import {
   ATTACH_ATTEMPTS,
   ATTACH_MAX_CHARS,
@@ -11,11 +12,18 @@ import {
 } from '/src/chat-core.js';
 
 const $ = (id) => document.getElementById(id);
+const PROMPTS = [
+  'Add a sofa, a coffee table in front of it, a TV on a stand and a plant in the corner',
+  'Turn this room into a home office with a desk, a chair and a bookshelf',
+  'Fit a double bed, two nightstands and a wardrobe without blocking the door',
+];
 let planner = null;
 let history = [];
 let sending = false;
 let lastAsk = null;
 let attachment = null;
+let configured = true;
+let greeting = null;
 
 function loadImage(file) {
   if (typeof createImageBitmap === 'function') return createImageBitmap(file);
@@ -138,6 +146,59 @@ function renderVerdict() {
   }
 }
 
+function syncRoomLabel() {
+  const label = $('wrightRoom');
+  if (label) label.textContent = ($('roomBtnName') && $('roomBtnName').textContent.trim()) || '';
+}
+
+function renderChips() {
+  const box = $('chips');
+  if (!box) return;
+  const show = configured && !sending && history.length === 0;
+  box.hidden = !show;
+  if (!show) {
+    box.replaceChildren();
+    return;
+  }
+  box.replaceChildren(
+    ...PROMPTS.map((text) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip-btn';
+      b.textContent = text;
+      b.addEventListener('click', () => {
+        const input = $('prompt');
+        if (!input || sending) return;
+        input.value = text;
+        const form = $('composer');
+        if (form) form.requestSubmit();
+      });
+      return b;
+    }),
+  );
+}
+
+function syncComposer() {
+  const input = $('prompt'),
+    sendBtn = $('send'),
+    offline = $('chatOffline');
+  if (input) input.disabled = !configured;
+  if (sendBtn) sendBtn.disabled = !configured || sending;
+  if (offline) offline.hidden = configured;
+  renderChips();
+}
+
+function resetChat() {
+  history = [];
+  lastAsk = null;
+  const box = $('messages');
+  if (box && greeting) box.replaceChildren(greeting.cloneNode(true));
+  setAttachment(null);
+  syncRoomLabel();
+  syncComposer();
+  scrollMessages();
+}
+
 function scrollMessages() {
   const box = $('messages');
   if (box)
@@ -206,13 +267,12 @@ function traceDetails(trace) {
 }
 
 async function sendPrompt(text, image = null) {
-  if (sending) return;
+  if (sending || !configured) return;
   const message = text.trim();
   if (!message && !image) return;
   sending = true;
   wrightBusy('ai', true);
-  const sendBtn = $('send');
-  if (sendBtn) sendBtn.disabled = true;
+  syncComposer();
   pushMessage('user', message, null, image);
   const pending = pushMessage('assistant', 'Planning…');
   pending.classList.add('thinking');
@@ -268,7 +328,7 @@ async function sendPrompt(text, image = null) {
   } finally {
     sending = false;
     wrightBusy('ai', false);
-    if (sendBtn) sendBtn.disabled = false;
+    syncComposer();
     const prompt = $('prompt');
     if (prompt && !$('messenger').hidden) prompt.focus();
   }
@@ -278,6 +338,27 @@ async function init() {
   planner = await waitForPlanner();
   planner.onRoomChange(() => renderVerdict());
   renderVerdict();
+  const box = $('messages');
+  if (box && box.firstElementChild) greeting = box.firstElementChild.cloneNode(true);
+  syncRoomLabel();
+  const resetBtn = $('chatReset');
+  if (resetBtn)
+    resetBtn.addEventListener('click', () => {
+      resetChat();
+      const p = $('prompt');
+      if (p && configured && !$('messenger').hidden) p.focus();
+    });
+  window.addEventListener('fitwright:room-context', () => resetChat());
+  window.addEventListener('wright:open', () => syncRoomLabel());
+  loadConfig().then((cfg) => {
+    configured = cfg.configured;
+    syncComposer();
+    if (!configured) {
+      const p = $('prompt');
+      if (p) p.placeholder = 'Wright is not configured on this server';
+    }
+  });
+  syncComposer();
 
   const composer = $('composer');
   if (composer)

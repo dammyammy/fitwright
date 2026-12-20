@@ -1,12 +1,14 @@
 import { esc } from './dom.js';
-import { S, store, hooks, checkpoint, applyPlan, addRoom, MAX_ROOMS } from './state.js';
+import { S, store, hooks, checkpoint, applyPlan, addRoom, MAX_ROOMS, UNDO } from './state.js';
 import { ROOM_TEMPLATES, templateById } from '/src/templates.js';
 import { goView } from './views.js';
+import { loadConfig } from './config.js';
 
 let mode = 'new';
 let source = 'template';
 let selected = 'living';
 let busy = false;
+let configured = true;
 
 function el(id) {
   return document.getElementById(id);
@@ -49,6 +51,9 @@ function syncPanes() {
   el('wizardGo').disabled = busy;
   el('wizardRoomName').placeholder = templateLabel(selected);
   el('wizardRoomName').disabled = describe;
+  const offline = el('wizardOffline');
+  if (offline) offline.hidden = !(describe && !configured);
+  if (describe && !configured) el('wizardGo').disabled = true;
   document.querySelectorAll('#wizardMode [data-wmode]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.wmode === source));
   });
@@ -100,6 +105,10 @@ async function describeSpace() {
     return;
   }
   const typedName = el('wizardSpaceName').value.trim();
+  if (!configured) {
+    showError('Space planning is not configured on this server. Pick a template instead.');
+    return;
+  }
   busy = true;
   showError('');
   syncPanes();
@@ -131,7 +140,7 @@ async function describeSpace() {
     goView(S.view, 0);
     busy = false;
     closeWizard();
-    hooks.toast(`Built the space with ${store.rooms.length} room${store.rooms.length === 1 ? '' : 's'}`);
+    hooks.toast(`Built the space with ${store.rooms.length} room${store.rooms.length === 1 ? '' : 's'}`, UNDO);
   } catch (err) {
     busy = false;
     showError(err && err.message ? err.message : 'Something went wrong.');
@@ -154,7 +163,7 @@ function submit() {
     }
     goView(S.view, 0);
     closeWizard();
-    hooks.toast(`Added ${store.rooms[store.current].name}`);
+    hooks.toast(`Added ${store.rooms[store.current].name}`, UNDO);
     return;
   }
   const spaceName = el('wizardSpaceName').value.trim();
@@ -167,7 +176,7 @@ function submit() {
   hooks.rebuildAll();
   goView(S.view, 0);
   closeWizard();
-  hooks.toast(`Started ${store.spaceName} with ${store.rooms[0].name}`);
+  hooks.toast(`Started ${store.spaceName} with ${store.rooms[0].name}`, UNDO);
 }
 
 function initWizard() {
@@ -196,6 +205,11 @@ function initWizard() {
     if (e.target === dlg) closeWizard();
   });
   dlg.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !busy) {
+      e.preventDefault();
+      closeWizard();
+      return;
+    }
     if (e.key === 'Enter' && e.target && e.target.id === 'wizardDesc' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       submit();
@@ -203,6 +217,10 @@ function initWizard() {
   });
   renderTemplates();
   syncPanes();
+  loadConfig().then((cfg) => {
+    configured = cfg.configured;
+    if (dlg.open) syncPanes();
+  });
 }
 
 initWizard();

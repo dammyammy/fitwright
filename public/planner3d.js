@@ -56,6 +56,7 @@ Object.assign(hooks, {
   exitPhoto,
   photoFrame,
   saved: wrightSaved,
+  roomContextChanged: () => window.dispatchEvent(new CustomEvent('fitwright:room-context')),
 });
 setRugAO(AO.rug);
 initControls(onDown);

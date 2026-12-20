@@ -21,6 +21,28 @@ export function cleanRoomName(v, fallback = 'Room') {
   return cleanText(v, 40) || fallback;
 }
 
+export function uniqueRoomName(name, names = []) {
+  const base = cleanRoomName(name, 'Room');
+  const taken = new Set((Array.isArray(names) ? names : []).map((n) => cleanText(n, 40).toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${base} ${n}`.slice(0, 40).trim();
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+  return base;
+}
+
+export function spaceFileSlug(name) {
+  const slug = cleanSpaceName(name)
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+  return slug || 'space';
+}
+
 export function isFitRoom(raw) {
   return !!raw && typeof raw === 'object' && !Array.isArray(raw.rooms) && ('width' in raw || 'items' in raw);
 }
