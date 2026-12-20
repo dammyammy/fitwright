@@ -2,6 +2,14 @@
 import { normalizeRoom, roomIssues } from '/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
+import {
+  ATTACH_ATTEMPTS,
+  ATTACH_MAX_CHARS,
+  checkImageFile,
+  encodeStep,
+  fitScale,
+  verdictCopy,
+} from '/chat-core.js';
 
 const $ = (id) => document.getElementById(id);
 let planner = null;
@@ -12,9 +20,7 @@ let attachment = null;
 
 /* ---------- image attachments ----------
    Photos are downscaled in the browser before upload: the server caps an attachment at 6 MB and the
-   model only needs enough detail to read the room. Longest side 1568 px, JPEG, stepping quality down if needed. */
-const ATTACH_MAX_SIDE = 1568;
-const ATTACH_MAX_CHARS = 4_500_000;
+   model only needs enough detail to read the room. Limits and encode plan live in chat-core.js. */
 
 function loadImage(file) {
   if (typeof createImageBitmap === 'function') return createImageBitmap(file);
@@ -34,30 +40,26 @@ function loadImage(file) {
 }
 
 async function encodeAttachment(file) {
-  if (!file || !/^image\//.test(file.type || ''))
-    throw new Error('Choose an image file (PNG, JPEG, WebP or GIF).');
-  if (file.size > 25 * 1024 * 1024) throw new Error('That image is over 25 MB. Use a smaller one.');
+  checkImageFile(file);
   const bitmap = await loadImage(file);
   const w0 = bitmap.width || bitmap.naturalWidth,
     h0 = bitmap.height || bitmap.naturalHeight;
-  if (!w0 || !h0) throw new Error('That image could not be read.');
-  let scale = Math.min(1, ATTACH_MAX_SIDE / Math.max(w0, h0));
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const w = Math.max(1, Math.round(w0 * scale)),
-      h = Math.max(1, Math.round(h0 * scale));
+  let scale = fitScale(w0, h0);
+  for (let attempt = 0; attempt < ATTACH_ATTEMPTS; attempt++) {
+    const step = encodeStep(w0, h0, attempt, scale);
     const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = step.width;
+    canvas.height = step.height;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.86 - attempt * 0.1);
+    ctx.fillRect(0, 0, step.width, step.height);
+    ctx.drawImage(bitmap, 0, 0, step.width, step.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', step.quality);
     if (dataUrl.length <= ATTACH_MAX_CHARS) {
       if (bitmap.close) bitmap.close();
-      return { dataUrl, name: file.name || 'image', width: w, height: h };
+      return { dataUrl, name: file.name || 'image', width: step.width, height: step.height };
     }
-    scale *= 0.7;
+    scale = step.nextScale;
   }
   if (bitmap.close) bitmap.close();
   throw new Error('That image is too large to attach. Try a smaller one.');
@@ -96,24 +98,6 @@ function waitForPlanner() {
 }
 
 /* ---------- geometry verdict ---------- */
-
-function verdictCopy(issues) {
-  const errors = issues.filter((i) => i.level === 'error');
-  const warnings = issues.filter((i) => i.level === 'warning');
-  if (errors.length)
-    return {
-      cls: 'v-no',
-      badge: 'Doesn’t fit',
-      text: `${errors.length} problem${errors.length === 1 ? '' : 's'} blocks this layout.`,
-    };
-  if (warnings.length)
-    return {
-      cls: 'v-trade',
-      badge: 'Fits, with trade-offs',
-      text: `${warnings.length} thing${warnings.length === 1 ? '' : 's'} to watch.`,
-    };
-  return { cls: 'v-fits', badge: 'All clear', text: 'No overlaps, blocked doors or tight walkways.' };
-}
 
 function renderVerdict() {
   if (!planner) return;

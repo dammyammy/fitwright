@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Readable } from 'node:stream';
+import { handleApi, isLoopback, json, localAddress, readBody } from '../routes.js';
+import { AgentError } from '../agent.js';
+import { defaultRoom } from '../geometry.js';
+
+function mockReq({
+  method = 'GET',
+  url = '/api/health',
+  body = '',
+  remoteAddress = '127.0.0.1',
+  headers = {},
+} = {}) {
+  const req = Readable.from(body === '' ? [] : [Buffer.from(body)]);
+  req.method = method;
+  req.url = url;
+  req.headers = { ...headers };
+  if (body !== '' && !('content-length' in req.headers))
+    req.headers['content-length'] = String(Buffer.byteLength(body));
+  req.socket = { remoteAddress };
+  return req;
+}
+
+function mockRes() {
+  return {
+    status: 0,
+    headers: null,
+    body: '',
+    writeHead(status, headers) {
+      this.status = status;
+      this.headers = headers;
+    },
+    end(text) {
+      this.body = text;
+    },
+    get json() {
+      return JSON.parse(this.body);
+    },
+  };
+}
+
+// Mirrors server.mjs: AgentError becomes a JSON error response.
+async function callApi(options) {
+  const req = mockReq(options);
+  const res = mockRes();
+  const url = new URL(options.url || '/api/health', 'http://127.0.0.1');
+  try {
+    const handled = await handleApi(req, res, url);
+    return { handled, res };
+  } catch (e) {
+    if (e instanceof AgentError) {
+      json(res, e.status, { error: e.message });
+      return { handled: true, res };
+    }
+    throw e;
+  }
+}
+
+test('isLoopback and localAddress recognise local clients only', () => {
+  assert.equal(isLoopback('127.0.0.1'), true);
+  assert.equal(isLoopback('::1'), true);
+  assert.equal(isLoopback('localhost'), true);
+  assert.equal(isLoopback('10.0.0.2'), false);
+  assert.equal(isLoopback(''), false);
+  assert.equal(localAddress({ socket: { remoteAddress: '::ffff:127.0.0.1' } }), '127.0.0.1');
+  assert.equal(localAddress({ socket: {} }), '');
+});
+
+test('readBody rejects oversized and invalid JSON bodies', async () => {
+  await assert.rejects(
+    readBody(mockReq({ method: 'POST', body: '{}', headers: { 'content-length': '999999' } }), 10),
+    (e) => e instanceof AgentError && e.status === 413,
+  );
+  await assert.rejects(
+    readBody(mockReq({ method: 'POST', body: '{not json' })),
+    (e) => e instanceof AgentError && e.status === 400 && /not valid JSON/.test(e.message),
+  );
+  assert.deepEqual(await readBody(mockReq({ method: 'POST', body: '{"a":1}' })), { a: 1 });
+  assert.deepEqual(await readBody(mockReq({ method: 'POST', body: '' })), {});
+});
+
+test('json sets no-store and nosniff headers', () => {
+  const res = mockRes();
+  json(res, 200, { ok: true });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+  assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
+  assert.deepEqual(res.json, { ok: true });
+});
+
+test('GET /api/health returns ok', async () => {
+  const { handled, res } = await callApi({ url: '/api/health' });
+  assert.equal(handled, true);
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.json, { ok: true });
+});
+
+test('GET /api/config lists the catalogue and TV sizes', async () => {
+  const { handled, res } = await callApi({ url: '/api/config' });
+  assert.equal(handled, true);
+  assert.equal(res.status, 200);
+  const body = res.json;
+  assert.ok(body.provider === 'nexus' || body.provider === 'none');
+  assert.equal(typeof body.model, 'string');
+  assert.ok(body.catalogue.some((c) => c.type === 'sofa'));
+  assert.ok(
+    body.catalogue.every(
+      (c) => c.label && c.d > 0 && (c.type === 'tv' ? c.screen_inches > 0 : c.w > 0 && c.h > 0),
+    ),
+  );
+  assert.ok(body.tvSizes.some((t) => t.inches === 55 && t.w > 0));
+});
+
+test('POST /api/ask refuses non-loopback clients with 403 before reading the body', async () => {
+  const { handled, res } = await callApi({
+    method: 'POST',
+    url: '/api/ask',
+    body: '{"message":"hi"}',
+    remoteAddress: '192.168.1.20',
+  });
+  assert.equal(handled, true);
+  assert.equal(res.status, 403);
+  assert.match(res.json.error, /localhost/);
+});
+
+test('POST /api/ask rejects oversized bodies with 413 and bad JSON with 400', async () => {
+  const big = await callApi({
+    method: 'POST',
+    url: '/api/ask',
+    body: '{}',
+    headers: { 'content-length': String(9 * 1024 * 1024) },
+  });
+  assert.equal(big.res.status, 413);
+  assert.match(big.res.json.error, /too large/);
+
+  const bad = await callApi({ method: 'POST', url: '/api/ask', body: '{oops' });
+  assert.equal(bad.res.status, 400);
+  assert.match(bad.res.json.error, /not valid JSON/);
+});
+
+test('POST /api/spot returns 404 for an unknown item and moves a known one', async () => {
+  const room = defaultRoom();
+  const missing = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: JSON.stringify({ room, id: 'no-such-item' }),
+  });
+  assert.equal(missing.handled, true);
+  assert.equal(missing.res.status, 404);
+  assert.match(missing.res.json.error, /No item/);
+
+  room.items.push({
+    id: 'sofa1',
+    type: 'sofa',
+    x: 100,
+    y: 100,
+    w: 200,
+    d: 90,
+    h: 85,
+    rot: 0,
+    color: '#8d9091',
+  });
+  const found = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: JSON.stringify({ room, id: 'sofa1' }),
+  });
+  assert.equal(found.res.status, 200);
+  assert.equal(found.res.json.found, true);
+  assert.ok(found.res.json.room.items.some((i) => i.id === 'sofa1'));
+});
+
+test('unknown API paths fall through to the caller', async () => {
+  const { handled } = await callApi({ url: '/api/nope' });
+  assert.equal(handled, false);
+  const wrongMethod = await callApi({ method: 'GET', url: '/api/ask' });
+  assert.equal(wrongMethod.handled, false);
+});

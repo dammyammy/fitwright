@@ -14,6 +14,7 @@ const publicFiles = {
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
   '/geometry.js': ['geometry.js', 'text/javascript; charset=utf-8'],
+  '/chat-core.js': ['chat-core.js', 'text/javascript; charset=utf-8'],
   '/plan-core.js': ['plan-core.js', 'text/javascript; charset=utf-8'],
   '/planner3d.js': ['public/planner3d.js', 'text/javascript; charset=utf-8'],
   '/planner/palettes.js': ['public/planner/palettes.js', 'text/javascript; charset=utf-8'],

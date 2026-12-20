@@ -1,6 +1,14 @@
 // Conversion between Fitwright's room format (geometry.js: cm from the back-left corner, catalogue types)
 // and the 3D planner's room format (plan-core.js: metres from the room centre, planner types).
 // Pure ES module: no DOM, no three.js, so node tests can exercise the round trip.
+//
+// Contract. The two geometry modules coexist on purpose: geometry.js is the rooms-file model the server
+// and tools.js speak (cm, back-left origin, Fitwright catalogue), while plan-core.js is the planner's
+// internal model (metres, centre origin, placement rules and fit messages). Every conversion between them
+// goes through fromFit/toFit here; nothing else should translate units or origins. geometry.js's roomIssues
+// is the verdict for /api/ask, tools.js and the messenger badge (Fitwright-format rooms only); the planner's
+// live checks panel runs plan-core.js's checkRoom on the internal room. The two must agree on rules.
+// Changing either catalogue or unit convention means updating FIT_TYPE_ROWS and the tests in bridge.test.mjs.
 import { CATALOG_SPECS, makeItem, cm, along, wallByKey, settleRoom, personSize } from '../../plan-core.js';
 import { normalizeRoom, CATALOGUE as FIT_CATALOGUE } from '../../geometry.js';
 export { FIT_CATALOGUE };
