@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Fitwright">
-  <rect width="64" height="64" rx="14" fill="#1d2733"/>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M14 46V18h36v28" stroke="#f4f1ea" stroke-width="4"/>
-    <path d="M14 46h6M34 46h16" stroke="#f4f1ea" stroke-width="4"/>
-    <path d="M34 46V28" stroke="#f4f1ea" stroke-width="3"/>
-    <path d="M34 28a18 18 0 0 0-14 18" stroke="#e0653a" stroke-width="3" stroke-dasharray="4 4"/>
+  <rect width="64" height="64" rx="4" fill="#0b5fff"/>
+  <g fill="none" stroke-linecap="square" stroke-linejoin="miter" stroke="#ffffff">
+    <path d="M14 46V18h36v28" stroke-width="4"/>
+    <path d="M14 46h6M34 46h16" stroke-width="4"/>
+    <path d="M34 46V28" stroke-width="3"/>
+    <path d="M34 28a18 18 0 0 0-14 18" stroke-width="3" stroke-dasharray="4 4"/>
   </g>
 </svg>

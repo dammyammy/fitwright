@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Fitwright — will it fit? Ask, and check.</title>
 <meta name="description" content="Fitwright is a chat-driven floor-plan fit checker. Describe your room and the piece you want; Wright places it with tools and deterministic geometry checks every gap, door swing and TV distance.">
-<meta name="theme-color" content="#1d2733">
+<meta name="theme-color" content="#111820">
 <meta property="og:title" content="Fitwright — will it fit? Ask, and check.">
 <meta property="og:description" content="Chat-driven floor-plan fit checks. The model proposes; the geometry decides.">
 <meta property="og:type" content="website">
@@ -14,7 +14,7 @@
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Public+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/styles.css">
 <script type="importmap">
 { "imports": {
@@ -36,12 +36,25 @@
     "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/postprocessing/Pass.js": "sha384-927X5fcqlqKPsXZV1w3tv5BZx797OXX3D/TDJk0FHwJd12z58B5aqS77g5LZoprI"
 } }
 </script>
-
 </head>
 <body>
 <header class="top">
-  <div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="room" d="M7 23V9h18v14"/><path class="room" d="M7 23h3M17 23h8"/><path class="leaf" d="M17 23v-9"/><path class="arc" d="M17 14a9 9 0 0 0-7 9"/></g></svg>Fitwright<span class="tagline">Will it fit? Ask, and check.</span></div>
-  <div class="menu-wrap room-switch"><button class="room-btn" id="roomBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="roomMenu"><span id="roomBtnName">My room</span></button>
+  <div class="brand">
+    <svg class="mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32"/>
+      <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+        <path class="room" d="M8 24V11h16v13"/>
+        <path class="room" d="M8 24h3.5M20.5 24H24"/>
+        <path class="dim" d="M8 7h16M8 4.5v5M24 4.5v5"/>
+        <path class="leaf" d="M16 24v-8"/>
+        <path class="arc" d="M16 16a8 8 0 0 0-6.5 8"/>
+      </g>
+    </svg>
+    <span class="wordmark">Fitwright</span>
+    <span class="tagline">Will it fit? Ask, and check.</span>
+  </div>
+  <div class="menu-wrap room-switch">
+    <button class="room-btn" id="roomBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="roomMenu"><span class="room-tag">Room</span><span id="roomBtnName">My room</span><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
     <div class="menu start" id="roomMenu" role="menu" hidden>
       <div class="menu-label" id="spaceNameLabel">My space</div>
       <div class="room-summary" id="spaceSummary" hidden></div>
@@ -58,30 +71,41 @@
   <div class="actions-top">
     <div class="seg undo-redo" role="group" aria-label="Undo and redo">
       <button id="undoBtn" disabled title="Undo (⌘/Ctrl Z)" aria-label="Undo"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 3L2 6l3 3"/><path d="M2 6h7a4 4 0 010 8H6"/></svg></button>
-      <button id="redoBtn" disabled title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 3l3 3-3 3"/><path d="M14 6H7a4 4 0 000 8h3"/></svg></button></div>
+      <button id="redoBtn" disabled title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 3l3 3-3 3"/><path d="M14 6H7a4 4 0 000 8h3"/></svg></button>
+    </div>
     <div class="seg sm" role="group" aria-label="Units"><button data-unit="cm" aria-pressed="true">cm</button><button data-unit="in" aria-pressed="false">in</button></div>
   </div>
 </header>
 
 <main class="app">
-  <aside class="left"><button class="grabber" type="button" data-grab aria-label="Make the panel taller or shorter"></button><button class="sheet-close" type="button" data-sheet-close aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-    <section class="panel"><div class="panel-head"><h3>Add to the room</h3><span class="muted small">Tap to place</span></div>
+  <aside class="left">
+    <button class="grabber" type="button" data-grab aria-label="Make the panel taller or shorter"></button>
+    <button class="sheet-close" type="button" data-sheet-close aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    <section class="panel panel-add">
+      <div class="panel-head"><h3>Add to the room</h3><span class="muted small">Tap to place</span></div>
       <label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><input id="catSearch" type="search" placeholder="Search: sofa, rug, lamp…" aria-label="Search things to add" autocomplete="off"></label>
-      <div id="catalog" style="display:flex;flex-direction:column;gap:12px"></div></section>
-    <section class="panel"><div class="panel-head"><h3>In this room</h3><span class="chip mono" id="itemCount"></span></div><ul class="items" id="itemList"></ul></section>
-    <section class="panel tips"><details open><summary>Spacing rules of thumb</summary>
-      <ul style="margin-top:10px">
-        <li><b>Walkways:</b> keep 90 cm (36″) for main paths, 60 cm (24″) at the very least.</li>
-        <li><b>Sofa to coffee table:</b> 40–45 cm (16–18″), close enough to reach a cup.</li>
-        <li><b>Coffee table length:</b> about two-thirds of the sofa’s length.</li>
-        <li><b>Rug size:</b> big enough that at least the front legs of every seat rest on it.</li>
-        <li><b>TV distance:</b> sit roughly 1.5–2.5× the screen diagonal away. A 55″ TV suits 2.1–3.5 m, a 75″ 2.9–4.8 m, a 100″ 3.8–6.4 m.</li>
-        <li><b>Wall-mounted TV:</b> put the centre of the screen about 105–110 cm (42″) off the floor, roughly eye level when seated.</li>
-        <li><b>Beds:</b> 60 cm (24″) beside each side you get in from.</li>
-        <li><b>Dining:</b> 90 cm (36″) from the table edge to a wall so chairs can slide out.</li>
-        <li><b>Doors:</b> keep the swing clear. The planner flags anything inside it.</li>
-        <li><b>Recliners:</b> leave about 50 cm in front for the footrests and 10–30 cm behind (less for wall-hugger models).</li>
-      </ul></details></section>
+      <div id="catalog"></div>
+    </section>
+    <section class="panel panel-list">
+      <div class="panel-head"><h3>In this room</h3><span class="chip mono" id="itemCount"></span></div>
+      <ul class="items" id="itemList"></ul>
+    </section>
+    <section class="panel panel-tips tips">
+      <details open><summary>Spacing rules of thumb</summary>
+        <ul>
+          <li><b>Walkways:</b> keep 90 cm (36″) for main paths, 60 cm (24″) at the very least.</li>
+          <li><b>Sofa to coffee table:</b> 40–45 cm (16–18″), close enough to reach a cup.</li>
+          <li><b>Coffee table length:</b> about two-thirds of the sofa’s length.</li>
+          <li><b>Rug size:</b> big enough that at least the front legs of every seat rest on it.</li>
+          <li><b>TV distance:</b> sit roughly 1.5–2.5× the screen diagonal away. A 55″ TV suits 2.1–3.5 m, a 75″ 2.9–4.8 m, a 100″ 3.8–6.4 m.</li>
+          <li><b>Wall-mounted TV:</b> put the centre of the screen about 105–110 cm (42″) off the floor, roughly eye level when seated.</li>
+          <li><b>Beds:</b> 60 cm (24″) beside each side you get in from.</li>
+          <li><b>Dining:</b> 90 cm (36″) from the table edge to a wall so chairs can slide out.</li>
+          <li><b>Doors:</b> keep the swing clear. The planner flags anything inside it.</li>
+          <li><b>Recliners:</b> leave about 50 cm in front for the footrests and 10–30 cm behind (less for wall-hugger models).</li>
+        </ul>
+      </details>
+    </section>
   </aside>
 
   <section class="stage" id="stage">
@@ -100,7 +124,7 @@
           <button id="snapBtn" role="menuitemcheckbox" aria-pressed="true"></button>
         </div></div>
       <button class="btn" id="photoBtn" aria-pressed="false" title="Render a photo-quality picture of this view"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 5h2.5L6 3h4l1.5 2H14v8H2z"/><circle cx="8" cy="9" r="2.5"/></svg>Photo</button>
-      <button class="btn" id="previewBtn" aria-pressed="false" title="Expand the room to fill the window"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5L7 9"/></svg><span class="lbl">Preview</span></button>
+      <button class="btn" id="previewBtn" aria-pressed="false" title="Expand the room to fill the window"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5L7 9"/></svg><span class="lbl">Preview</span></button>
     </div>
     <div class="hud bl"><div class="wright" id="wright" data-wright="ready" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="messenger" aria-label="Wright — open the messenger" title="Wright — open the messenger">
       <svg class="w-mark" viewBox="-130 -92 260 184" focusable="false">
@@ -128,7 +152,7 @@
         <span class="msg-orb" aria-hidden="true"></span>
         <div class="msg-id"><div class="msg-title"><b>Wright</b><span class="msg-room" id="wrightRoom"></span></div><span class="msg-state" id="wrightState">Ready</span></div>
         <button class="msg-reset" id="chatReset" type="button" title="Clear this conversation and start fresh in the active room">New chat</button>
-        <button class="msg-close" id="messengerClose" type="button" aria-label="Close messenger"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+        <button class="msg-close" id="messengerClose" type="button" aria-label="Close messenger"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </header>
       <div class="checks" id="checks" hidden>
         <div class="checks-head"><div><b id="checksTitle">To fix</b><br><small>Pick one to see it in the room.</small></div></div>
@@ -143,11 +167,11 @@
         <div class="attach-row" id="attachRow" hidden>
           <img class="attach-thumb" id="attachThumb" alt="Attached image preview">
           <span class="attach-name" id="attachName"></span>
-          <button class="attach-remove" id="attachRemove" type="button" aria-label="Remove attached image"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          <button class="attach-remove" id="attachRemove" type="button" aria-label="Remove attached image"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
         <div class="composer-row">
           <input id="attachInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-          <button class="attach-btn" id="attachBtn" type="button" aria-label="Attach an image" title="Attach an image (photo, plan or screenshot)" aria-controls="attachInput"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4.5L5.6 9.4a1.6 1.6 0 002.3 2.3l5.2-5.2a3 3 0 00-4.2-4.2L3.3 7.9a4.4 4.4 0 006.2 6.2l4.4-4.4"/></svg></button>
+          <button class="attach-btn" id="attachBtn" type="button" aria-label="Attach an image" title="Attach an image (photo, plan or screenshot)" aria-controls="attachInput"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M10.5 4.5L5.6 9.4a1.6 1.6 0 002.3 2.3l5.2-5.2a3 3 0 00-4.2-4.2L3.3 7.9a4.4 4.4 0 006.2 6.2l4.4-4.4"/></svg></button>
           <label class="sr-only" for="prompt">Message</label>
           <textarea id="prompt" rows="2" placeholder="Tell Wright what you want in the room…" maxlength="2000"></textarea>
           <button id="send" type="submit">Send</button>
@@ -163,15 +187,20 @@
       <button type="button" data-sb="del" class="sb-del" title="Remove (Delete)" aria-label="Remove"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg></button></div>
   </section>
 
-  <aside class="right"><button class="grabber" type="button" data-grab aria-label="Make the panel taller or shorter"></button><button class="sheet-close" type="button" data-sheet-close aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-    <section class="panel" id="verdictPanel" aria-live="polite"><div class="panel-head"><div><div class="eyebrow">Geometry verdict</div><h3>Measured, not guessed</h3></div></div>
+  <aside class="right">
+    <button class="grabber" type="button" data-grab aria-label="Make the panel taller or shorter"></button>
+    <button class="sheet-close" type="button" data-sheet-close aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    <section class="panel panel-verdict" id="verdictPanel" aria-live="polite">
+      <div class="panel-head"><div><div class="eyebrow">Geometry verdict</div><h3>Measured, not guessed</h3></div></div>
       <div class="verdict" id="verdict"><b id="verdict-badge">—</b><span id="verdict-text"></span></div>
-      <div class="issues" id="issues"></div></section>
-    <section class="panel" id="inspector"></section>
-    <section class="panel" id="roomPanel" hidden></section></aside>
+      <div class="issues" id="issues"></div>
+    </section>
+    <section class="panel panel-inspector" id="inspector"></section>
+    <section class="panel panel-room" id="roomPanel" hidden></section>
+  </aside>
 </main>
 <nav class="tabbar" id="tabbar" aria-label="Planner">
-  <button type="button" data-tab="add"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6.5v7M6.5 10h7"/></svg>Add</button>
+  <button type="button" data-tab="add"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="14" height="14"/><path d="M10 6.5v7M6.5 10h7"/></svg>Add</button>
   <button type="button" data-tab="room"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8.5L10 4l7 4.5V16H3z"/><path d="M8 16v-4h4v4"/></svg>Room</button>
   <button type="button" data-tab="list"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2.5 4h2l1.8 8.2h8.4L16.8 6.5H5.6"/><circle cx="8" cy="15.6" r="1.1"/><circle cx="14.2" cy="15.6" r="1.1"/></svg>List</button>
   <button type="button" data-tab="checks"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M6.8 10.2l2.2 2.2 4.2-4.6"/></svg><span id="tabChecks">All clear</span></button>
@@ -182,7 +211,7 @@
   <div class="wizard-card">
     <header class="wizard-head">
       <div><div class="eyebrow" id="wizardKicker">New space</div><h2 id="wizardTitle">Plan your space</h2></div>
-      <button class="msg-close" id="wizardClose" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      <button class="msg-close" id="wizardClose" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </header>
     <p class="wizard-lede" id="wizardLede"></p>
     <div class="seg sm wizard-mode" id="wizardMode" role="group" aria-label="How to start">
