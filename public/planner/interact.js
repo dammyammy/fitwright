@@ -120,14 +120,17 @@ canvas.addEventListener('pointermove', (e) => {
       nx = Math.round(nx / s) * s;
       nz = Math.round(nz / s) * s;
     }
+    const px = it.x,
+      pz = it.z;
     moveTogether(room(), it, nx - it.x, nz - it.z);
+    if (it.x === px && it.z === pz) return;
     members(it).forEach((m) => placeMesh(m, { shadows: false }));
     if (it.type === 'door' || it.type === 'window' || it.type === 'opening') {
       buildWalls();
       room()
         .items.filter((i) => !i.opaque && isWall(i))
         .forEach((m) => placeMesh(m, { shadows: false }));
-    } else if (!isWall(it)) drawAO();
+    }
     computeWarnings();
     computeDims();
     refreshSelColor();
@@ -152,6 +155,7 @@ function pickWall() {
 function endDrag(e) {
   if (S.drag) {
     if (S.drag.moved) {
+      drawAO();
       flushShadows();
       renderItemList();
       updateChip();

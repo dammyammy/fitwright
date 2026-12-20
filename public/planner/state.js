@@ -1,4 +1,4 @@
-import { defaultRoom } from '../../src/geometry.js';
+import { defaultRoom, roomIssues } from '../../src/geometry.js';
 import {
   normalizeSpace,
   cleanSpaceName,
@@ -9,7 +9,7 @@ import {
 } from '../../src/space.js';
 import { templateRoom, templateById } from '../../src/templates.js';
 import { fromFit, toFit as toFitRoom } from './bridge.js';
-import { checkRoom, formatLength } from '../../src/plan-core.js';
+import { formatLength } from '../../src/plan-core.js';
 import { $ } from './dom.js';
 
 export const hooks = {};
@@ -100,7 +100,14 @@ export function setSpace(space) {
   if (typeof hooks.roomContextChanged === 'function') hooks.roomContextChanged();
 }
 export function roomIssueCounts() {
-  return store.rooms.map((r) => checkRoom(r, store.unit).problems.length);
+  return store.rooms.map((r) => roomIssues(toFitRoom(r)).issues.length);
+}
+export function issueSummary(problems) {
+  const n = problems.length;
+  if (!n) return 'All clear';
+  const errors = problems.filter((p) => p.level === 'error').length;
+  if (errors) return `${errors} ${errors === 1 ? 'problem' : 'problems'} to fix`;
+  return `${n} ${n === 1 ? 'thing' : 'things'} to watch`;
 }
 
 export function applyPlan(plan) {

@@ -20,6 +20,7 @@ import {
   sideOf,
   assessItem,
   fitSpotText,
+  measureGaps,
   localRect,
   parts,
   refitRoomRugs,
@@ -58,6 +59,7 @@ import {
   unitLabel,
   updateUndo,
   roomIssueCounts,
+  issueSummary,
   MAX_ROOMS,
 } from './state.js';
 import { wallName, roomArea, paintOf } from './room-geo.js';
@@ -112,7 +114,7 @@ export function renderRoomMenu() {
   if (summary) {
     summary.hidden = store.rooms.length <= 1;
     summary.textContent = flagged
-      ? `${flagged} of ${store.rooms.length} rooms ${flagged === 1 ? 'has' : 'have'} something to fix`
+      ? `${flagged} of ${store.rooms.length} rooms ${flagged === 1 ? 'has' : 'have'} something to watch`
       : `${store.rooms.length} rooms · all clear`;
     summary.classList.toggle('bad', !!flagged);
   }
@@ -120,7 +122,7 @@ export function renderRoomMenu() {
     .map((r, i) => {
       const n = counts[i] || 0;
       const badge = n
-        ? `<i class="dot room-dot" title="${n} ${n === 1 ? 'thing' : 'things'} to fix" aria-label="${n} to fix"></i>`
+        ? `<i class="dot room-dot" title="${n} ${n === 1 ? 'thing' : 'things'} to watch" aria-label="${n} to watch"></i>`
         : '';
       return `<div class="room-row"><button class="room-item" type="button" role="menuitemradio" aria-checked="${i === store.current}" data-room-index="${i}"><span>${badge}${esc(r.name)}</span><small class="mono">${fmt(r.w)} × ${fmt(r.l)}</small></button><button class="room-dup" type="button" data-room-dup="${i}" aria-label="Duplicate ${esc(r.name)}" title="${store.rooms.length >= MAX_ROOMS ? `A space holds up to ${MAX_ROOMS} rooms` : 'Duplicate room'}"${store.rooms.length >= MAX_ROOMS ? ' disabled' : ''}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1.4"/><path d="M3 10.5V3.5A1.5 1.5 0 014.5 2h6"/></svg></button><button class="room-del" type="button" data-room-remove="${i}" aria-label="Remove ${esc(r.name)}" title="${only ? 'A space keeps at least one room' : 'Remove room'}"${only ? ' disabled' : ''}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>`;
     })
@@ -384,28 +386,28 @@ export function updateChip() {
     n = S.problems.length,
     b = $('#checksBtn');
   $('#roomChip').textContent = `${fmt(r.w)} × ${fmt(r.l)} · ${areaText(r)}`;
-  b.textContent = n ? `${n} ${n === 1 ? 'thing' : 'things'} to fix` : 'All clear';
+  b.textContent = issueSummary(S.problems);
   b.classList.toggle('bad', !!n);
   b.setAttribute('aria-disabled', String(!n));
-  b.title = n ? 'See what to fix' : 'No clashes, blocked doors, windows or walkways';
+  b.title = n ? 'See what needs a look' : 'No clashes, blocked doors, windows or walkways';
   const tc = $('#tabChecks');
   if (tc) {
-    tc.textContent = n ? `${n} to fix` : 'All clear';
+    tc.textContent = n ? String(n) : 'All clear';
     tc.parentElement.classList.toggle('bad', !!n);
   }
   wrightRoom();
   if (n && !$('#checks').hidden) renderChecks();
 }
 
-function fitCtx() {
-  return { warnings: S.warnings, levels: S.levels, dims, unit: store.unit };
+function fitCtx(it) {
+  return { warnings: S.warnings, levels: S.levels, dims: measureGaps(room(), it), unit: store.unit };
 }
 function assess(it) {
-  return assessItem(room(), it, fitCtx());
+  return assessItem(room(), it, fitCtx(it));
 }
 
 export function fitSpotMessage(it, turned) {
-  return fitSpotText(room(), it, turned, fitCtx());
+  return fitSpotText(room(), it, turned, fitCtx(it));
 }
 function verdictHtml(it) {
   const a = assess(it),
@@ -414,8 +416,7 @@ function verdictHtml(it) {
     <div class="v-acts">${a.v === 'no' ? '<button type="button" class="btn sm" data-act="fitspot">Find a spot where it fits</button>' : ''}${it.link ? `<a class="btn sm primary" href="${esc(it.link)}" target="_blank" rel="noopener">Buy it</a>` : ''}</div></div>`;
 }
 export function renderChecks() {
-  const n = S.problems.length;
-  $('#checksTitle').textContent = `${n} ${n === 1 ? 'thing' : 'things'} to fix`;
+  $('#checksTitle').textContent = issueSummary(S.problems);
   $('#checksList').innerHTML = S.problems
     .map((q) => {
       const it = getItem(q.ids[0]);
@@ -659,7 +660,7 @@ export function updateClearance() {
     : !isWall(it)
       ? verdictHtml(it)
       : w.length
-        ? `<div class="warn"><b>${w.length === 1 ? '1 thing' : w.length + ' things'} to fix</b>${w
+        ? `<div class="warn"><b>${w.length === 1 ? '1 thing' : w.length + ' things'} to watch</b>${w
             .map(esc)
             .map((s) => `<span>${s}</span>`)
             .join('')}</div>`
@@ -721,8 +722,8 @@ export function renderWalls() {
   invalidate();
   document
     .querySelectorAll('[data-walls]')
-    .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.walls === S.wallMode)));
-  $('#snapBtn').setAttribute('aria-pressed', String(S.snapOn));
+    .forEach((b) => b.setAttribute('aria-checked', String(b.dataset.walls === S.wallMode)));
+  $('#snapBtn').setAttribute('aria-checked', String(S.snapOn));
 }
 export function rebuildAll() {
   S.delConfirm = false;

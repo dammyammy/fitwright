@@ -22,7 +22,7 @@ const selBox = new T.Box3(),
   tmpBox = new T.Box3();
 export const selColor = () => lin(cssVar((S.warnings[S.selectedId] || []).length ? '--warn' : '--accent'));
 export function updateSelHelper() {
-  groupFeet.splice(0).forEach((o) => {
+  groupFeet.forEach((o) => {
     o.visible = false;
   });
   if (selHelper) selHelper.visible = false;
@@ -59,6 +59,12 @@ export function updateSelHelper() {
     }
   }
   const gm = groupMembers(room(), it).filter((m) => m !== it);
+  while (groupFeet.length > gm.length) {
+    const extra = groupFeet.pop();
+    scene.remove(extra);
+    extra.geometry.dispose();
+    extra.material.dispose();
+  }
   while (groupFeet.length < gm.length) {
     const foot = new T.LineLoop(
       new T.BufferGeometry().setFromPoints([
@@ -313,10 +319,23 @@ export function select(id) {
 
 export const phone = matchMedia('(max-width: 700px), (orientation: landscape) and (max-height: 500px)');
 export function setSheet(name, detent) {
+  const prev = document.body.dataset.sheet || '';
+  const active = document.activeElement;
   document.body.dataset.sheet = name || '';
   document.body.dataset.detent = detent || 'peek';
   const msg = document.getElementById('messenger');
   if (name && msg && !msg.hidden) window.dispatchEvent(new CustomEvent('wright:close'));
+  if (phone.matches) {
+    if (name && name !== prev) {
+      const sheet =
+        name === 'add' || name === 'list' ? document.querySelector('.left') : document.querySelector('.right');
+      const close = sheet && sheet.querySelector('[data-sheet-close]');
+      if (close) close.focus({ preventScroll: true });
+    } else if (!name && prev && active && active.closest('.left,.right')) {
+      const tab = document.querySelector(`#tabbar [data-tab="${prev === 'piece' ? 'room' : prev}"]`);
+      if (tab) tab.focus({ preventScroll: true });
+    }
+  }
   document
     .querySelectorAll('#tabbar [data-tab]')
     .forEach((b) =>

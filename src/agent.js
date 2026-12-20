@@ -63,7 +63,9 @@ function normalizeImage(image) {
   if (image === undefined || image === null || image === '') return null;
   if (typeof image !== 'string' || !IMAGE_DATA_URL.test(image))
     throw new AgentError('Attached image must be a PNG, JPEG, WebP or GIF data URL.', 400);
-  if (image.length > MAX_IMAGE_BYTES) throw new AgentError('Attached image is too large.', 413);
+  const b64 = image.slice(image.indexOf(',') + 1);
+  if (Math.floor((b64.length * 3) / 4) > MAX_IMAGE_BYTES)
+    throw new AgentError('Attached image is too large.', 413);
   return image;
 }
 
@@ -169,7 +171,8 @@ export async function ask({
         signal: AbortSignal.timeout(remaining),
       });
     } catch (e) {
-      throw new AgentError(`Wright could not reach the model endpoint: ${e.message}`, 502);
+      console.error('[agent] model request failed:', e.message);
+      throw new AgentError('Wright could not reach the model service. Try again.', 502);
     }
     const text = await res.text();
     if (!res.ok) {
@@ -179,7 +182,8 @@ export async function ask({
       } catch {
 
       }
-      throw new AgentError(`The model request failed (${res.status}): ${detail}`, 502);
+      console.error('[agent] provider error', res.status, detail);
+      throw new AgentError('The model request failed. Try again.', 502);
     }
     let data;
     try {
@@ -316,7 +320,8 @@ export async function planSpace({
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
-    throw new AgentError(`Wright could not reach the model endpoint: ${e.message}`, 502);
+    console.error('[agent] model request failed:', e.message);
+    throw new AgentError('Wright could not reach the model service. Try again.', 502);
   }
   const raw = await res.text();
   if (!res.ok) {
@@ -326,7 +331,8 @@ export async function planSpace({
     } catch {
 
     }
-    throw new AgentError(`The model request failed (${res.status}): ${detail}`, 502);
+    console.error('[agent] provider error', res.status, detail);
+    throw new AgentError('The model request failed. Try again.', 502);
   }
   let data;
   try {

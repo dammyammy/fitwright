@@ -11,6 +11,9 @@ export function json(res, status, body) {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "frame-ancestors 'none'",
   });
   res.end(text);
 }
@@ -37,6 +40,40 @@ export function localAddress(req) {
 }
 export const isLoopback = (addr) => addr === '127.0.0.1' || addr === '::1' || addr === 'localhost';
 
+export function sameOrigin(req) {
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (site && site !== 'same-origin' && site !== 'none') return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === String(req.headers.host || '').toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+export function isJson(req) {
+  return String(req.headers['content-type'] || '')
+    .toLowerCase()
+    .startsWith('application/json');
+}
+
+function gate(req, res) {
+  if (!isLoopback(localAddress(req))) {
+    json(res, 403, { error: 'The AI endpoint is only available on localhost in this build.' });
+    return false;
+  }
+  if (!sameOrigin(req)) {
+    json(res, 403, { error: 'Cross-site requests are not allowed.' });
+    return false;
+  }
+  if (!isJson(req)) {
+    json(res, 415, { error: 'Send JSON with Content-Type: application/json.' });
+    return false;
+  }
+  return true;
+}
+
 export async function handleApi(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/config') {
     const env = process.env;
@@ -60,10 +97,7 @@ export async function handleApi(req, res, url) {
     return true;
   }
   if (req.method === 'POST' && url.pathname === '/api/ask') {
-    if (!isLoopback(localAddress(req))) {
-      json(res, 403, { error: 'The AI endpoint is only available on localhost in this build.' });
-      return true;
-    }
+    if (!gate(req, res)) return true;
     const body = await readBody(req, MAX_ASK_BODY);
     const result = await ask({
       room: body.room,
@@ -83,16 +117,14 @@ export async function handleApi(req, res, url) {
     return true;
   }
   if (req.method === 'POST' && url.pathname === '/api/space') {
-    if (!isLoopback(localAddress(req))) {
-      json(res, 403, { error: 'The AI endpoint is only available on localhost in this build.' });
-      return true;
-    }
+    if (!gate(req, res)) return true;
     const body = await readBody(req);
     const plan = await planSpace({ description: body.description });
     json(res, 200, plan);
     return true;
   }
   if (req.method === 'POST' && url.pathname === '/api/spot') {
+    if (!gate(req, res)) return true;
     const body = await readBody(req);
     const room = normalizeRoom(body.room && typeof body.room === 'object' ? body.room : defaultRoom());
     if (!room.items.some((i) => i.id === body.id)) {

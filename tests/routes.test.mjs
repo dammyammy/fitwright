@@ -18,6 +18,8 @@ function mockReq({
   req.headers = { ...headers };
   if (body !== '' && !('content-length' in req.headers))
     req.headers['content-length'] = String(Buffer.byteLength(body));
+  if (body !== '' && !('content-type' in req.headers))
+    req.headers['content-type'] = 'application/json';
   req.socket = { remoteAddress };
   return req;
 }
@@ -85,7 +87,60 @@ test('json sets no-store and nosniff headers', () => {
   assert.equal(res.status, 200);
   assert.equal(res.headers['Cache-Control'], 'no-store');
   assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
+  assert.equal(res.headers['X-Frame-Options'], 'DENY');
+  assert.equal(res.headers['Referrer-Policy'], 'no-referrer');
+  assert.equal(res.headers['Content-Security-Policy'], "frame-ancestors 'none'");
   assert.deepEqual(res.json, { ok: true });
+});
+
+test('POST routes reject cross-site, cross-origin and non-JSON requests', async () => {
+  const room = defaultRoom();
+  const spotBody = JSON.stringify({ room, id: 'x' });
+  const crossSite = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { 'sec-fetch-site': 'cross-site' },
+  });
+  assert.equal(crossSite.res.status, 403);
+  assert.match(crossSite.res.json.error, /Cross-site/);
+
+  const crossOrigin = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { host: '127.0.0.1:8114', origin: 'http://evil.test' },
+  });
+  assert.equal(crossOrigin.res.status, 403);
+
+  const sameOrigin = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { host: '127.0.0.1:8114', origin: 'http://127.0.0.1:8114', 'sec-fetch-site': 'same-origin' },
+  });
+  assert.equal(sameOrigin.res.status, 404);
+
+  const plain = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    headers: { 'content-type': 'text/plain' },
+  });
+  assert.equal(plain.res.status, 415);
+  assert.match(plain.res.json.error, /application\/json/);
+
+  const missingType = await callApi({ method: 'POST', url: '/api/ask', body: '' });
+  assert.equal(missingType.res.status, 415);
+
+  const spotRemote = await callApi({
+    method: 'POST',
+    url: '/api/spot',
+    body: spotBody,
+    remoteAddress: '10.0.0.9',
+  });
+  assert.equal(spotRemote.res.status, 403);
+  assert.match(spotRemote.res.json.error, /localhost/);
 });
 
 test('GET /api/health returns ok', async () => {

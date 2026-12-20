@@ -52,6 +52,9 @@ const server = createServer(async (req, res) => {
         'Content-Type': type,
         'Cache-Control': 'no-cache',
         'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "frame-ancestors 'none'",
       });
       res.end(body);
       return;

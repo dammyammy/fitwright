@@ -1,5 +1,5 @@
 import { $ } from './dom.js';
-import { S, hooks } from './state.js';
+import { S, hooks, issueSummary } from './state.js';
 
 const HOST = () => $('#wright'),
   TICKS = { saved: 900, comparing: 440 };
@@ -24,11 +24,7 @@ function render(state) {
     c = $('#checks'),
     l = $('#wrightState');
   if (m) m.dataset.wright = state;
-  if (l)
-    l.textContent =
-      state === 'ask'
-        ? `${S.problems.length} ${S.problems.length === 1 ? 'thing' : 'things'} to fix`
-        : LABELS[state] || 'Ready';
+  if (l) l.textContent = state === 'ask' ? issueSummary(S.problems) : LABELS[state] || 'Ready';
   const show = ask && !!m && !m.hidden;
   if (c) c.hidden = !show;
   if (show) hooks.renderChecks?.();
@@ -89,7 +85,12 @@ export function openMessenger() {
   if (t) t.setAttribute('aria-pressed', 'true');
   refresh();
   const p = $('#prompt');
-  if (p && matchMedia('(min-width:701px)').matches) p.focus();
+  if (matchMedia('(min-width:701px)').matches) {
+    if (p) p.focus();
+  } else {
+    const c = m.querySelector('#messengerClose');
+    if (c) c.focus({ preventScroll: true });
+  }
 }
 export function closeMessenger() {
   const m = $('#messenger');
@@ -99,7 +100,13 @@ export function closeMessenger() {
   const h = HOST();
   if (h) {
     h.setAttribute('aria-expanded', 'false');
-    if (hadFocus) h.focus();
+    if (hadFocus) {
+      const tab = matchMedia('(min-width:701px)').matches
+        ? null
+        : $('#tabbar [data-tab="chat"]');
+      if (tab) tab.focus({ preventScroll: true });
+      else h.focus();
+    }
   }
   const b = $('#checksBtn');
   if (b) b.setAttribute('aria-expanded', 'false');

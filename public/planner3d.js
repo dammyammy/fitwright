@@ -9,7 +9,6 @@ import {
   room,
   getItem,
   checkpoint,
-  save,
   setRoomChange,
   switchRoom,
   addRoom,
@@ -203,7 +202,6 @@ window.__fitwrightPlanner = {
     S.selectedId = null;
     rebuildAll();
     goView(S.view, 0);
-    save();
   },
   setDecRoom(r) {
     checkpoint();
@@ -213,7 +211,6 @@ window.__fitwrightPlanner = {
     S.selectedId = null;
     rebuildAll();
     goView(S.view, 0);
-    save();
   },
   onRoomChange(fn) {
     setRoomChange(fn);

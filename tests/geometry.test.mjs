@@ -11,6 +11,8 @@ import {
   tvSize,
   doorCells,
 } from '../src/geometry.js';
+import { checkRoom } from '../src/plan-core.js';
+import { fromFit } from '../public/planner/bridge.js';
 
 const codes = (room) => roomIssues(room).issues.map((i) => i.code);
 const add = (room, type, x, y, extra = {}) => {
@@ -112,6 +114,74 @@ test('a piece in the door swing is an error', () => {
   const issue = roomIssues(room).issues.find((i) => i.code === 'door_swing');
   assert.ok(issue);
   assert.equal(issue.level, 'error');
+});
+
+test('a floor lamp beside the sofa is a walkway warning, not a door swing, in both engines', () => {
+  const room = normalizeRoom({
+    width: 420,
+    depth: 360,
+    height: 240,
+    door: { wall: 'south', offset: 40, width: 85, swing: 'in', hinge: 'low' },
+    items: [
+      { id: 'i1', type: 'tv_stand', x: 210, y: 25, rotation: 0 },
+      { id: 'i2', type: 'tv', x: 210, y: 25, rotation: 0, screen_inches: 65 },
+      { id: 'i3', type: 'sofa', x: 250, y: 315, rotation: 180 },
+      { id: 'i4', type: 'coffee', x: 250, y: 210, rotation: 0 },
+      { id: 'i5', type: 'rug', x: 210, y: 180, rotation: 0, w: 340, d: 280, room_border: 40 },
+      { id: 'i6', type: 'plant', x: 390, y: 30, rotation: 0 },
+      { id: 'i7', type: 'floor_lamp', x: 128, y: 292, rotation: 0, w: 35, d: 35, h: 160 },
+    ],
+  });
+  const issues = roomIssues(room).issues;
+  assert.deepEqual(
+    issues.map((i) => [i.level, i.code, i.items]),
+    [['warning', 'walkway', ['i3', 'i7']]],
+  );
+  const core = checkRoom(fromFit(room), 'cm');
+  assert.deepEqual(core.problems, []);
+  const blocked = normalizeRoom({
+    ...room,
+    items: [...room.items, { id: 'st', type: 'side_table', x: 65, y: 330, rotation: 0 }],
+  });
+  assert.ok(
+    roomIssues(blocked).issues.some((i) => i.code === 'door_swing' && i.items.includes('st')),
+  );
+  assert.ok(
+    checkRoom(fromFit(blocked), 'cm').problems.some(
+      (p) => p.code === 'door_swing' && p.ids.includes('st'),
+    ),
+  );
+});
+
+test('people never block a door swing', () => {
+  const room = normalizeRoom({
+    width: 420,
+    depth: 360,
+    door: { wall: 'south', offset: 40, width: 85, swing: 'in', hinge: 'low' },
+    items: [{ id: 'p', type: 'man', x: 60, y: 330, rotation: 0 }],
+  });
+  assert.deepEqual(
+    roomIssues(room).issues.filter((i) => i.code === 'door_swing'),
+    [],
+  );
+});
+
+test('a wreath over a door is allowed on the same wall', () => {
+  const room = normalizeRoom({
+    ...defaultRoom(400, 300),
+    items: [
+      { id: 'd', type: 'door', wall: 'north', x: 200, y: 0 },
+      { id: 'w', type: 'wreath', wall: 'north', x: 200, y: 0 },
+    ],
+  });
+  assert.deepEqual(
+    roomIssues(room).issues.filter((i) => i.code === 'wall_overlap'),
+    [],
+  );
+  assert.deepEqual(
+    checkRoom(fromFit(room), 'cm').problems.filter((p) => p.code === 'wall_overlap'),
+    [],
+  );
 });
 
 test('walkway warning for unrelated pieces closer than 45 cm; close pairs have their own minimum', () => {

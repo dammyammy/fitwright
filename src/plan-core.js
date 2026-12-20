@@ -897,16 +897,20 @@ const overlapY = (q, u, e = 0.005) => q.y0 < u.y1 - e && q.y1 > u.y0 + e;
 export function checkRoom(r, unit) {
   const warnings = {},
     levels = {},
-    problems = [];
+    problems = [],
+    codes = {};
   const fmt = (m) => formatLength(m, unit);
-  const note = (id, text, level) => {
+  const note = (id, text, level, code) => {
     (warnings[id] = warnings[id] || []).includes(text) || warnings[id].push(text);
     levels[id + '|' + text] = level || 'no';
+    codes[id + '|' + text] = code;
   };
-  const issue = (ids, text) => {
-    if (!problems.some((p) => p.text === text)) problems.push({ ids, text });
+  const issue = (ids, text, code) => {
+    if (!problems.some((p) => p.text === text)) problems.push({ ids, text, code });
   };
-  const solid = r.items.filter((i) => !i.opaque && !isWall(i) && i.type !== 'rug' && !isPerson(i));
+  const solid = r.items.filter(
+    (i) => !i.opaque && !isWall(i) && i.type !== 'rug' && !isPerson(i) && (i.elev || 0) < 0.4,
+  );
   const visible = r.items.filter((i) => !i.opaque);
   const footprints = new Map(visible.map((i) => [i.id, fp(i)]));
   const shapes = new Map(solid.map((i) => [i.id, parts(i)]));
@@ -921,15 +925,20 @@ export function checkRoom(r, unit) {
         (A.type === 'window' && B.type === 'door') ||
         (A.type === 'door' && B.type === 'window') ||
         (A.type === 'wreath' && B.type === 'door') ||
-        (A.type === 'door' && B.type === 'wreath')
+        (A.type === 'door' && B.type === 'wreath') ||
+        (A.type === 'door' && B.type === 'door')
       )
         continue;
       const fa = footprints.get(A.id),
         fb = footprints.get(B.id);
       if (rectHit(fa, fb) && overlapY(fa, fb)) {
-        note(A.id, `Overlaps the ${sentenceLabel(B)} on the same wall`);
-        note(B.id, `Overlaps the ${sentenceLabel(A)} on the same wall`);
-        issue([A.id, B.id], `The ${sentenceLabel(A)} and the ${sentenceLabel(B)} overlap on the same wall`);
+        note(A.id, `Overlaps the ${sentenceLabel(B)} on the same wall`, undefined, 'wall_overlap');
+        note(B.id, `Overlaps the ${sentenceLabel(A)} on the same wall`, undefined, 'wall_overlap');
+        issue(
+          [A.id, B.id],
+          `The ${sentenceLabel(A)} and the ${sentenceLabel(B)} overlap on the same wall`,
+          'wall_overlap',
+        );
       }
     }
 
@@ -938,9 +947,9 @@ export function checkRoom(r, unit) {
       if (
         shapes.get(s.id).some((q) => rectHit(q, footprints.get(c.id)) && overlapY(q, footprints.get(c.id)))
       ) {
-        note(c.id, `Overlaps the ${sentenceLabel(s)}`);
-        note(s.id, `Overlaps the ${sentenceLabel(c)}`);
-        issue([c.id, s.id], `The ${sentenceLabel(c)} and the ${sentenceLabel(s)} overlap`);
+        note(c.id, `Overlaps the ${sentenceLabel(s)}`, undefined, 'wallcab_overlap');
+        note(s.id, `Overlaps the ${sentenceLabel(c)}`, undefined, 'wallcab_overlap');
+        issue([c.id, s.id], `The ${sentenceLabel(c)} and the ${sentenceLabel(s)} overlap`, 'wallcab_overlap');
       }
 
   const spanOf = (f) => Math.max(f.x1 - f.x0, f.z1 - f.z0);
@@ -957,11 +966,17 @@ export function checkRoom(r, unit) {
       note(
         tv.id,
         'Floating in the air. Set “Off the floor” to the height of what it stands on, or mount it on the wall',
+        undefined,
+        'tv_float',
       );
-      issue([tv.id], `The ${sentenceLabel(tv)} is floating in the air`);
+      issue([tv.id], `The ${sentenceLabel(tv)} is floating in the air`, 'tv_float');
     } else if (spanOf(footprints.get(tv.id)) > spanOf(footprints.get(support.id)) + 0.02) {
-      note(tv.id, `Wider than the ${sentenceLabel(support)} it stands on`, 'trade');
-      issue([tv.id], `The ${sentenceLabel(tv)} is wider than the ${sentenceLabel(support)} it stands on`);
+      note(tv.id, `Wider than the ${sentenceLabel(support)} it stands on`, 'trade', 'tv_wide');
+      issue(
+        [tv.id],
+        `The ${sentenceLabel(tv)} is wider than the ${sentenceLabel(support)} it stands on`,
+        'tv_wide',
+      );
     }
   }
 
@@ -975,25 +990,71 @@ export function checkRoom(r, unit) {
       )
         continue;
       if (shapes.get(A.id).some((q) => shapes.get(B.id).some((u) => rectHit(q, u) && overlapY(q, u)))) {
-        note(A.id, `Overlaps the ${sentenceLabel(B)}`);
-        note(B.id, `Overlaps the ${sentenceLabel(A)}`);
-        issue([A.id, B.id], `The ${sentenceLabel(A)} and the ${sentenceLabel(B)} overlap`);
+        note(A.id, `Overlaps the ${sentenceLabel(B)}`, undefined, 'overlap');
+        note(B.id, `Overlaps the ${sentenceLabel(A)}`, undefined, 'overlap');
+        issue([A.id, B.id], `The ${sentenceLabel(A)} and the ${sentenceLabel(B)} overlap`, 'overlap');
       }
     }
 
+  const toLocal = (d, q) => {
+    const a = d.rot * DEG,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    let x0 = Infinity,
+      x1 = -Infinity,
+      z0 = Infinity,
+      z1 = -Infinity;
+    for (const [wx, wz] of [
+      [q.x0, q.z0],
+      [q.x1, q.z0],
+      [q.x0, q.z1],
+      [q.x1, q.z1],
+    ]) {
+      const dx = wx - d.x,
+        dz = wz - d.z,
+        lx = dx * c - dz * s,
+        lz = dx * s + dz * c;
+      if (lx < x0) x0 = lx;
+      if (lx > x1) x1 = lx;
+      if (lz < z0) z0 = lz;
+      if (lz > z1) z1 = lz;
+    }
+    return { x0, x1, z0, z1 };
+  };
+  const hitsSector = (d, q, hingeX, sign, reach) => {
+    const b = toLocal(d, q),
+      t0 = Math.max(0, Math.min((b.x0 - hingeX) * sign, (b.x1 - hingeX) * sign)),
+      t1 = Math.min(reach, Math.max((b.x0 - hingeX) * sign, (b.x1 - hingeX) * sign)),
+      w0 = Math.max(0, b.z0),
+      w1 = Math.min(reach, b.z1);
+    if (t0 >= t1 - 0.02 || w0 >= w1 - 0.02) return false;
+    return Math.hypot(t0, w0) <= reach - 0.02;
+  };
   for (const d of r.items.filter(
     (i) => i.type === 'door' && i.style !== 'sliding' && (i.style === 'bifold' || i.swing !== 'out'),
   )) {
-    const reach = doorReach(d),
-      zone = localRect(d, 0, reach / 2, d.w / 2, reach / 2),
-      closet = d.style === 'bifold';
+    const closet = d.style === 'bifold',
+      hingeX = d.hinge === 'right' ? d.w / 2 : -d.w / 2,
+      sign = d.hinge === 'right' ? -1 : 1,
+      leaves =
+        d.style === 'double'
+          ? [
+              { hingeX: -d.w / 2, sign: 1, reach: d.w / 2 },
+              { hingeX: d.w / 2, sign: -1, reach: d.w / 2 },
+            ]
+          : [{ hingeX, sign, reach: closet ? d.w / 2 : d.w }];
     for (const s of solid)
-      if (shapes.get(s.id).some((q) => rectHit(q, zone, 0.01))) {
+      if (leaves.some((l) => shapes.get(s.id).some((q) => hitsSector(d, q, l.hingeX, l.sign, l.reach)))) {
         const lbl = sentenceLabel(s),
           stops = `The ${lbl} stops the closet doors opening`;
-        note(s.id, closet ? 'Sits where the closet doors fold open' : 'Sits where the door swings open');
-        note(d.id, closet ? stops : `The ${lbl} blocks the door swing`);
-        issue([s.id, d.id], closet ? stops : `The ${lbl} is where the door swings open`);
+        note(
+          s.id,
+          closet ? 'Sits where the closet doors fold open' : 'Sits where the door swings open',
+          undefined,
+          'door_swing',
+        );
+        note(d.id, closet ? stops : `The ${lbl} blocks the door swing`, undefined, 'door_swing');
+        issue([s.id, d.id], closet ? stops : `The ${lbl} is where the door swings open`, 'door_swing');
       }
   }
 
@@ -1001,9 +1062,9 @@ export function checkRoom(r, unit) {
     const zone = localRect(w, 0, 0.125, w.w / 2, 0.125);
     for (const s of solid)
       if (shapes.get(s.id).some((q) => rectHit(q, zone, 0.01) && q.y1 > w.elev + 0.1)) {
-        note(s.id, 'Blocks part of a window', 'trade');
-        note(w.id, `The ${sentenceLabel(s)} covers part of it`, 'trade');
-        issue([s.id, w.id], `The ${sentenceLabel(s)} covers part of a window`);
+        note(s.id, 'Blocks part of a window', 'trade', 'window_cover');
+        note(w.id, `The ${sentenceLabel(s)} covers part of it`, 'trade', 'window_cover');
+        issue([s.id, w.id], `The ${sentenceLabel(s)} covers part of a window`, 'window_cover');
       }
   }
 
@@ -1015,9 +1076,10 @@ export function checkRoom(r, unit) {
       way = o.type === 'door' ? 'a sliding door' : 'a wall opening';
     for (const s of solid)
       if (shapes.get(s.id).some((q) => rectHit(q, zone, 0.01))) {
-        note(s.id, `Blocks the way through ${way}`);
-        note(o.id, `The ${sentenceLabel(s)} blocks the way through`);
-        issue([s.id, o.id], `The ${sentenceLabel(s)} blocks the way through ${way}`);
+        const code = o.type === 'door' ? 'sliding_block' : 'opening_block';
+        note(s.id, `Blocks the way through ${way}`, undefined, code);
+        note(o.id, `The ${sentenceLabel(s)} blocks the way through`, undefined, code);
+        issue([s.id, o.id], `The ${sentenceLabel(s)} blocks the way through ${way}`, code);
       }
   }
 
@@ -1027,9 +1089,9 @@ export function checkRoom(r, unit) {
     const zone = localRect(w, 0, 0.13, w.w / 2 + 0.15, 0.12);
     for (const s of solid)
       if (shapes.get(s.id).some((q) => rectHit(q, zone, 0.01))) {
-        note(s.id, 'Presses against the curtains', 'trade');
-        note(w.id, `The ${sentenceLabel(s)} presses against the curtains`, 'trade');
-        issue([s.id, w.id], `The ${sentenceLabel(s)} presses against the curtains`);
+        note(s.id, 'Presses against the curtains', 'trade', 'curtain_press');
+        note(w.id, `The ${sentenceLabel(s)} presses against the curtains`, 'trade', 'curtain_press');
+        issue([s.id, w.id], `The ${sentenceLabel(s)} presses against the curtains`, 'curtain_press');
       }
   }
 
@@ -1050,15 +1112,15 @@ export function checkRoom(r, unit) {
         big !== roomSide
           ? `Bigger than the room: ${big} ${over[0]} a room ${roomSide} ${word}`
           : `Bigger than the room: ${unit === 'in' ? (diff / 0.0254).toFixed(2) + '″' : Math.round(diff * 1000) + ' mm'} too ${word}`;
-    note(s.id, text);
-    issue([s.id], `The ${sentenceLabel(s)} is bigger than the room`);
+    note(s.id, text, undefined, 'oversized');
+    issue([s.id], `The ${sentenceLabel(s)} is bigger than the room`, 'oversized');
   }
   if (shapeKind(r) !== 'rect')
     for (const s of floorItems) {
       if (oversized.has(s.id)) continue;
       if (!parts(s).every((q) => boxInside(r, q))) {
-        note(s.id, 'Sits partly outside the room’s walls');
-        issue([s.id], `The ${sentenceLabel(s)} sits partly outside the room’s walls`);
+        note(s.id, 'Sits partly outside the room’s walls', undefined, 'outside_shape');
+        issue([s.id], `The ${sentenceLabel(s)} sits partly outside the room’s walls`, 'outside_shape');
       }
     }
 
@@ -1067,13 +1129,17 @@ export function checkRoom(r, unit) {
       back = localRect(rc, 0, -rc.d / 2 - 0.05, rc.w / 2 - 0.05, 0.05);
     for (const s of solid)
       if (s !== rc && shapes.get(s.id).some((q) => rectHit(q, foot, 0.01))) {
-        note(s.id, 'In the recliner’s footrest space', 'trade');
-        note(rc.id, `The ${sentenceLabel(s)} is in the way when it reclines`, 'trade');
-        issue([s.id, rc.id], `The ${sentenceLabel(s)} is in the way when the ${sentenceLabel(rc)} reclines`);
+        note(s.id, 'In the recliner’s footrest space', 'trade', 'recliner_foot');
+        note(rc.id, `The ${sentenceLabel(s)} is in the way when it reclines`, 'trade', 'recliner_foot');
+        issue(
+          [s.id, rc.id],
+          `The ${sentenceLabel(s)} is in the way when the ${sentenceLabel(rc)} reclines`,
+          'recliner_foot',
+        );
       }
     if (!boxInside(r, back)) {
-      note(rc.id, 'Too close to the wall to recline. Leave at least 10 cm behind it', 'trade');
-      issue([rc.id], `The ${sentenceLabel(rc)} is too close to the wall to recline`);
+      note(rc.id, 'Too close to the wall to recline. Leave at least 10 cm behind it', 'trade', 'recliner_wall');
+      issue([rc.id], `The ${sentenceLabel(rc)} is too close to the wall to recline`, 'recliner_wall');
     }
   }
 
@@ -1085,9 +1151,13 @@ export function checkRoom(r, unit) {
       backs = zones.filter((z) => z.back.w > 0 && z.back.d > 0).map((z) => boxOf(z.back));
     for (const s of solid)
       if (s !== rc && feet.some((z) => shapes.get(s.id).some((q) => rectHit(q, z, 0.01)))) {
-        note(s.id, 'Is in the way when the sofa reclines', 'trade');
-        note(rc.id, 'Is in the way when the sofa reclines', 'trade');
-        issue([s.id, rc.id], `The ${sentenceLabel(s)} is in the way when the sofa reclines`);
+        note(s.id, 'Is in the way when the sofa reclines', 'trade', 'sectional_recline');
+        note(rc.id, 'Is in the way when the sofa reclines', 'trade', 'sectional_recline');
+        issue(
+          [s.id, rc.id],
+          `The ${sentenceLabel(s)} is in the way when the sofa reclines`,
+          'sectional_recline',
+        );
       }
     const blockers = solid
       .concat(wallPieces.filter((s) => !['door', 'window', 'opening'].includes(s.type)))
@@ -1106,15 +1176,16 @@ export function checkRoom(r, unit) {
       blockers.length
     ) {
       const text = `Needs about ${fmt(sectRecline(rc).gap)} behind it to recline`;
-      note(rc.id, text, 'trade');
+      note(rc.id, text, 'trade', 'sectional_recline');
       issue(
         [rc.id, ...blockers.map((s) => s.id)],
         `The ${sentenceLabel(rc)} needs about ${fmt(sectRecline(rc).gap)} behind it to recline`,
+        'sectional_recline',
       );
     }
   }
 
-  return { warnings, levels, problems };
+  return { warnings, levels, problems, codes };
 }
 
 export function measureGaps(r, it) {

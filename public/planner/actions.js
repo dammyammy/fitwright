@@ -876,6 +876,7 @@ document.addEventListener('keydown', (e) => {
     setPreview(false);
     return;
   }
+  if (anyMenuOpen()) return;
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
 
   if (mod && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
@@ -1026,18 +1027,46 @@ export function closeMenus() {
 function anyMenuOpen() {
   return MENUS.some(({ m }) => !m.hidden);
 }
-MENUS.forEach(({ b, m }) =>
+function menuItems(m) {
+  return [...m.querySelectorAll('button:not([disabled]):not([hidden])')].filter((el) => !el.closest('[hidden]'));
+}
+MENUS.forEach(({ b, m }) => {
   b.addEventListener('click', () => {
     const open = m.hidden;
     closeMenus();
     if (open) {
       m.hidden = false;
       b.setAttribute('aria-expanded', 'true');
-      const f = m.querySelector('button:not([disabled]):not([hidden])');
+      const f = menuItems(m)[0];
       if (f) f.focus();
     }
-  }),
-);
+  });
+  b.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && m.hidden) {
+      e.preventDefault();
+      b.click();
+    }
+  });
+  m.addEventListener('keydown', (e) => {
+    const items = menuItems(m);
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      if (items[next]) items[next].focus();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      const t = e.key === 'Home' ? items[0] : items.at(-1);
+      if (t) t.focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeMenus();
+      b.focus();
+    } else if (e.key === 'Tab') {
+      closeMenus();
+    }
+  });
+});
 document.addEventListener('pointerdown', (e) => {
   if (anyMenuOpen() && !e.target.closest('.menu-wrap')) closeMenus();
 });

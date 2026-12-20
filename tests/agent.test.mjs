@@ -139,15 +139,24 @@ test('HTTP errors from the provider surface as AgentError with status', async ()
   const { fetchImpl } = scripted([
     new Response(JSON.stringify({ message: 'Nexus Auto is only available on Nexus.' }), { status: 403 }),
   ]);
-  await assert.rejects(
-    () => ask({ room: defaultRoom(), message: 'hi', env, fetchImpl }),
-    (e) => {
-      assert.ok(e instanceof AgentError);
-      assert.equal(e.status, 502);
-      assert.match(e.message, /403.*Nexus Auto/);
-      return true;
-    },
-  );
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args.join(' '));
+  try {
+    await assert.rejects(
+      () => ask({ room: defaultRoom(), message: 'hi', env, fetchImpl }),
+      (e) => {
+        assert.ok(e instanceof AgentError);
+        assert.equal(e.status, 502);
+        assert.equal(e.message, 'The model request failed. Try again.');
+        assert.doesNotMatch(e.message, /Nexus Auto|403/);
+        return true;
+      },
+    );
+  } finally {
+    console.error = original;
+  }
+  assert.ok(logged.some((line) => /403/.test(line) && /Nexus Auto/.test(line)));
 });
 
 test('missing config and empty message are rejected before any fetch', async () => {
@@ -315,7 +324,7 @@ test('ask accepts an image with no message and rejects invalid or oversized imag
       ask({
         room: defaultRoom(),
         message: 'hi',
-        image: 'data:image/png;base64,' + 'A'.repeat(6 * 1024 * 1024),
+        image: 'data:image/png;base64,' + 'A'.repeat(8_500_000),
         env,
         fetchImpl,
       }),

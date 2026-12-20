@@ -30,7 +30,7 @@ Chat provider: `NEXUS_BASE_URL` + `NEXUS_API_KEY` (or `CLIPROXY_URL` + `CLIPROXY
 - `public/index.html`, `public/app.js`, `public/styles.css` — shell UI.
 - `public/planner3d.js` — planner entry.
 - `public/planner/` — 19 modules: `config`, `palettes`, `bridge`, `dom`, `mesh-util`, `room-geo`, `state`, `builders`, `stage`, `items`, `selection`, `views`, `busy`, `interact`, `ui`, `actions`, `photo`, `wright`, `wizard`.
-- `tests/` — `node:test` suites: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants. 89 tests.
+- `tests/` — `node:test` suites: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants. 93 tests.
 - `media/` — all screenshots, videos and the visual board: `media/screenshot.png`, `media/screenshots/`, `media/videos/`, `media/planner-board.html`.
 
 ## Invariants
@@ -38,7 +38,7 @@ Chat provider: `NEXUS_BASE_URL` + `NEXUS_API_KEY` (or `CLIPROXY_URL` + `CLIPROXY
 - `src/geometry.js` and `src/plan-core.js` remain separate engines. `public/planner/bridge.js` is the only unit/origin/type converter.
 - `CATALOGUE` = 51 types, `CATALOG_SPECS` = 48 specs, `FIT_TYPE_ROWS` = 51 rows, `FIT_GROUPS` = 9 groups, `TOOL_DEFINITIONS` = 15 tools; `tests/repo.test.mjs` enforces these.
 - Changing either catalogue requires updating `FIT_TYPE_ROWS`, `FIT_GROUPS`, builders in `public/planner/builders.js`, and bridge tests.
-- `roomIssues()` and `checkRoom()` encode the same product rules; fix both and add tests.
+- `roomIssues()` is the single source for the planner's verdict, checks list, room badges and Wright state; `checkRoom()` supplies planner-only detail rules (wall cabinets, curtains, reclining, TV support, openings) to the per-piece inspector. `roomIssues()` and `checkRoom()` encode the same product rules; fix both and add tests.
 - Normalize at boundaries: server `normalizeRoom()`; browser `fromFit()` / `fromFitPreserving()`. Planner-only state survives AI edits through `fromFitPreserving()`.
 - Import paths: `public/app.js` uses `/src/...`; `public/planner/*.js` uses `../../src/...`; `tests/*.mjs` uses `../src/...`. New browser files must be added to `publicFiles`.
 - `SYSTEM_PROMPT` and tool descriptions are product surface; do not rewrite wording unless asked.

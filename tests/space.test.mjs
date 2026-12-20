@@ -204,10 +204,22 @@ test('planSpace falls back to a living room on bad content and reports upstream 
   const notOk = scripted(
     () => new Response(JSON.stringify({ message: 'bad key' }), { status: 401 }),
   );
-  await assert.rejects(
-    planSpace({ description: 'A flat', env, fetchImpl: notOk.fetchImpl }),
-    (e) => e instanceof AgentError && e.status === 502 && /bad key/.test(e.message),
-  );
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args.join(' '));
+  try {
+    await assert.rejects(
+      planSpace({ description: 'A flat', env, fetchImpl: notOk.fetchImpl }),
+      (e) =>
+        e instanceof AgentError &&
+        e.status === 502 &&
+        e.message === 'The model request failed. Try again.' &&
+        !/bad key/.test(e.message),
+    );
+  } finally {
+    console.error = original;
+  }
+  assert.ok(logged.some((line) => /401/.test(line) && /bad key/.test(line)));
   await assert.rejects(
     planSpace({
       description: 'A flat',

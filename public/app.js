@@ -192,7 +192,11 @@ function resetChat() {
   history = [];
   lastAsk = null;
   const box = $('messages');
-  if (box && greeting) box.replaceChildren(greeting.cloneNode(true));
+  if (box && greeting) {
+    const chips = $('chips');
+    box.replaceChildren(greeting.cloneNode(true));
+    if (chips) box.append(chips);
+  }
   setAttachment(null);
   syncRoomLabel();
   syncComposer();
@@ -249,9 +253,10 @@ function pushMessage(role, text, extra = null, image = null) {
 }
 
 function traceDetails(trace) {
+  const tools = trace.filter((t) => t.type === 'tool');
+  if (!tools.length) return null;
   const details = document.createElement('details');
   const summary = document.createElement('summary');
-  const tools = trace.filter((t) => t.type === 'tool');
   summary.textContent = `${tools.length} tool call${tools.length === 1 ? '' : 's'} — how the geometry engine decided`;
   details.append(summary);
   const ol = document.createElement('ol');
@@ -266,6 +271,10 @@ function traceDetails(trace) {
   return details;
 }
 
+function restorePrompt(message) {
+  const input = $('prompt');
+  if (input && message && !input.value) input.value = message;
+}
 async function sendPrompt(text, image = null) {
   if (sending || !configured) return;
   const message = text.trim();
@@ -288,6 +297,7 @@ async function sendPrompt(text, image = null) {
     pending.remove();
     if (!res.ok) {
       if (image && !attachment) setAttachment(image);
+      restorePrompt(message);
       pushMessage('error', data.error || `Request failed (${res.status}).`);
       return;
     }
@@ -298,14 +308,10 @@ async function sendPrompt(text, image = null) {
       { role: 'assistant', content: data.reply },
     ].slice(-8);
     lastAsk = data;
-    if (Array.isArray(data.steps) && data.steps.length) {
-
-      for (const step of data.steps) {
-        if (step && step.room) planner.setDecRoom(fromFitPreserving(step.room, planner.toDec()));
-      }
-      renderVerdict();
-    } else if (data.room) {
-      planner.setDecRoom(fromFitPreserving(data.room, planner.toDec()));
+    const steps = Array.isArray(data.steps) ? data.steps : [];
+    const finalRoom = steps.length && steps.at(-1) && steps.at(-1).room ? steps.at(-1).room : data.room;
+    if (finalRoom) {
+      planner.setDecRoom(fromFitPreserving(finalRoom, planner.toDec()));
       renderVerdict();
     }
     pushMessage('assistant', data.reply || 'Done.', traceDetails(data.trace || []));
@@ -324,6 +330,7 @@ async function sendPrompt(text, image = null) {
   } catch (e) {
     pending.remove();
     if (image && !attachment) setAttachment(image);
+    restorePrompt(message);
     pushMessage('error', `Wright could not reach the server: ${e.message}`);
   } finally {
     sending = false;

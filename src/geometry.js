@@ -759,6 +759,7 @@ export function roomIssues(room) {
     if (
       it.type !== 'rug' &&
       !isWallItem(it) &&
+      !isPerson(it) &&
       !(it.elev > 0) &&
       cells &&
       cells.some(([x, y]) => x > fp.x0 && x < fp.x1 && y > fp.y0 && y < fp.y1)
@@ -774,6 +775,7 @@ export function roomIssues(room) {
       if (A.wall !== B.wall) continue;
       if ((A.type === 'window' && B.type === 'door') || (A.type === 'door' && B.type === 'window')) continue;
       if (A.type === 'door' && B.type === 'door') continue;
+      if ((A.type === 'wreath' && B.type === 'door') || (A.type === 'door' && B.type === 'wreath')) continue;
       if (overlaps(fps.get(A.id), fps.get(B.id)))
         issues.push(
           err(

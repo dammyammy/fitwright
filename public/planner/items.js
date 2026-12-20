@@ -1,7 +1,8 @@
 import { DEG, along, wallByKey, clampToRoom, checkRoom } from '../../src/plan-core.js';
+import { roomIssues } from '../../src/geometry.js';
 import { T } from './mesh-util.js';
 import { CATALOG } from './builders.js';
-import { room, S, hooks, store } from './state.js';
+import { room, S, hooks, store, toFit } from './state.js';
 import { itemsGroup, meshes, buildWalls, drawAO, dispose, invalidate, rugUV } from './stage.js';
 
 export function clampItem(it) {
@@ -97,9 +98,42 @@ export function syncItems() {
   invalidate(true);
 }
 
+const PLANNER_ONLY = new Set([
+  'wallcab_overlap',
+  'tv_float',
+  'tv_wide',
+  'window_cover',
+  'sliding_block',
+  'opening_block',
+  'curtain_press',
+  'oversized',
+  'outside_shape',
+  'recliner_foot',
+  'recliner_wall',
+  'sectional_recline',
+]);
+
 export function computeWarnings() {
-  const w = checkRoom(room(), store.unit);
-  S.warnings = w.warnings;
-  S.levels = w.levels;
-  S.problems = w.problems;
+  const g = roomIssues(toFit()),
+    warnings = {},
+    levels = {},
+    add = (id, text, lv) => {
+      const list = (warnings[id] = warnings[id] || []);
+      if (list.includes(text)) return;
+      list.push(text);
+      levels[id + '|' + text] = lv;
+    };
+  for (const i of g.issues) {
+    const lv = i.level === 'error' ? 'no' : 'trade';
+    for (const id of i.items) add(id, i.message, lv);
+  }
+  const c = checkRoom(room(), store.unit);
+  for (const [id, list] of Object.entries(c.warnings))
+    for (const text of list) {
+      const code = c.codes[id + '|' + text];
+      if (PLANNER_ONLY.has(code)) add(id, text, c.levels[id + '|' + text] || 'trade');
+    }
+  S.warnings = warnings;
+  S.levels = levels;
+  S.problems = g.issues.map((i) => ({ ids: i.items, text: i.message, level: i.level }));
 }
