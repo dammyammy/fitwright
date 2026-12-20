@@ -96,7 +96,7 @@ Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wa
 - `src/plan-core.js` — room geometry, builders' dimensions, fit checks and placement rules shared by the 3D planner; converted to/from Fitwright's `geometry.js` room format at the planner boundary.
 - `src/chat-core.js` — pure messenger helpers (attachment encode plan, verdict copy) shared by the browser and tests.
 - `tests/` — `node:test` suites for geometry, tools, the room bridge, the agent loop (scripted provider, no network), API routes (mock req/res), the chat helpers, spaces/templates and repo invariants.
-- `media/` — screenshots, videos and the visual board: `media/screenshot.png`, `media/screenshots/` (feature captures and persona sheet), `media/videos/` (five demo recordings, including the 40-second spaces walkthrough), `media/planner-board.html` (standalone board of the planner, spaces, the Wright tool loop, the catalogue and the fit rules).
+- `media/` — screenshots, videos and the visual board: `media/screenshot.png` (hero), `media/screenshots/` (24 feature captures, catalogued in `media/screenshots/README.md`), `media/videos/fitwright-walkthrough-60s.mp4` (60-second full-app walkthrough), `media/presentation.html` (self-contained slide deck), `media/planner-board.html` (standalone board of the planner, spaces, the Wright tool loop, the catalogue and the fit rules).
 - `AGENTS.md` — notes for agents working in the repo: layout, architecture invariants and boundaries.
 
 ## Buildathon notes

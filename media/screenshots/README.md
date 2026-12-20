@@ -1,24 +1,36 @@
-# UI captures (for the slide deck)
+# UI captures
 
-Sizes vary per capture; see the "Size" column. Originals also live in the browser artifacts folder; these are the copies kept with the repo.
+Current build captures used by `../presentation.html`. Desktop shots are 1600×900 at 2× (3200×1800); mobile shots are 390×844 at 2× (780×1688).
 
 | File | Size | Shows |
 | --- | --- | --- |
-| `01-empty-room.png` | 3200×1800 | Empty 4.2 × 3.6 m room, catalogue, Wright greeting in the messenger, All clear |
-| `02-sofa-coffee-table-plant.png` | 3200×1800 | Live turn: "Add a sofa with a coffee table in front of it, and a plant in the corner", All clear |
-| `03-preview-mode-empty-room.png` | 3200×1800 | Preview mode: room fills the window, empty room |
-| `04-preview-mode-living-room.png` | 3200×1800 | Preview mode: finished living room filling the window |
-| `05-six-piece-living-room-all-clear.png` | 3200×1800 | Six-piece living room from one prompt, All clear, chat scrolled to the end of the reply with the expanded tool trace (8 calls) |
-| `06-six-piece-chat-end.png` | 3200×1800 | Same room, chat scrolled to the reply end with the trace collapsed |
-| `07-six-piece-chat-top.png` | 3200×1800 | Same room, chat at the top: greeting, user prompt, start of the reply |
-| `08-tradeoff-walkway-chat.png` | 3200×1800 | Second turn: floor lamp moved beside the sofa's left arm, "Fits, with trade-offs" — 1 thing to watch, "Only 5 cm to walk between the sofa and the lamp", chip "1 THING TO WATCH" |
-| `09-tradeoff-tool-trace-expanded.png` | 3200×1800 | Trade-off room with the expanded tool trace (`get_room`, `move_item`, `check_fit`) |
-| `10-tradeoff-chat-end.png` | 3200×1800 | Trade-off chat at the end of the reply |
-| `11-attachment-preview.png` | 3200×1800 | Attaching a floor-plan image: thumbnail, filename, and a typed prompt |
-| `12-mobile-room-sheet.png` | 780×1688 | Mobile (390×844 at 2×): room settings sheet open with the room visible above it |
-| `13-mobile-messenger.png` | 780×1688 | Mobile (390×844 at 2×): Wright messenger open with a prompt and reply |
-| `14-dark-mode.png` | 3200×1800 | Dark mode across panels, messenger, and room; six-piece living room, All clear |
-| `15-wright-persona-fitwright.png` | 2160×1560 | Wright persona sheet in Fitwright's design tokens (6 states); editable source `15-wright-persona-fitwright.svg` |
-| `16-spaces-two-rooms.png` | 1440×900 | Multi-room space (1440×900): three rooms in the space menu (Living room, Living room 2, Bedroom), active room in 3D, floor-lamp chat reply, space summary "3 rooms · all clear" |
+| `01-wizard-templates.png` | 3200×1800 | First-run wizard, template path: six room templates with previews |
+| `02-wizard-describe.png` | 3200×1800 | First-run wizard, describe path: plain-language space description |
+| `03-empty-room.png` | 3200×1800 | Living room started from a template, empty room, All clear |
+| `04-planning.png` | 3200×1800 | Wright planning: the model's tool loop in flight |
+| `05-furnished-all-clear.png` | 3200×1800 | One-prompt living room (sofa, coffee table, TV stand, rug, plant), All clear |
+| `06-tool-trace.png` | 3200×1800 | Same turn with the expanded tool trace and per-call geometry results |
+| `07-tradeoff-walkway.png` | 3200×1800 | Second turn adds a floor lamp: "Fits, with trade-offs" — "Only 30 cm to walk between the coffee and the lamp" |
+| `08-tradeoff-tool-trace.png` | 3200×1800 | Trade-off turn with the expanded trace (`get_room`, `move_item`, `check_fit`) |
+| `09-tradeoff-chat-end.png` | 3200×1800 | Trade-off chat at the end of the reply with the verdict panel |
+| `10-floor-plan.png` | 3200×1800 | 2D floor plan view with door swing, furniture and verdict |
+| `11-preview-3d.png` | 3200×1800 | Preview mode: the 3D room fills the window, floating view controls only |
+| `12-preview-floor-plan.png` | 3200×1800 | Preview mode on the floor-plan view |
+| `13-dark-mode.png` | 3200×1800 | Dark theme across planner, panels and messenger |
+| `14-dock-collapsed-dark.png` | 3200×1800 | Dark theme with the Wright dock collapsed to the orb |
+| `15-dock-collapsed-light.png` | 3200×1800 | Light theme with the Wright dock collapsed to the orb |
+| `16-attachment-preview.png` | 3200×1800 | Attached room image with a typed prompt in the messenger composer |
+| `17-spaces-three-rooms.png` | 3200×1800 | Space with three rooms: room menu open, summary "3 rooms · all clear" |
+| `18-settings-empty.png` | 3200×1800 | Settings dialog, no provider configured |
+| `19-settings-tested.png` | 3200×1800 | Settings dialog after Test connection: "Connection works · mock-model · 15 ms" |
+| `20-settings-saved.png` | 3200×1800 | Settings dialog after Save: "Powered up · Saved in the OS keyring for this session", key placeholder |
+| `21-mobile-planner.png` | 780×1688 | Mobile: planner with 3D room and bottom tab bar |
+| `22-mobile-room-sheet.png` | 780×1688 | Mobile: room settings sheet over the room |
+| `23-mobile-catalog-sheet.png` | 780×1688 | Mobile: catalogue sheet |
+| `24-mobile-messenger.png` | 780×1688 | Mobile: Wright messenger ready, composer and suggested prompts |
 
-Hero image for the README is `../screenshot.png` (1600×900 capture of the six-piece All clear turn).
+Settings captures use a local mock OpenAI-compatible provider (`http://127.0.0.1:4412/v1`, model `mock-model`); no real key, URL or provider account appears in the media.
+
+Hero image for the README is `../screenshot.png` (1600×900 capture of the furnished All clear room with the chat and tool trace).
+
+The walkthrough video is `../videos/fitwright-walkthrough-60s.mp4` (60.3 s, 1600×900, H.264), recorded on the same UI: wizard, furnish, trade-off turn, floor plan, preview, themes and dock.

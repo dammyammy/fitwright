@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitwright — Will it fit? Ask, and check.</title>
+<meta name="description" content="Fitwright: a chat-driven floor-plan fit checker. The model proposes, the geometry engine decides.">
+<meta name="theme-color" content="#f5f5f7">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --panel: #ffffff;
+    --sunken: #f1f1f4;
+    --ink: #1d1d1f;
+    --muted: #6e6e73;
+    --line: #d9d9de;
+    --accent: #0071e3;
+    --accent-soft: #e6f0fc;
+    --ok: #248a3d;
+    --ok-soft: #e4f3e7;
+    --warn: #a05a00;
+    --warn-soft: #fbf0dc;
+    --bad: #d70015;
+    --font-display: "Inter Tight", "Helvetica Neue", Arial, system-ui, sans-serif;
+    --font-body: "Inter", "Helvetica Neue", Arial, system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --shadow: 0 18px 50px color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #0e0e10;
+    color: var(--ink);
+    font-family: var(--font-body);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  #stage-wrap {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+  #stage {
+    position: absolute;
+    left: 50%;
+    top: calc(50% - 18px);
+    width: 1600px;
+    height: 900px;
+    background: var(--bg);
+    overflow: hidden;
+    transform-origin: center center;
+    box-shadow: 0 30px 90px rgb(0 0 0 / 45%);
+  }
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 64px 72px;
+    display: none;
+    flex-direction: column;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .slide.active { display: flex; }
+  .slide.dark {
+    background: #0b0b0d;
+    color: #f5f5f7;
+    --ink: #f5f5f7;
+    --muted: #a1a1a8;
+    --panel: #161618;
+    --sunken: #1e1e22;
+    --line: #2c2c31;
+    --accent: #2997ff;
+    --accent-soft: #10233a;
+    --ok: #30d158;
+    --ok-soft: #10281a;
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 600;
+    margin: 0 0 14px;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    margin: 0;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+  }
+  h1 { font-size: 96px; font-weight: 800; }
+  h2 { font-size: 52px; font-weight: 700; }
+  h3 { font-size: 24px; font-weight: 650; letter-spacing: -0.01em; }
+  p { margin: 0; }
+  .lede { font-size: 22px; line-height: 1.45; color: var(--muted); max-width: 760px; }
+  .cols { display: grid; gap: 40px; flex: 1; min-height: 0; }
+  .cols.two { grid-template-columns: 1fr 1fr; }
+  .cols.wide-left { grid-template-columns: 1.25fr 0.75fr; }
+  .cols.wide-right { grid-template-columns: 0.75fr 1.25fr; }
+  .cols > * { min-height: 0; }
+  .stack { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+  .stack.center { justify-content: center; }
+  .head { margin-bottom: 34px; }
+  .head h2 { margin-bottom: 14px; }
+  .shot {
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    background: var(--panel);
+    min-height: 0;
+  }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--sunken); }
+  .shot.tall { display: grid; place-items: center; background: var(--sunken); padding: 14px; }
+  .shot.tall img { width: 100%; height: 100%; object-fit: contain; border-radius: 10px; }
+  .crop { position: relative; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); background: var(--sunken); }
+  .crop img { position: absolute; width: 200%; left: -50%; top: 50%; transform: translateY(-50%); display: block; }
+  .row { display: flex; gap: 18px; min-height: 0; }
+  .row > .shot { flex: 1; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 22px;
+  }
+  .card .k {
+    font-family: var(--font-display);
+    font-size: 44px;
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    display: block;
+    margin-bottom: 6px;
+  }
+  .card .v { font-size: 14.5px; color: var(--muted); line-height: 1.4; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .stats .card { padding: 18px 20px; }
+  .stats .card .k { font-size: 40px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    background: var(--sunken);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 11px;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .chip.hot { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 600; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.5px;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 6px 13px;
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad { background: color-mix(in srgb, var(--bad) 12%, var(--panel)); color: var(--bad); }
+  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  li { font-size: 17px; line-height: 1.42; padding-left: 22px; position: relative; color: var(--ink); }
+  li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 9px;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  li b { font-weight: 650; }
+  li span { color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: 15.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  td code { font-family: var(--font-mono); font-size: 13px; background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
+  .flow { display: flex; align-items: stretch; gap: 12px; }
+  .flow .step {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .flow .step .n { font-family: var(--font-mono); font-size: 11.5px; color: var(--accent); font-weight: 600; display: block; margin-bottom: 5px; }
+  .flow .step .t { font-weight: 650; font-size: 16px; display: block; margin-bottom: 4px; }
+  .flow .step .d { font-size: 13px; color: var(--muted); line-height: 1.4; }
+  .flow .arrow { display: grid; place-items: center; color: var(--muted); font-size: 20px; }
+  .mono { font-family: var(--font-mono); font-size: 12.5px; }
+  .code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    background: var(--sunken);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    color: var(--ink);
+    white-space: pre;
+    overflow: hidden;
+  }
+  .brandbar { display: flex; align-items: center; gap: 12px; }
+  .mark { width: 34px; height: 34px; }
+  .mark rect { fill: var(--ink); }
+  .mark .room, .mark .dim, .mark .leaf, .mark .arc { stroke: var(--bg); stroke-width: 1.6; }
+  .mark .dim { stroke: var(--accent); }
+  .wordmark { font-family: var(--font-display); font-weight: 750; font-size: 24px; letter-spacing: -0.02em; }
+  .tagline { color: var(--muted); font-size: 14px; }
+  .slide.hero { padding: 0; }
+  .hero-grid { display: grid; grid-template-columns: 0.82fr 1.18fr; height: 100%; }
+  .hero-copy { padding: 72px 56px 64px 72px; display: flex; flex-direction: column; justify-content: center; gap: 26px; }
+  .hero-copy h1 { font-size: 112px; letter-spacing: -0.045em; }
+  .hero-copy .lede { font-size: 24px; color: var(--ink); }
+  .hero-shot { position: relative; background: var(--sunken); overflow: hidden; display: grid; place-items: center; }
+  .hero-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%; }
+  .hero-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; justify-items: start; }
+  .foot {
+    position: absolute;
+    left: 72px;
+    right: 72px;
+    bottom: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+  .foot { display: flex; }
+  .foot .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; margin-right: 8px; }
+  #hud {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgb(20 20 22 / 78%);
+    color: #e9e9ee;
+    border: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  #hud button {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: 4px 9px;
+    border-radius: 999px;
+  }
+  #hud button:hover { background: rgb(255 255 255 / 12%); }
+  #hud button:focus-visible { outline: 2px solid #2997ff; outline-offset: 1px; }
+  #hud .count { min-width: 62px; text-align: center; opacity: 0.85; }
+  #bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    background: var(--accent);
+    width: 0;
+    z-index: 11;
+    transition: width 0.2s ease;
+  }
+  @media print {
+    @page { size: 1600px 900px; margin: 0; }
+    html, body { background: #fff; overflow: visible; height: auto; }
+    #stage-wrap { position: static; display: block; }
+    #stage { position: relative; left: 0; top: 0; width: 1600px; height: auto; transform: none !important; box-shadow: none; overflow: visible; }
+    .slide { display: flex !important; position: relative; width: 1600px; height: 900px; break-after: page; page-break-after: always; }
+    #hud, #bar { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="stage-wrap">
+  <div id="stage">
+
+    <section class="slide hero active" data-title="Fitwright">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <div class="brandbar">
+            <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+              <rect width="32" height="32"/>
+              <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+                <path class="room" d="M8 24V11h16v13"/>
+                <path class="room" d="M8 24h3.5M20.5 24H24"/>
+                <path class="dim" d="M8 7h16M8 4.5v5M24 4.5v5"/>
+                <path class="leaf" d="M16 24v-8"/>
+                <path class="arc" d="M16 16a8 8 0 0 0-6.5 8"/>
+              </g>
+            </svg>
+            <span class="wordmark">Fitwright</span>
+          </div>
+          <h1>Will it fit?<br>Ask, and check.</h1>
+          <p class="lede">A chat-driven floor-plan fit checker. You describe the room in plain words; a model places furniture through tools; a deterministic geometry engine returns every verdict.</p>
+          <div class="hero-meta">
+            <span class="pill">Model proposes · rules decide</span>
+            <span class="pill">51 catalogue types</span>
+            <span class="pill">15 tools</span>
+            <span class="pill">0 runtime dependencies</span>
+          </div>
+        </div>
+        <div class="hero-shot">
+          <img src="screenshot.png" alt="Fitwright planner: a furnished living room in 3D with a chat panel and an All clear geometry verdict">
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="The idea">
+      <div class="head">
+        <div class="eyebrow">Why it is different</div>
+        <h2>Measured verdicts, not model guesswork.</h2>
+        <p class="lede">Every reply's numbers come from the engine. The model can only change the room through validated tools.</p>
+      </div>
+      <div class="flow">
+        <div class="step">
+          <span class="n">01 · ASK</span>
+          <span class="t">Plain words</span>
+          <span class="d">"Add a sofa, a coffee table in front of it, a TV on a stand, a rug and a plant."</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="step">
+          <span class="n">02 · PROPOSE</span>
+          <span class="t">Tool calls</span>
+          <span class="d">The model edits the active room only through 15 OpenAI tool schemas; arguments are validated and normalized.</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="step">
+          <span class="n">03 · DECIDE</span>
+          <span class="t">Geometry engine</span>
+          <span class="d"><code>roomIssues()</code> measures overlaps, out-of-room pieces, door swings, walkways, TV distance, ceilings.</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="step">
+          <span class="n">04 · VERDICT</span>
+          <span class="t">All clear or watch list</span>
+          <span class="d">The UI shows the verdict, each warning with its measured gap, and a collapsible trace of how the engine decided.</span>
+        </div>
+      </div>
+      <div class="cols two" style="margin-top: 30px;">
+        <div class="shot">
+          <img src="screenshots/05-furnished-all-clear.png" alt="Furnished living room with an All clear verdict and chat reply">
+        </div>
+        <div class="shot">
+          <img src="screenshots/07-tradeoff-walkway.png" alt="Living room with one walkway warning: only 30 cm to walk between the coffee and the lamp">
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>Fitwright</span><span>Will it fit? Ask, and check.</span></div>
+    </section>
+
+    <section class="slide" data-title="Wright and 15 tools">
+      <div class="head">
+        <div class="eyebrow">Wright, in the messenger</div>
+        <h2>One companion, fifteen tools, a visible trace.</h2>
+      </div>
+      <div class="cols wide-left">
+        <div class="shot">
+          <img src="screenshots/06-tool-trace.png" alt="Expanded tool-call trace showing nine calls and the geometry engine's result for each">
+        </div>
+        <div class="stack">
+          <div class="card">
+            <h3 style="margin-bottom: 12px;">Tool surface</h3>
+            <div class="chips">
+              <span class="chip hot">get_room</span>
+              <span class="chip hot">set_room</span>
+              <span class="chip hot">set_finishes</span>
+              <span class="chip">add_item</span>
+              <span class="chip">move_item</span>
+              <span class="chip">remove_item</span>
+              <span class="chip">add_door</span>
+              <span class="chip">set_door</span>
+              <span class="chip">remove_door</span>
+              <span class="chip">group_items</span>
+              <span class="chip">ungroup_items</span>
+              <span class="chip">set_lock</span>
+              <span class="chip">find_spot</span>
+              <span class="chip">check_fit</span>
+              <span class="chip">request_photo</span>
+            </div>
+          </div>
+          <ul>
+            <li><b>Wright speaks first person</b> <span>and explains each move in cm, citing the engine's numbers.</span></li>
+            <li><b>Per-step undo</b> <span>— every mutating tool call is its own planner checkpoint.</span></li>
+            <li><b>Collapsible trace</b> <span>shows each call with its error and warning count.</span></li>
+            <li><b>New chat</b> <span>clears the active room's conversation; switching rooms starts fresh.</span></li>
+            <li><b>Summaries are grounded</b> <span>— if the turn budget runs out, a tool-free call or a deterministic summary closes the turn.</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>Wright</span><span>15 tools · 8 turns max · 51 catalogue types</span></div>
+    </section>
+
+    <section class="slide" data-title="Fit rules">
+      <div class="head">
+        <div class="eyebrow">The verdict</div>
+        <h2>Every rule is a measurement, in centimetres.</h2>
+      </div>
+      <div class="cols wide-right">
+        <div class="stack">
+          <div class="card">
+            <span class="pill" style="margin-bottom: 10px;">All clear</span>
+            <p style="font-size: 15px; color: var(--muted);">No overlaps, blocked doors or tight walkways.</p>
+          </div>
+          <div class="card">
+            <span class="pill warn" style="margin-bottom: 10px;">Fits, with trade-offs</span>
+            <p style="font-size: 15px;">Only <b>30 cm</b> to walk between the coffee and the lamp.</p>
+          </div>
+          <div class="card">
+            <span class="pill bad" style="margin-bottom: 10px;">Does not fit</span>
+            <p style="font-size: 15px;">The sofa overlaps the coffee table; the door blocks the way through the window.</p>
+          </div>
+          <div class="shot">
+            <img src="screenshots/08-tradeoff-tool-trace.png" alt="Expanded trace of the trade-off turn: get_room, two move_item calls and check_fit with warning counts">
+          </div>
+        </div>
+        <div class="card" style="padding: 8px 18px;">
+          <table>
+            <thead><tr><th>Check</th><th>Level</th><th>Rule</th></tr></thead>
+            <tbody>
+              <tr><td>Out of room</td><td>error</td><td>Footprint inside the room, including shaped-room polygons</td></tr>
+              <tr><td>Overlap</td><td>error</td><td>Solid footprints may not overlap; raised pieces, people and wall pieces excluded</td></tr>
+              <tr><td>Wall overlap</td><td>error</td><td>Two wall pieces on the same wall may not overlap</td></tr>
+              <tr><td>Blocked opening</td><td>error</td><td>No solid piece in the 60 cm zone in front of a window or opening</td></tr>
+              <tr><td>Door swing</td><td>error</td><td>Nothing inside the door's quarter-circle sector</td></tr>
+              <tr><td>TV support</td><td>error</td><td>TV must sit within the stand's width unless wall-mounted</td></tr>
+              <tr><td>Too tall</td><td>warning</td><td>Piece height above ceiling height</td></tr>
+              <tr><td>Walkway</td><td>warning</td><td>Unrelated pieces closer than 45 cm edge-to-edge</td></tr>
+              <tr><td>Too close</td><td>warning</td><td>Natural pairs have their own minimum: sofa↔coffee 25 cm, dining chair↔table 15 cm, bed↔side table 10 cm, and more</td></tr>
+              <tr><td>TV distance</td><td>warning</td><td>Nearest seat to TV: recommended 1.6×–3.2× screen diagonal, ideal 2.3×</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>src/geometry.js</span><span>One source for verdicts, badges, checks and Wright's state</span></div>
+    </section>
+
+    <section class="slide" data-title="3D planner">
+      <div class="head">
+        <div class="eyebrow">The planner</div>
+        <h2>A full three.js room, not a diagram.</h2>
+      </div>
+      <div class="cols two">
+        <div class="shot">
+          <img src="screenshots/11-preview-3d.png" alt="Preview mode: the 3D living room fills the window with only floating view controls">
+        </div>
+        <div class="stack">
+          <div class="row" style="flex: 1;">
+            <div class="shot">
+              <img src="screenshots/10-floor-plan.png" alt="2D floor plan view of the living room with furniture, door swing and verdict">
+            </div>
+          </div>
+          <div class="row" style="flex: 1;">
+            <div class="shot">
+              <img src="screenshots/13-dark-mode.png" alt="Dark theme of the planner showing the same room and a trade-off warning">
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-top: 22px; height: 88px; flex: none; align-items: stretch;">
+        <div class="card" style="flex: 1; padding: 12px 16px;"><h3 style="font-size: 16px;">Drag, rotate, resize</h3><span class="v" style="font-size: 13px; color: var(--muted);">Direct manipulation with undo/redo</span></div>
+        <div class="card" style="flex: 1; padding: 12px 16px;"><h3 style="font-size: 16px;">Shapes &amp; finishes</h3><span class="v" style="font-size: 13px; color: var(--muted);">L-shape, clipped corner, round; paint, trim, floors</span></div>
+        <div class="card" style="flex: 1; padding: 12px 16px;"><h3 style="font-size: 16px;">Stand inside &amp; photo</h3><span class="v" style="font-size: 13px; color: var(--muted);">Eye-level view; path-traced PNG on request</span></div>
+        <div class="card" style="flex: 1; padding: 12px 16px;"><h3 style="font-size: 16px;">Preview mode</h3><span class="v" style="font-size: 13px; color: var(--muted);">Room fills the window; Esc restores panels</span></div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>public/planner/</span><span>20 modules · 48 planner specs · 51 catalogue types</span></div>
+    </section>
+
+    <section class="slide" data-title="Spaces">
+      <div class="head">
+        <div class="eyebrow">Spaces &amp; templates</div>
+        <h2>A flat is a space; Wright edits the active room.</h2>
+      </div>
+      <div class="cols wide-left">
+        <div class="stack">
+          <div class="shot">
+            <img src="screenshots/17-spaces-three-rooms.png" alt="Room menu open showing Sunny flat with three rooms and the summary 3 rooms, all clear">
+          </div>
+          <ul>
+            <li><b>Up to 12 rooms</b> <span>per space; switch, duplicate, add and remove from the room menu.</span></li>
+            <li><b>Six templates</b> <span>— living room, bedroom, dining room, home office, kitchen, empty — or describe the space in plain language.</span></li>
+            <li><b>Flags every room</b> <span>with something to watch; the summary reads "3 rooms · all clear".</span></li>
+            <li><b>Local persistence</b> <span>— <code>localStorage</code> plus JSON space save/open; legacy single-room files migrate.</span></li>
+          </ul>
+        </div>
+        <div class="stack">
+          <div class="shot" style="flex: 1;">
+            <img src="screenshots/01-wizard-templates.png" alt="Plan your space wizard showing six room templates">
+          </div>
+          <div class="shot" style="flex: 1;">
+            <img src="screenshots/02-wizard-describe.png" alt="Describe the space pane of the wizard with a two-bedroom flat prompt">
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>Spaces</span><span>MAX_ROOMS = 12 · 6 templates · 2 wizard paths</span></div>
+    </section>
+
+    <section class="slide" data-title="Attachments">
+      <div class="head">
+        <div class="eyebrow">Attach a photo, plan or screenshot</div>
+        <h2>"Recreate this room in my planner."</h2>
+      </div>
+      <div class="cols wide-left">
+        <div class="shot">
+          <img src="screenshots/16-attachment-preview.png" alt="Messenger composer with an attached room image thumbnail and the typed prompt Recreate this room in my planner">
+        </div>
+        <div class="stack center">
+          <ul>
+            <li><b>Drop in an image</b> <span>— PNG, JPEG, WebP or GIF, capped at 25 MB before downscale.</span></li>
+            <li><b>Downscaled in the browser</b> <span>to 1568 px on the longest side as JPEG, stepping quality down to fit.</span></li>
+            <li><b>Sent as context only</b> <span>— images are not persisted; history stays text-only.</span></li>
+            <li><b>Estimates are labelled</b> <span>— Wright says which sizes it read from the picture are guesses.</span></li>
+          </ul>
+          <div class="card">
+            <h3 style="margin-bottom: 8px;">Also on request</h3>
+            <p style="font-size: 15px; color: var(--muted); line-height: 1.45;">Ask for a photo and the browser renders the current view with the path tracer and saves a PNG.</p>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>Attachments</span><span>1568 px longest side · JPEG · 25 MB cap</span></div>
+    </section>
+
+    <section class="slide" data-title="Power up Wright">
+      <div class="head">
+        <div class="eyebrow">Power up Wright</div>
+        <h2>Bring your own key. It stays in the OS keyring.</h2>
+        <p class="lede">Any OpenAI-compatible provider — Fireworks, OpenAI, Nexus — configured in Settings. The browser never stores or receives the key.</p>
+      </div>
+      <div class="cols two" style="margin-top: 4px;">
+        <div class="crop">
+          <img src="screenshots/20-settings-saved.png" alt="Settings dialog: Powered up, saved in the OS keyring for this session, model mock-model, key placeholder">
+        </div>
+        <div class="stack">
+          <div class="card">
+            <h3 style="margin-bottom: 10px;">Where the key lives</h3>
+            <ul>
+              <li><b>OS credential store</b> <span>— macOS Keychain, Windows Credential Manager, Linux Secret Service (<code>secret-tool</code> or <code>python3-dbus</code>).</span></li>
+              <li><b>Server-side calls</b> <span>— the local Fitwright server runs the tool loop and calls your provider; the browser only gets a status summary.</span></li>
+              <li><b>Locked down</b> <span>— provider routes require a per-process <code>HttpOnly; SameSite=Strict</code> session cookie, loopback client and Host, same-origin and JSON.</span></li>
+              <li><b>Strict CSP</b> <span>— <code>script-src 'self' https://cdn.jsdelivr.net</code>, no inline scripts.</span></li>
+              <li><b>Works without a key</b> <span>— planner and templates run; the messenger and describe path point to Settings.</span></li>
+            </ul>
+          </div>
+          <div class="code">GET  /api/config        status only — never the key
+POST /api/config        save {baseUrl, apiKey, model}
+POST /api/config/test   probe → "Connection works · 15 ms"
+POST /api/ask           chat turn + tool loop
+POST /api/space         describe → rooms</div>
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>src/provider-store.js · src/keychain.js</span><span>Key never enters browser storage or the repo</span></div>
+    </section>
+
+    <section class="slide dark" data-title="Themes and mobile">
+      <div class="head">
+        <div class="eyebrow">Light, dark, docked, mobile</div>
+        <h2>The whole app, from a wide monitor to a phone.</h2>
+      </div>
+      <div class="cols" style="grid-template-columns: 1.55fr 0.72fr; gap: 26px;">
+        <div class="stack">
+          <div class="row" style="flex: 1;">
+            <div class="shot" style="flex: 1;">
+              <img src="screenshots/15-dock-collapsed-light.png" alt="Light theme with the Wright dock collapsed to the orb">
+            </div>
+            <div class="shot" style="flex: 1;">
+              <img src="screenshots/14-dock-collapsed-dark.png" alt="Dark theme with the Wright dock collapsed to the orb">
+            </div>
+          </div>
+          <div class="row" style="flex: 1;">
+            <div class="shot" style="flex: 1;">
+              <img src="screenshots/03-empty-room.png" alt="Empty living room started from the wizard with a toast">
+            </div>
+            <div class="shot" style="flex: 1;">
+              <img src="screenshots/04-planning.png" alt="Wright planning state while the model works">
+            </div>
+          </div>
+        </div>
+        <div class="row" style="gap: 14px;">
+          <div class="shot tall" style="flex: 1;">
+            <img src="screenshots/21-mobile-planner.png" alt="Mobile planner: 3D room with bottom tab bar">
+          </div>
+          <div class="shot tall" style="flex: 1;">
+            <img src="screenshots/24-mobile-messenger.png" alt="Mobile messenger with Wright ready and suggested prompts">
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>UI</span><span>Light &amp; dark tokens · collapsible dock · bottom sheets on phones</span></div>
+    </section>
+
+    <section class="slide dark" data-title="Under the hood">
+      <div class="head">
+        <div class="eyebrow">Under the hood</div>
+        <h2>Small surface, no build step.</h2>
+      </div>
+      <div class="stats">
+        <div class="card"><span class="k">51</span><span class="v">catalogue types across 9 groups</span></div>
+        <div class="card"><span class="k">48</span><span class="v">planner specs in <code>src/plan-core.js</code></span></div>
+        <div class="card"><span class="k">15</span><span class="v">tool schemas — the only way Wright edits a room</span></div>
+        <div class="card"><span class="k">110</span><span class="v">tests in 10 <code>node:test</code> suites</span></div>
+        <div class="card"><span class="k">12</span><span class="v">rooms per space maximum</span></div>
+        <div class="card"><span class="k">6</span><span class="v">room templates plus the describe path</span></div>
+        <div class="card"><span class="k">2</span><span class="v">geometry engines kept in sync by one bridge</span></div>
+        <div class="card"><span class="k">0</span><span class="v">runtime npm dependencies; no bundler, no framework</span></div>
+      </div>
+      <div class="cols two" style="margin-top: 26px;">
+        <div class="card">
+          <h3 style="margin-bottom: 12px;">Architecture</h3>
+          <div class="code" style="background: transparent; border: 0; padding: 0; font-size: 13.5px; line-height: 1.7;">public/planner/     20 modules — three.js planner, UI, state
+public/app.js       messenger, attachments, settings client
+src/geometry.js     51-type catalogue, fit checks, spot finder
+src/plan-core.js    planner rules, 48 specs, checkRoom()
+src/tools.js        15 tool schemas + runTool()
+src/agent.js        server-side tool loop, MAX_TURNS = 8
+src/routes.js       config, ask, space, spot, session, CSP
+src/space.js        12-room space model + plan conversion</div>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <h3 style="margin-bottom: 10px;">Checks</h3>
+            <p class="mono" style="line-height: 1.8; font-size: 13px;">npm run lint    ESLint: JS/MJS, CSS, HTML, no comments<br>npm run check   lint + node --check + 110 tests<br>npm start       node src/server.mjs → 127.0.0.1:4321</p>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom: 10px;">Swappable model</h3>
+            <p style="font-size: 15px; color: var(--muted); line-height: 1.45;">Chat turns can route through the Nexus Auto router (<code>auto</code> / <code>nexus-auto</code>), Fireworks, or any OpenAI-compatible endpoint. Nothing in the geometry or UI depends on which model served the turn.</p>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>Fitwright</span><span>Node 20+ · vanilla ES modules · three.js 0.186.1 via exact-version import map</span></div>
+    </section>
+
+    <section class="slide" data-title="Run it">
+      <div class="cols two" style="align-items: center;">
+        <div class="stack" style="gap: 24px;">
+          <div class="brandbar">
+            <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+              <rect width="32" height="32"/>
+              <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+                <path class="room" d="M8 24V11h16v13"/>
+                <path class="room" d="M8 24h3.5M20.5 24H24"/>
+                <path class="dim" d="M8 7h16M8 4.5v5M24 4.5v5"/>
+                <path class="leaf" d="M16 24v-8"/>
+                <path class="arc" d="M16 16a8 8 0 0 0-6.5 8"/>
+              </g>
+            </svg>
+            <span class="wordmark" style="font-size: 30px;">Fitwright</span>
+          </div>
+          <h2 style="font-size: 64px;">Will it fit?<br>Ask, and check.</h2>
+          <p class="lede">Built for the Fireworks Ultra-fast Buildathon, Dec 14–20, 2026.</p>
+          <div class="code">node src/server.mjs
+open http://127.0.0.1:4321
+Settings → Power up Wright → provider URL, key, model</div>
+        </div>
+        <div class="stack" style="gap: 14px;">
+          <div class="shot">
+            <img src="screenshots/12-preview-floor-plan.png" alt="Preview mode floor plan of the furnished living room">
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom: 8px;">Buildathon notes</h3>
+            <p style="font-size: 14.5px; color: var(--muted); line-height: 1.5;">Nexus Auto router configured in Settings; the served model name and token usage come from the provider's response. Geometry is local and deterministic — no room data leaves the machine except the model conversation. AI-assisted with omp; design, review and demo are the author's.</p>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span><span class="dot"></span>Fitwright</span><span>media/presentation.html · screenshots · videos</span></div>
+    </section>
+
+  </div>
+</div>
+<div id="hud" aria-label="Slide controls">
+  <button id="prev" type="button" aria-label="Previous slide">←</button>
+  <span class="count" id="count">1 / 11</span>
+  <button id="next" type="button" aria-label="Next slide">→</button>
+  <button id="full" type="button" aria-label="Toggle fullscreen">⤢</button>
+</div>
+<script>
+  const stage = document.getElementById('stage');
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const count = document.getElementById('count');
+  const bar = document.getElementById('bar');
+  let index = 0;
+  function fit() {
+    const scale = Math.min(window.innerWidth / 1600, (window.innerHeight - 64) / 900);
+    stage.style.transform = `translate(-50%, -50%) scale(${Math.max(0.2, scale)})`;
+  }
+  function show(next, push) {
+    index = Math.max(0, Math.min(slides.length - 1, next));
+    slides.forEach((s, i) => s.classList.toggle('active', i === index));
+    count.textContent = `${index + 1} / ${slides.length}`;
+    bar.style.width = `${((index + 1) / slides.length) * 100}%`;
+    document.title = `${slides[index].dataset.title} — Fitwright`;
+    if (push !== false) history.replaceState(null, '', `#${index + 1}`);
+  }
+  document.getElementById('prev').addEventListener('click', () => show(index - 1));
+  document.getElementById('next').addEventListener('click', () => show(index + 1));
+  document.getElementById('full').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+      e.preventDefault();
+      show(index + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      show(index - 1);
+    } else if (e.key === 'Home') {
+      show(0);
+    } else if (e.key === 'End') {
+      show(slides.length - 1);
+    } else if (e.key === 'f' || e.key === 'F') {
+      document.getElementById('full').click();
+    }
+  });
+  window.addEventListener('resize', fit);
+  window.addEventListener('hashchange', () => {
+    const n = Number(location.hash.slice(1));
+    if (Number.isFinite(n) && n >= 1 && n <= slides.length) show(n - 1, false);
+  });
+  fit();
+  const start = Number(location.hash.slice(1));
+  show(Number.isFinite(start) && start >= 1 ? start - 1 : 0, false);
+</script>
+</body>
+</html>
