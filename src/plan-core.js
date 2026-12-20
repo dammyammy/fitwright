@@ -1,224 +1,136 @@
 export const DEG = Math.PI / 180;
 
-export const clamp = (v, a, b) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
+export const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
 
 export const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 
 export const cm = (m) => Math.round(m * 1000) / 10;
 
-function cleanLink(v) {
-  if (typeof v !== 'string' || v.length > 600) return '';
+const httpLink = (v) => {
   try {
     const u = new URL(v.trim());
-    return /^https?:$/.test(u.protocol) ? u.href : '';
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
   } catch {
     return '';
   }
-}
+};
 
 export function formatLength(m, unit) {
   if (unit === 'in') {
-    const t = Math.round(m / 0.0254),
-      ft = Math.floor(t / 12),
-      i = t % 12;
-    return ft ? `${ft}′ ${i}″` : `${i}″`;
+    const inches = Math.round(m / 0.0254);
+    const feet = Math.floor(inches / 12);
+    const rest = inches % 12;
+    return feet ? `${feet}′ ${rest}″` : `${rest}″`;
   }
   return `${Math.round(m * 100)} cm`;
 }
 
-export const CATALOG_SPECS = {
-  sofa: { label: '3-seat sofa', group: 'Seating', w: 2.1, d: 0.92, h: 0.85, color: '#8d9091' },
-  loveseat: { label: 'Loveseat', group: 'Seating', w: 1.5, d: 0.88, h: 0.85, color: '#7d7f52' },
-  armchair: { label: 'Armchair', group: 'Seating', w: 0.85, d: 0.85, h: 0.85, color: '#a5573a' },
-  sectional: { label: 'L-shaped sofa', group: 'Seating', w: 2.6, d: 1.65, h: 0.85, color: '#8d9091' },
-  recliner: { label: 'Recliner loveseat', group: 'Seating', w: 1.6, d: 0.95, h: 1, color: '#6b4a33' },
-  chair: { label: 'Dining chair', group: 'Seating', w: 0.46, d: 0.5, h: 0.86, color: '#b88a5a' },
-  coffee: { label: 'Coffee table', group: 'Tables', w: 1.1, d: 0.6, h: 0.42, color: '#b88a5a' },
-  side: { label: 'Side table', group: 'Tables', w: 0.5, d: 0.5, h: 0.55, color: '#6b4a33' },
-  dining: { label: 'Dining table', group: 'Tables', w: 1.6, d: 0.9, h: 0.75, color: '#b88a5a' },
-  desk: { label: 'Desk', group: 'Tables', w: 1.2, d: 0.6, h: 0.75, color: '#f0eeea' },
-  ottoman: { label: 'Ottoman', group: 'Tables', w: 0.97, d: 0.91, h: 0.46, color: '#e7e3dc' },
-  endtable: { label: 'End table', group: 'Tables', w: 0.6, d: 0.6, h: 0.6, color: '#b89a76' },
-  sofatable: { label: 'Sofa table', group: 'Tables', w: 1.5, d: 0.35, h: 0.76, color: '#2b2b2c' },
-  bed2: { label: 'Double bed', group: 'Bedroom', w: 1.6, d: 2.1, h: 1, color: '#34405a' },
-  bed1: { label: 'Single bed', group: 'Bedroom', w: 1, d: 2.05, h: 0.9, color: '#7d7f52' },
-  nightstand: { label: 'Nightstand', group: 'Bedroom', w: 0.45, d: 0.4, h: 0.55, color: '#f0eeea' },
-  dresser: { label: 'Chest of drawers', group: 'Bedroom', w: 1.2, d: 0.5, h: 0.8, color: '#f0eeea' },
-  wardrobe: { label: 'Wardrobe', group: 'Storage', w: 1.5, d: 0.6, h: 2.1, color: '#f0eeea' },
-  counter: {
-    label: 'Base cabinets with worktop',
-    group: 'Kitchen',
-    w: 1.2,
-    d: 0.6,
-    h: 0.9,
-    color: '#f0eeea',
-    noElev: true,
-  },
-  sink: { label: 'Sink unit', group: 'Kitchen', w: 0.8, d: 0.6, h: 0.9, color: '#f0eeea', noElev: true },
-  range: { label: 'Cooker', group: 'Kitchen', w: 0.6, d: 0.6, h: 0.9, color: '#aeb4b7', noElev: true },
-  fridge: {
-    label: 'Fridge freezer',
-    group: 'Kitchen',
-    w: 0.7,
-    d: 0.7,
-    h: 1.85,
-    color: '#aeb4b7',
-    noElev: true,
-  },
-  dishwasher: {
-    label: 'Dishwasher',
-    group: 'Kitchen',
-    w: 0.6,
-    d: 0.6,
-    h: 0.85,
-    color: '#aeb4b7',
-    noElev: true,
-  },
-  wallcab: {
-    label: 'Wall cabinets',
-    group: 'Kitchen',
-    w: 1.2,
-    d: 0.35,
-    h: 0.7,
-    elev: 1.45,
-    color: '#f0eeea',
-    wall: true,
-  },
-  island: {
-    label: 'Kitchen island',
-    group: 'Kitchen',
-    w: 1.8,
-    d: 0.9,
-    h: 0.9,
-    color: '#b88a5a',
-    noElev: true,
-  },
-  stool: { label: 'Bar stool', group: 'Kitchen', w: 0.4, d: 0.4, h: 0.75, color: '#b88a5a', noElev: true },
-  shelf: { label: 'Bookcase', group: 'Storage', w: 0.8, d: 0.3, h: 1.9, color: '#b88a5a' },
-  console: { label: 'TV console', group: 'Storage', w: 1.6, d: 0.42, h: 0.5, color: '#6b4a33' },
-  fireplace: { label: 'Fireplace TV stand', group: 'Storage', w: 2.03, d: 0.4, h: 0.65, color: '#121214' },
-  soundbar: { label: 'Soundbar', group: 'Sound', w: 0.91, d: 0.09, h: 0.07, elev: 0.5, color: '#2f3133' },
-  speaker: {
-    label: 'Surround speaker',
-    group: 'Sound',
-    w: 0.11,
-    d: 0.11,
-    h: 0.17,
-    elev: 0.76,
-    color: '#2f3133',
-  },
-  subwoofer: { label: 'Subwoofer', group: 'Sound', w: 0.38, d: 0.38, h: 0.4, color: '#2f3133', noElev: true },
-  tower: {
-    label: 'Floor-standing speaker',
-    group: 'Sound',
-    w: 0.22,
-    d: 0.3,
-    h: 1,
-    color: '#2f3133',
-    noElev: true,
-  },
-  bookshelf: {
-    label: 'Bookshelf speaker',
-    group: 'Sound',
-    w: 0.17,
-    d: 0.23,
-    h: 0.3,
-    elev: 0.76,
-    color: '#2f3133',
-  },
-  tv: { label: 'TV', group: 'TV', w: 1.23, d: 0.25, h: 0.77, elev: 0.5, color: '#111317', fixedColor: true },
-  rug: { label: 'Rug', group: 'Decor', w: 2, d: 1.4, h: 0.012, color: '#d9cfbf', flat: true },
-  lamp: { label: 'Floor lamp', group: 'Decor', w: 0.4, d: 0.4, h: 1.6, color: '#efe7d6' },
-  tablelamp: { label: 'Table lamp', group: 'Decor', w: 0.38, d: 0.38, h: 0.62, elev: 0.6, color: '#f1efe9' },
-  plant: { label: 'Plant', group: 'Decor', w: 0.45, d: 0.45, h: 1.2, color: '#c9c3b8' },
-  art: {
-    label: 'Wall art',
-    group: 'Decor',
-    w: 0.7,
-    d: 0.05,
-    h: 0.9,
-    elev: 1.3,
-    color: '#c99a2e',
-    wall: true,
-  },
-  xmastree: {
-    label: 'Christmas tree',
-    group: 'Seasonal',
-    w: 1.3,
-    d: 1.3,
-    h: 2.13,
-    color: '#2f5a3a',
-    noElev: true,
-  },
-  wreath: {
-    label: 'Wreath',
-    group: 'Seasonal',
-    w: 0.6,
-    d: 0.12,
-    h: 0.6,
-    elev: 1.5,
-    color: '#2f5a3a',
-    wall: true,
-  },
-  gifts: { label: 'Gifts', group: 'Seasonal', w: 0.6, d: 0.45, h: 0.35, color: '#a8322d', noElev: true },
-  door: {
-    label: 'Door',
-    group: 'Doors & windows',
-    w: 0.85,
-    d: 0.15,
-    h: 2.05,
-    color: '#f0eeea',
-    wall: true,
-    noElev: true,
-  },
-  window: {
-    label: 'Window',
-    group: 'Doors & windows',
-    w: 1.2,
-    d: 0.15,
-    h: 1.3,
-    elev: 0.9,
-    color: '#f4f4f2',
-    wall: true,
-  },
-  opening: {
-    label: 'Wall opening',
-    group: 'Doors & windows',
-    w: 2.13,
-    d: 0.15,
-    h: 2.1,
-    color: '#d6d3cc',
-    wall: true,
-    noElev: true,
-    fixedColor: true,
-  },
+const CATALOG_ROWS = [
+  ['sofa', '3-seat sofa', 'Seating', 2.1, 0.92, 0.85, '#8d9091'],
+  ['loveseat', 'Loveseat', 'Seating', 1.5, 0.88, 0.85, '#7d7f52'],
+  ['armchair', 'Armchair', 'Seating', 0.85, 0.85, 0.85, '#a5573a'],
+  ['sectional', 'L-shaped sofa', 'Seating', 2.6, 1.65, 0.85, '#8d9091'],
+  ['recliner', 'Recliner loveseat', 'Seating', 1.6, 0.95, 1, '#6b4a33'],
+  ['chair', 'Dining chair', 'Seating', 0.46, 0.5, 0.86, '#b88a5a'],
+  ['coffee', 'Coffee table', 'Tables', 1.1, 0.6, 0.42, '#b88a5a'],
+  ['side', 'Side table', 'Tables', 0.5, 0.5, 0.55, '#6b4a33'],
+  ['dining', 'Dining table', 'Tables', 1.6, 0.9, 0.75, '#b88a5a'],
+  ['desk', 'Desk', 'Tables', 1.2, 0.6, 0.75, '#f0eeea'],
+  ['ottoman', 'Ottoman', 'Tables', 0.97, 0.91, 0.46, '#e7e3dc'],
+  ['endtable', 'End table', 'Tables', 0.6, 0.6, 0.6, '#b89a76'],
+  ['sofatable', 'Sofa table', 'Tables', 1.5, 0.35, 0.76, '#2b2b2c'],
+  ['bed2', 'Double bed', 'Bedroom', 1.6, 2.1, 1, '#34405a'],
+  ['bed1', 'Single bed', 'Bedroom', 1, 2.05, 0.9, '#7d7f52'],
+  ['nightstand', 'Nightstand', 'Bedroom', 0.45, 0.4, 0.55, '#f0eeea'],
+  ['dresser', 'Chest of drawers', 'Bedroom', 1.2, 0.5, 0.8, '#f0eeea'],
+  ['wardrobe', 'Wardrobe', 'Storage', 1.5, 0.6, 2.1, '#f0eeea'],
+  ['counter', 'Base cabinets with worktop', 'Kitchen', 1.2, 0.6, 0.9, '#f0eeea'],
+  ['sink', 'Sink unit', 'Kitchen', 0.8, 0.6, 0.9, '#f0eeea'],
+  ['range', 'Cooker', 'Kitchen', 0.6, 0.6, 0.9, '#aeb4b7'],
+  ['fridge', 'Fridge freezer', 'Kitchen', 0.7, 0.7, 1.85, '#aeb4b7'],
+  ['dishwasher', 'Dishwasher', 'Kitchen', 0.6, 0.6, 0.85, '#aeb4b7'],
+  ['wallcab', 'Wall cabinets', 'Kitchen', 1.2, 0.35, 0.7, '#f0eeea'],
+  ['island', 'Kitchen island', 'Kitchen', 1.8, 0.9, 0.9, '#b88a5a'],
+  ['stool', 'Bar stool', 'Kitchen', 0.4, 0.4, 0.75, '#b88a5a'],
+  ['shelf', 'Bookcase', 'Storage', 0.8, 0.3, 1.9, '#b88a5a'],
+  ['console', 'TV console', 'Storage', 1.6, 0.42, 0.5, '#6b4a33'],
+  ['fireplace', 'Fireplace TV stand', 'Storage', 2.03, 0.4, 0.65, '#121214'],
+  ['soundbar', 'Soundbar', 'Sound', 0.91, 0.09, 0.07, '#2f3133'],
+  ['speaker', 'Surround speaker', 'Sound', 0.11, 0.11, 0.17, '#2f3133'],
+  ['subwoofer', 'Subwoofer', 'Sound', 0.38, 0.38, 0.4, '#2f3133'],
+  ['tower', 'Floor-standing speaker', 'Sound', 0.22, 0.3, 1, '#2f3133'],
+  ['bookshelf', 'Bookshelf speaker', 'Sound', 0.17, 0.23, 0.3, '#2f3133'],
+  ['tv', 'TV', 'TV', 1.23, 0.25, 0.77, '#111317'],
+  ['rug', 'Rug', 'Decor', 2, 1.4, 0.012, '#d9cfbf'],
+  ['lamp', 'Floor lamp', 'Decor', 0.4, 0.4, 1.6, '#efe7d6'],
+  ['tablelamp', 'Table lamp', 'Decor', 0.38, 0.38, 0.62, '#f1efe9'],
+  ['plant', 'Plant', 'Decor', 0.45, 0.45, 1.2, '#c9c3b8'],
+  ['art', 'Wall art', 'Decor', 0.7, 0.05, 0.9, '#c99a2e'],
+  ['xmastree', 'Christmas tree', 'Seasonal', 1.3, 1.3, 2.13, '#2f5a3a'],
+  ['wreath', 'Wreath', 'Seasonal', 0.6, 0.12, 0.6, '#2f5a3a'],
+  ['gifts', 'Gifts', 'Seasonal', 0.6, 0.45, 0.35, '#a8322d'],
+  ['door', 'Door', 'Doors & windows', 0.85, 0.15, 2.05, '#f0eeea'],
+  ['window', 'Window', 'Doors & windows', 1.2, 0.15, 1.3, '#f4f4f2'],
+  ['opening', 'Wall opening', 'Doors & windows', 2.13, 0.15, 2.1, '#d6d3cc'],
+  ['man', 'Man', 'People', 0.475, 0.282, 1.76, '#4a6fa5'],
+  ['woman', 'Woman', 'People', 0.44, 0.261, 1.63, '#b5534a'],
+];
 
-  man: {
-    label: 'Man',
-    group: 'People',
-    w: 0.475,
-    d: 0.282,
-    h: 1.76,
-    color: '#4a6fa5',
-    person: true,
-    noElev: true,
-  },
-  woman: {
-    label: 'Woman',
-    group: 'People',
-    w: 0.44,
-    d: 0.261,
-    h: 1.63,
-    color: '#b5534a',
-    person: true,
-    noElev: true,
-  },
+const CATALOG_FLAGS = {
+  counter: { noElev: true },
+  sink: { noElev: true },
+  range: { noElev: true },
+  fridge: { noElev: true },
+  dishwasher: { noElev: true },
+  wallcab: { elev: 1.45, wall: true },
+  island: { noElev: true },
+  stool: { noElev: true },
+  soundbar: { elev: 0.5 },
+  speaker: { elev: 0.76 },
+  subwoofer: { noElev: true },
+  tower: { noElev: true },
+  bookshelf: { elev: 0.76 },
+  tv: { elev: 0.5, fixedColor: true },
+  rug: { flat: true },
+  tablelamp: { elev: 0.6 },
+  art: { elev: 1.3, wall: true },
+  xmastree: { noElev: true },
+  wreath: { elev: 1.5, wall: true },
+  gifts: { noElev: true },
+  door: { wall: true, noElev: true },
+  window: { elev: 0.9, wall: true },
+  opening: { wall: true, noElev: true, fixedColor: true },
+  man: { person: true, noElev: true },
+  woman: { person: true, noElev: true },
 };
 
-export const isKnownType = (t) =>
-  typeof t === 'string' && Object.hasOwn(CATALOG_SPECS, t);
+const buildCatalog = () => {
+  const specs = {};
+  for (const [type, label, group, w, d, h, color] of CATALOG_ROWS) {
+    const flags = CATALOG_FLAGS[type];
+    specs[type] = flags
+      ? {
+          label,
+          group,
+          w,
+          d,
+          h,
+          ...(flags.elev != null ? { elev: flags.elev } : {}),
+          color,
+          ...Object.fromEntries(Object.entries(flags).filter(([k]) => k !== 'elev')),
+        }
+      : { label, group, w, d, h, color };
+  }
+  return specs;
+};
 
-export const isPerson = (it) => !!(it && isKnownType(it.type) && CATALOG_SPECS[it.type].person);
+export const CATALOG_SPECS = buildCatalog();
+
+const spec = (t) => CATALOG_SPECS[t];
+
+export const isKnownType = (t) => typeof t === 'string' && Object.hasOwn(CATALOG_SPECS, t);
+
+export const isPerson = (it) => !!(it && isKnownType(it.type) && spec(it.type).person);
 
 export const personSize = (h) => ({ w: +(h * 0.27).toFixed(3), d: +(h * 0.16).toFixed(3) });
 
@@ -248,8 +160,8 @@ export const TREE_PALETTES = [
 ];
 
 export function treeConfig(it) {
+  if (it.type !== 'xmastree') return {};
   const o = {};
-  if (it.type !== 'xmastree') return o;
   if (it.lights === false) o.lights = false;
   if (it.decor === 'baubles' || it.decor === 'garland') o.decor = it.decor;
   if (it.baubleColors !== 'red-gold' && TREE_PALETTES.some(([k]) => k === it.baubleColors))
@@ -267,61 +179,57 @@ export const BED_SIZES = [
 ];
 
 export const bedSpec = (k) => {
-  const b = BED_SIZES.find((x) => x[0] === k);
-  return (
-    b && {
-      key: b[0],
-      label: b[1],
-      short: b[1].replace('California', 'Cal'),
-      type: b[2] < 120 ? 'bed1' : 'bed2',
-      mw: b[2] / 100,
-      ml: b[3] / 100,
-      w: (b[2] + 8) / 100,
-      d: (b[3] + 15) / 100,
-    }
-  );
+  const row = BED_SIZES.find((b) => b[0] === k);
+  if (!row) return undefined;
+  const [key, label, cmW, cmL] = row;
+  return {
+    key,
+    label,
+    short: label.replace('California', 'Cal'),
+    type: cmW < 120 ? 'bed1' : 'bed2',
+    mw: cmW / 100,
+    ml: cmL / 100,
+    w: (cmW + 8) / 100,
+    d: (cmL + 15) / 100,
+  };
 };
 
 export const isBed = (it) => it.type === 'bed1' || it.type === 'bed2';
 
+const tvFrame = (diag) => {
+  const s = diag * 0.0254;
+  return { w: +(s * 0.8716 + 0.012).toFixed(3), screen: +(s * 0.4903 + 0.015).toFixed(3) };
+};
+
 export function tvSpec(size, mount) {
-  const s = size * 0.0254,
-    w = +(s * 0.8716 + 0.012).toFixed(3),
-    sh = +(s * 0.4903 + 0.015).toFixed(3);
-  return mount === 'wall'
-    ? { w, h: sh, d: 0.07 }
-    : { w, h: +(sh + 0.07).toFixed(3), d: size >= 75 ? 0.35 : 0.25 };
+  const { w, screen } = tvFrame(size);
+  if (mount === 'wall') return { w, h: screen, d: 0.07 };
+  return { w, h: +(screen + 0.07).toFixed(3), d: size >= 75 ? 0.35 : 0.25 };
 }
 
 export const wallTvElev = (h) => Math.max(0.3, Math.round((1.07 - h / 2) * 100) / 100);
 
-export const isWall = (it) => !!CATALOG_SPECS[it.type].wall || (it.type === 'tv' && it.mount === 'wall');
+export const isWall = (it) => !!spec(it.type).wall || (it.type === 'tv' && it.mount === 'wall');
 
-export const itemLabel = (it) =>
-  it.name
-    ? it.name
-    : it.type === 'rug' && it.roomRug != null
-      ? it.roomRug === 0
-        ? 'Wall-to-wall rug'
-        : 'Room-size rug'
-      : isBed(it) && bedSpec(it.bedSize)
-        ? `${bedSpec(it.bedSize).label} bed`
-        : it.type === 'tv'
-          ? `${it.size || 55}″ TV`
-          : it.type === 'door' && it.style === 'bifold'
-            ? 'Closet doors'
-            : it.type === 'door' && it.style === 'sliding'
-              ? 'Sliding door'
-              : it.type === 'door' && it.style === 'double'
-                ? 'Double doors'
-                : CATALOG_SPECS[it.type].label;
+export function itemLabel(it) {
+  if (it.name) return it.name;
+  if (it.type === 'rug' && it.roomRug != null) return it.roomRug === 0 ? 'Wall-to-wall rug' : 'Room-size rug';
+  if (isBed(it)) {
+    const b = bedSpec(it.bedSize);
+    if (b) return `${b.label} bed`;
+  }
+  if (it.type === 'tv') return `${it.size || 55}″ TV`;
+  const doorNames = { bifold: 'Closet doors', sliding: 'Sliding door', double: 'Double doors' };
+  if (it.type === 'door' && doorNames[it.style]) return doorNames[it.style];
+  return spec(it.type).label;
+}
 
-export const sentenceLabel = (i) => {
+export function sentenceLabel(i) {
   if (i.name) return i.name;
   const s = itemLabel(i);
   if (isBed(i) && bedSpec(i.bedSize)) return s.toLowerCase();
   return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
-};
+}
 
 export const sectMain = (it) => clamp(it.md || Math.min(0.95, it.d - 0.3), 0.5, it.d - 0.2);
 
@@ -330,9 +238,10 @@ export const sectChaise = (it) => clamp(it.cw || Math.min(0.95, it.w * 0.42), 0.
 export const sectSide = (it) => (it.chaise === 'right' ? -1 : 1);
 
 export function sectAngled(it) {
-  const md = sectMain(it),
-    cw = sectChaise(it),
-    cut = Math.max(0, Math.min(md, cw, it.w - cw - 0.2, it.d - md - 0.2));
+  const cut = Math.max(
+    0,
+    Math.min(sectMain(it), sectChaise(it), it.w - sectChaise(it) - 0.2, it.d - sectMain(it) - 0.2),
+  );
   return { cut, front: cut / 2 };
 }
 
@@ -340,7 +249,8 @@ export function sectOutline(it) {
   const md = sectMain(it),
     cw = sectChaise(it),
     sg = sectSide(it),
-    { cut: k, front: t } = sectAngled(it);
+    { cut: k, front: t } = sectAngled(it),
+    world = (u, v) => [sg * (it.w / 2 - u), -it.d / 2 + v];
   return [
     [k, 0],
     [it.w, 0],
@@ -350,17 +260,17 @@ export function sectOutline(it) {
     [cw, it.d],
     [0, it.d],
     [0, k],
-  ].map(([u, v]) => [sg * (it.w / 2 - u), -it.d / 2 + v]);
+  ].map(([u, v]) => world(u, v));
 }
 
-const reclineLength = (v, def, lo, hi) => {
+const lenOr = (v, def, lo, hi) => {
   const n = typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;
   return Number.isFinite(n) ? clamp(n, lo, hi) : def;
 };
 
 export const sectRecline = (it) => ({
-  depth: reclineLength(it.reclineDepth, 0.64, 0.3, 1),
-  gap: reclineLength(it.wallGap, 0.1, 0, 0.8),
+  depth: lenOr(it.reclineDepth, 0.64, 0.3, 1),
+  gap: lenOr(it.wallGap, 0.1, 0, 0.8),
 });
 
 export function sectReclineZones(it) {
@@ -404,19 +314,19 @@ export const doorReach = (it) =>
         : it.w;
 
 export function makeItem(type, x, z, rot, extra, uid = defaultIds) {
-  const c = CATALOG_SPECS[type],
-    o = {
-      id: uid(),
-      type,
-      x,
-      z,
-      rot: rot || 0,
-      w: c.w,
-      d: c.d,
-      h: c.h,
-      color: c.color,
-      elev: c.elev || 0,
-    };
+  const c = spec(type);
+  const o = {
+    id: uid(),
+    type,
+    x,
+    z,
+    rot: rot || 0,
+    w: c.w,
+    d: c.d,
+    h: c.h,
+    color: c.color,
+    elev: c.elev || 0,
+  };
   if (type === 'xmastree') o.lights = true;
   if (type === 'sectional') o.chaise = 'left';
   if (c.person) {
@@ -424,19 +334,25 @@ export function makeItem(type, x, z, rot, extra, uid = defaultIds) {
     o.skin = '#d39a72';
   }
   if (type === 'tv') {
-    const e = extra,
-      size = (e && e.size) || 55,
-      mount = (e && e.mount) || 'stand';
+    const e = extra;
+    const size = (e && e.size) || 55;
+    const mount = (e && e.mount) || 'stand';
     Object.assign(o, { size, mount }, tvSpec(size, mount));
     if (mount === 'wall') o.elev = wallTvElev(o.h);
   }
   return Object.assign(o, extra || {});
 }
 
+const groupOk = (g) =>
+  typeof g === 'string' &&
+  g.trim().length > 0 &&
+  g.length <= 80 &&
+  ![...g].some((ch) => ch.codePointAt(0) <= 31);
+
 export function normalizeRooms(rooms) {
-  rooms.forEach((r) =>
-    r.items.forEach((i) => {
-      if (i.opaque) return;
+  for (const r of rooms)
+    for (const i of r.items) {
+      if (i.opaque) continue;
       if (i.type === 'tv') {
         if (!i.size) i.size = 55;
         if (!i.mount) i.mount = 'stand';
@@ -448,22 +364,14 @@ export function normalizeRooms(rooms) {
         if (i.wallGap != null) i.wallGap = gap;
       }
       if (i.locked !== true) delete i.locked;
-      if (
-        isWall(i) ||
-        typeof i.group !== 'string' ||
-        !i.group.trim() ||
-        i.group.length > 80 ||
-        [...i.group].some((ch) => ch.codePointAt(0) <= 31)
-      )
-        delete i.group;
+      if (isWall(i) || !groupOk(i.group)) delete i.group;
       else i.group = i.group.trim();
       if (i.type === 'door') {
         i.elev = 0;
         if (!['bifold', 'sliding', 'double'].includes(i.style || '')) delete i.style;
         if (!['panel', 'full'].includes(i.glass || '')) delete i.glass;
       }
-    }),
-  );
+    }
   return rooms;
 }
 
@@ -473,14 +381,10 @@ export function sequentialIds() {
 }
 const defaultIds = sequentialIds();
 
+export const WALL_KEY = { back: 'n', front: 's', left: 'w', right: 'e' };
 const WALL_NAME = { n: 'back', s: 'front', w: 'left', e: 'right' };
-export const WALL_KEY = {
-  back: 'n',
-  front: 's',
-  left: 'w',
-  right: 'e',
-};
-const SHAPES = ['rect', 'cut', 'l', 'round'];
+
+const SHAPE_KINDS = ['rect', 'cut', 'l', 'round'];
 export const CORNERS = {
   bl: 'back-left',
   br: 'back-right',
@@ -494,95 +398,102 @@ const CORNER_KEY = {
   'front-left': 'fl',
 };
 
-export const shapeKind = (r) => (r.shape && SHAPES.includes(r.shape.kind) ? r.shape.kind : 'rect');
+export const shapeKind = (r) => (r.shape && SHAPE_KINDS.includes(r.shape.kind) ? r.shape.kind : 'rect');
+
+const cutPath = (W, L, c, corner) => {
+  const paths = {
+    bl: [
+      [-W, -L + c],
+      [-W + c, -L],
+      [W, -L],
+      [W, L],
+      [-W, L],
+    ],
+    br: [
+      [-W, -L],
+      [W - c, -L],
+      [W, -L + c],
+      [W, L],
+      [-W, L],
+    ],
+    fr: [
+      [-W, -L],
+      [W, -L],
+      [W, L - c],
+      [W - c, L],
+      [-W, L],
+    ],
+    fl: [
+      [-W, -L],
+      [W, -L],
+      [W, L],
+      [-W + c, L],
+      [-W, L - c],
+    ],
+  };
+  return paths[corner] || paths.fr;
+};
+
+const lPath = (W, L, nw, nd, corner) => {
+  const paths = {
+    fr: [
+      [-W, -L],
+      [W, -L],
+      [W, L - nd],
+      [W - nw, L - nd],
+      [W - nw, L],
+      [-W, L],
+    ],
+    fl: [
+      [-W, -L],
+      [W, -L],
+      [W, L],
+      [-W + nw, L],
+      [-W + nw, L - nd],
+      [-W, L - nd],
+    ],
+    br: [
+      [-W, -L],
+      [W - nw, -L],
+      [W - nw, -L + nd],
+      [W, -L + nd],
+      [W, L],
+      [-W, L],
+    ],
+    bl: [
+      [-W, -L + nd],
+      [-W + nw, -L + nd],
+      [-W + nw, -L],
+      [W, -L],
+      [W, L],
+      [-W, L],
+    ],
+  };
+  return paths[corner] || paths.fr;
+};
 
 export function outline(r) {
   const W = r.w / 2,
     L = r.l / 2,
     s = r.shape || {},
     k = shapeKind(r);
-  if (k === 'cut') {
-    const c = clamp(s.size || 0.8, 0.2, Math.min(r.w, r.l) - 0.4),
-      p = {
-        bl: [
-          [-W, -L + c],
-          [-W + c, -L],
-          [W, -L],
-          [W, L],
-          [-W, L],
-        ],
-        br: [
-          [-W, -L],
-          [W - c, -L],
-          [W, -L + c],
-          [W, L],
-          [-W, L],
-        ],
-        fr: [
-          [-W, -L],
-          [W, -L],
-          [W, L - c],
-          [W - c, L],
-          [-W, L],
-        ],
-        fl: [
-          [-W, -L],
-          [W, -L],
-          [W, L],
-          [-W + c, L],
-          [-W, L - c],
-        ],
-      };
-    return p[s.corner] || p.fr;
-  }
-  if (k === 'l') {
-    const nw = clamp(s.w || r.w / 2, 0.6, r.w - 0.6),
-      nd = clamp(s.d || r.l / 2, 0.6, r.l - 0.6),
-      p = {
-        fr: [
-          [-W, -L],
-          [W, -L],
-          [W, L - nd],
-          [W - nw, L - nd],
-          [W - nw, L],
-          [-W, L],
-        ],
-        fl: [
-          [-W, -L],
-          [W, -L],
-          [W, L],
-          [-W + nw, L],
-          [-W + nw, L - nd],
-          [-W, L - nd],
-        ],
-        br: [
-          [-W, -L],
-          [W - nw, -L],
-          [W - nw, -L + nd],
-          [W, -L + nd],
-          [W, L],
-          [-W, L],
-        ],
-        bl: [
-          [-W, -L + nd],
-          [-W + nw, -L + nd],
-          [-W + nw, -L],
-          [W, -L],
-          [W, L],
-          [-W, L],
-        ],
-      };
-    return p[s.corner] || p.fr;
-  }
+  if (k === 'cut') return cutPath(W, L, clamp(s.size || 0.8, 0.2, Math.min(r.w, r.l) - 0.4), s.corner);
+  if (k === 'l')
+    return lPath(
+      W,
+      L,
+      clamp(s.w || r.w / 2, 0.6, r.w - 0.6),
+      clamp(s.d || r.l / 2, 0.6, r.l - 0.6),
+      s.corner,
+    );
   if (k === 'round') {
-    const per = Math.PI * (3 * (W + L) - Math.sqrt((3 * W + L) * (W + 3 * L))),
-      n = clamp(Math.round(per / 0.9 / 2) * 2, 12, 40),
-      out = [];
-    for (let i = 0; i < n; i++) {
-      const a = -Math.PI / 2 - Math.PI / n + (2 * Math.PI * i) / n;
-      out.push([W * Math.cos(a), L * Math.sin(a)]);
-    }
-    return out;
+    const per = Math.PI * (3 * (W + L) - Math.sqrt((3 * W + L) * (W + 3 * L)));
+    const n = clamp(Math.round(per / 0.9 / 2) * 2, 12, 40);
+    const start = -Math.PI / 2 - Math.PI / n;
+    return Array.from({ length: n }, (_, i) => {
+      const a = start + (2 * Math.PI * i) / n;
+      return [W * Math.cos(a), L * Math.sin(a)];
+    });
   }
   return [
     [-W, -L],
@@ -592,48 +503,51 @@ export function outline(r) {
   ];
 }
 
-let wallCache = { r: null, sig: '', walls: [] };
+let wallCache = { room: null, sig: '', walls: [] };
+
+const COMPASS = ['back', 'back-right', 'right', 'front-right', 'front', 'front-left', 'left', 'back-left'];
+const RECT_KEYS = ['n', 'e', 's', 'w'];
+
+const wallNameFor = (k, i, index, seen) => {
+  if (k === 'rect') return WALL_NAME[RECT_KEYS[i]];
+  if (k === 'round') return `section ${i + 1}`;
+  const step = Math.round((((Math.atan2(index.uz, index.ux) * 180) / Math.PI + 360) % 360) / 45) % 8;
+  const base = (step % 2 ? 'angled ' : '') + COMPASS[step];
+  seen[base] = (seen[base] || 0) + 1;
+  return seen[base] > 1 ? `${base} ${seen[base]}` : base;
+};
 
 export function wallsOf(r) {
-  const sig = [r.w, r.l, JSON.stringify(r.shape || null)].join('|');
-  if (wallCache.r === r && wallCache.sig === sig) return wallCache.walls;
-  const p = outline(r),
+  const sig = `${r.w}|${r.l}|${JSON.stringify(r.shape || null)}`;
+  if (wallCache.room === r && wallCache.sig === sig) return wallCache.walls;
+  const points = outline(r),
     k = shapeKind(r),
-    RK = ['n', 'e', 's', 'w'],
-    COMPASS = ['back', 'back-right', 'right', 'front-right', 'front', 'front-left', 'left', 'back-left'],
-    seen = {};
-  const ws = p.map((a, i) => {
-    const b = p[(i + 1) % p.length],
-      dx = b[0] - a[0],
-      dz = b[1] - a[1],
-      len = Math.hypot(dx, dz) || 1e-6,
-      ux = dx / len,
-      uz = dz / len;
-    const w = {
-      i,
-      key: k === 'rect' ? RK[i] : 'k' + i,
-      a,
-      b,
-      len,
-      ux,
-      uz,
-      nx: -uz,
-      nz: ux,
-      cx: (a[0] + b[0]) / 2,
-      cz: (a[1] + b[1]) / 2,
-    };
-    if (k === 'rect') w.name = WALL_NAME[w.key];
-    else if (k === 'round') w.name = `section ${i + 1}`;
-    else {
-      const o = Math.round((((Math.atan2(uz, ux) * 180) / Math.PI + 360) % 360) / 45) % 8,
-        base = (o % 2 ? 'angled ' : '') + COMPASS[o];
-      seen[base] = (seen[base] || 0) + 1;
-      w.name = seen[base] > 1 ? `${base} ${seen[base]}` : base;
-    }
-    return w;
-  });
-  wallCache = { r, sig, walls: ws };
-  return ws;
+    seen = {},
+    walls = points.map((a, i) => {
+      const b = points[(i + 1) % points.length],
+        dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        len = Math.hypot(dx, dz) || 1e-6,
+        ux = dx / len,
+        uz = dz / len,
+        w = {
+          i,
+          key: k === 'rect' ? RECT_KEYS[i] : `k${i}`,
+          a,
+          b,
+          len,
+          ux,
+          uz,
+          nx: -uz,
+          nz: ux,
+          cx: (a[0] + b[0]) / 2,
+          cz: (a[1] + b[1]) / 2,
+        };
+      w.name = wallNameFor(k, i, w, seen);
+      return w;
+    });
+  wallCache = { room: r, sig, walls };
+  return walls;
 }
 
 export const wallByKey = (r, key) => wallsOf(r).find((w) => w.key === key);
@@ -642,13 +556,13 @@ export const along = (w, x, z) => (x - w.a[0]) * w.ux + (z - w.a[1]) * w.uz;
 
 export function nearestWall(r, x, z) {
   let best = null;
-  wallsOf(r).forEach((w) => {
+  for (const w of wallsOf(r)) {
     const t = clamp(along(w, x, z), 0, w.len),
       px = w.a[0] + w.ux * t,
       pz = w.a[1] + w.uz * t,
       d = Math.hypot(x - px, z - pz);
     if (!best || d < best.d) best = { w, t, d };
-  });
+  }
   return best;
 }
 
@@ -663,13 +577,8 @@ export function insideRoom(r, x, z) {
   return inside;
 }
 
-const fpInside = (r, f) =>
-  [
-    [f.x0, f.z0],
-    [f.x1, f.z0],
-    [f.x1, f.z1],
-    [f.x0, f.z1],
-  ].every(([x, z]) => insideRoom(r, x, z));
+const boxInside = (r, f) =>
+  [f.x0, f.x1].flatMap((x) => [f.z0, f.z1].map((z) => [x, z])).every(([x, z]) => insideRoom(r, x, z));
 
 export function roomRugSpec(r, border) {
   const W = r.w / 2,
@@ -681,9 +590,9 @@ export function roomRugSpec(r, border) {
     z0 = -L,
     z1 = L;
   if (k === 'l' || k === 'cut') {
-    const c = s.corner || 'fr',
-      right = c[1] === 'r',
-      front = c[0] === 'f',
+    const corner = s.corner || 'fr',
+      right = corner[1] === 'r',
+      front = corner[0] === 'f',
       nw =
         k === 'l'
           ? clamp(s.w || r.w / 2, 0.6, r.w - 0.6)
@@ -706,21 +615,21 @@ export function roomRugSpec(r, border) {
     d = Math.max(0.6, z1 - z0 - 2 * border);
   const cx = (x0 + x1) / 2,
     cz = (z0 + z1) / 2,
-    e = 0.002,
-    fits = (m) =>
-      fpInside(r, {
-        x0: cx - (w * m) / 2 + e,
-        x1: cx + (w * m) / 2 - e,
-        z0: cz - (d * m) / 2 + e,
-        z1: cz + (d * m) / 2 - e,
+    pad = 0.002,
+    fitsAt = (scale) =>
+      boxInside(r, {
+        x0: cx - (w * scale) / 2 + pad,
+        x1: cx + (w * scale) / 2 - pad,
+        z0: cz - (d * scale) / 2 + pad,
+        z1: cz + (d * scale) / 2 - pad,
       });
-  if (!fits(1)) {
+  if (!fitsAt(1)) {
     let lo = 0.2,
       hi = 1;
     for (let n = 0; n < 18; n++) {
-      const m = (lo + hi) / 2;
-      if (fits(m)) lo = m;
-      else hi = m;
+      const mid = (lo + hi) / 2;
+      if (fitsAt(mid)) lo = mid;
+      else hi = mid;
     }
     w *= lo;
     d *= lo;
@@ -729,48 +638,52 @@ export function roomRugSpec(r, border) {
 }
 
 export function refitRoomRugs(r) {
-  r.items.forEach((i) => {
+  for (const i of r.items)
     if (i.type === 'rug' && i.roomRug != null) Object.assign(i, roomRugSpec(r, i.roomRug));
-  });
 }
 
 export function rayToWalls(r, x, z, dx, dz) {
   let best = Infinity;
-  wallsOf(r).forEach((w) => {
+  for (const w of wallsOf(r)) {
     const ex = w.b[0] - w.a[0],
       ez = w.b[1] - w.a[1],
       den = dx * ez - dz * ex;
-    if (Math.abs(den) < 1e-9) return;
+    if (Math.abs(den) < 1e-9) continue;
     const t = ((w.a[0] - x) * ez - (w.a[1] - z) * ex) / den,
       u = ((w.a[0] - x) * dz - (w.a[1] - z) * dx) / den;
     if (t > -1e-6 && u >= -1e-6 && u <= 1 + 1e-6 && t < best) best = Math.max(0, t);
-  });
+  }
   return best;
 }
 
+const rot2d = (it, lx, lz) => {
+  const a = it.rot * DEG,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  return [it.x + lx * c + lz * s, it.z - lx * s + lz * c];
+};
+
 export function fp(it) {
   if (it.type === 'sectional' && it.style === 'angled') {
-    const a = it.rot * DEG,
-      c = Math.cos(a),
-      s = Math.sin(a),
-      p = sectOutline(it).map(([x, z]) => [it.x + x * c + z * s, it.z - x * s + z * c]);
+    const pts = sectOutline(it).map(([x, z]) => rot2d(it, x, z)),
+      xs = pts.map((p) => p[0]),
+      zs = pts.map((p) => p[1]);
     return {
-      x0: Math.min(...p.map((q) => q[0])),
-      x1: Math.max(...p.map((q) => q[0])),
-      z0: Math.min(...p.map((q) => q[1])),
-      z1: Math.max(...p.map((q) => q[1])),
+      x0: Math.min(...xs),
+      x1: Math.max(...xs),
+      z0: Math.min(...zs),
+      z1: Math.max(...zs),
       y0: it.elev || 0,
       y1: (it.elev || 0) + it.h,
     };
   }
   if (it.type === 'wallcab') return localRect(it, 0, it.d / 2, it.w / 2, it.d / 2);
-  const r = it.rot * DEG,
-    c = Math.abs(Math.cos(r)),
-    s = Math.abs(Math.sin(r)),
-    hx =
-      it.type === 'xmastree' ? Math.hypot((c * it.w) / 2, (s * it.d) / 2) : (c * it.w) / 2 + (s * it.d) / 2,
-    hz =
-      it.type === 'xmastree' ? Math.hypot((s * it.w) / 2, (c * it.d) / 2) : (s * it.w) / 2 + (c * it.d) / 2;
+  const a = it.rot * DEG,
+    c = Math.abs(Math.cos(a)),
+    s = Math.abs(Math.sin(a)),
+    radial = it.type === 'xmastree',
+    hx = radial ? Math.hypot((c * it.w) / 2, (s * it.d) / 2) : (c * it.w) / 2 + (s * it.d) / 2,
+    hz = radial ? Math.hypot((s * it.w) / 2, (c * it.d) / 2) : (s * it.w) / 2 + (c * it.d) / 2;
   return {
     x0: it.x - hx,
     x1: it.x + hx,
@@ -783,97 +696,104 @@ export function fp(it) {
 
 export function localRect(it, lx, lz, hw, hd) {
   const a = it.rot * DEG,
-    c = Math.cos(a),
-    s = Math.sin(a),
-    cx = it.x + lx * c + lz * s,
-    cz = it.z - lx * s + lz * c,
-    hx = Math.abs(c) * hw + Math.abs(s) * hd,
-    hz = Math.abs(s) * hw + Math.abs(c) * hd;
+    c = Math.abs(Math.cos(a)),
+    s = Math.abs(Math.sin(a)),
+    [cx, cz] = rot2d(it, lx, lz),
+    hx = c * hw + s * hd,
+    hz = s * hw + c * hd;
   return { x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz, y0: it.elev || 0, y1: (it.elev || 0) + it.h };
 }
+
+const spread = (values) => {
+  let lo = Infinity,
+    hi = -Infinity;
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
+};
+
+const sectSlabs = (it) => {
+  const pts = sectOutline(it).map(([x, z]) => rot2d(it, x, z)),
+    rows = [...new Set(pts.map((p) => p[1]))].sort((a, b) => a - b),
+    slabs = [];
+  for (let j = 1; j < rows.length; j++) {
+    const lo = rows[j - 1],
+      hi = rows[j];
+    if (hi - lo < 1e-9) continue;
+    const mid = (lo + hi) / 2,
+      edges = pts
+        .map((q, i) => [q, pts[(i + 1) % pts.length]])
+        .filter(([q, e]) => Math.min(q[1], e[1]) < mid && Math.max(q[1], e[1]) > mid)
+        .map(([q, e]) => ({ x: q[0], z: q[1], slope: (e[0] - q[0]) / (e[1] - q[1]) })),
+      at = (e, z) => e.x + (z - e.z) * e.slope;
+    edges.sort((a, b) => at(a, mid) - at(b, mid));
+    for (let e = 0; e + 1 < edges.length; e += 2) {
+      const left = edges[e],
+        right = edges[e + 1],
+        slope = Math.max(Math.abs(left.slope), Math.abs(right.slope)),
+        cuts = slope < 1e-8 ? 1 : Math.max(1, Math.ceil(((hi - lo) * Math.hypot(1, slope)) / 0.04));
+      for (let i = 0; i < cuts; i++) {
+        const z0 = lo + ((hi - lo) * i) / cuts,
+          z1 = lo + ((hi - lo) * (i + 1)) / cuts;
+        slabs.push({
+          x0: Math.min(at(left, z0), at(left, z1)),
+          x1: Math.max(at(right, z0), at(right, z1)),
+          z0,
+          z1,
+          y0: it.elev || 0,
+          y1: (it.elev || 0) + it.h,
+        });
+      }
+    }
+  }
+  return slabs;
+};
 
 export function parts(it) {
   if (it.type === 'xmastree') {
     const f = fp(it),
-      { stand, scallop, tiers } = TREE_SHAPE,
       hx = (f.x1 - f.x0) / 2,
-      hz = (f.z1 - f.z0) / 2;
-    const box = (width, y0, y1) => ({
-      x0: it.x - hx * width,
-      x1: it.x + hx * width,
-      z0: it.z - hz * width,
-      z1: it.z + hz * width,
-      y0: f.y0 + it.h * y0,
-      y1: f.y0 + it.h * y1,
-    });
-
+      hz = (f.z1 - f.z0) / 2,
+      { stand, scallop, tiers } = TREE_SHAPE,
+      tierBox = (scale, y0, y1) => ({
+        x0: it.x - hx * scale,
+        x1: it.x + hx * scale,
+        z0: it.z - hz * scale,
+        z1: it.z + hz * scale,
+        y0: f.y0 + it.h * y0,
+        y1: f.y0 + it.h * y1,
+      });
     return [
-      box(stand, 0, tiers[0].y),
-      ...tiers.slice(0, 4).map((t, k) => box(t.r * 2, t.y - scallop, k < 3 ? tiers[k + 1].y - scallop : 1)),
+      tierBox(stand, 0, tiers[0].y),
+      ...tiers
+        .slice(0, 4)
+        .map((t, k) => tierBox(t.r * 2, t.y - scallop, k < 3 ? tiers[k + 1].y - scallop : 1)),
     ];
   }
   if (it.type !== 'sectional') return [fp(it)];
+  if (it.style === 'angled') return sectSlabs(it);
   const md = sectMain(it),
     cw = sectChaise(it),
     sg = sectSide(it);
-  if (it.style === 'angled') {
-    const a = it.rot * DEG,
-      c = Math.cos(a),
-      s = Math.sin(a),
-      p = sectOutline(it).map(([x, z]) => [it.x + x * c + z * s, it.z - x * s + z * c]),
-      zs = [...new Set(p.map((q) => q[1]))].sort((a, b) => a - b),
-      ps = [];
-    for (let j = 1; j < zs.length; j++) {
-      const lo = zs[j - 1],
-        hi = zs[j];
-      if (hi - lo < 1e-9) continue;
-      const mid = (lo + hi) / 2;
-      const es = p
-        .map((q, i) => [q, p[(i + 1) % p.length]])
-        .filter(([q, r]) => Math.min(q[1], r[1]) < mid && Math.max(q[1], r[1]) > mid)
-        .map(([q, r]) => ({ x: q[0], z: q[1], s: (r[0] - q[0]) / (r[1] - q[1]) }));
-      const at = (e, z) =>
-        e.x + (z - e.z) * e.s;
-      es.sort((a, b) => at(a, mid) - at(b, mid));
-      for (let e = 0; e + 1 < es.length; e += 2) {
-        const l = es[e],
-          r = es[e + 1],
-          slope = Math.max(Math.abs(l.s), Math.abs(r.s)),
-          n = slope < 1e-8 ? 1 : Math.max(1, Math.ceil(((hi - lo) * Math.hypot(1, slope)) / 0.04));
-        for (let i = 0; i < n; i++) {
-          const z0 = lo + ((hi - lo) * i) / n,
-            z1 = lo + ((hi - lo) * (i + 1)) / n;
-          ps.push({
-            x0: Math.min(at(l, z0), at(l, z1)),
-            x1: Math.max(at(r, z0), at(r, z1)),
-            z0,
-            z1,
-            y0: it.elev || 0,
-            y1: (it.elev || 0) + it.h,
-          });
-        }
-      }
-    }
-    return ps;
-  }
   return [
     localRect(it, 0, -it.d / 2 + md / 2, it.w / 2, md / 2),
     localRect(it, sg * (it.w / 2 - cw / 2), md / 2, cw / 2, (it.d - md) / 2),
   ];
 }
 
+const flatParts = (it) => (it.type === 'sectional' && it.style === 'angled' ? parts(it) : [fp(it)]);
+
 export function clampToRoom(r, it) {
-  const W = r.w / 2,
-    L = r.l / 2,
-    c = CATALOG_SPECS[it.type];
+  const c = spec(it.type);
   if (isWall(it)) {
-    const nw = nearestWall(r, it.x, it.z),
-      w = nw.w,
-      hw = it.w / 2 + (it.type === 'door' ? 0.06 : 0),
-      t = w.len < 2 * hw ? w.len / 2 : clamp(nw.t, hw, w.len - hw);
+    const { w, t } = nearestWall(r, it.x, it.z),
+      reach = it.w / 2 + (it.type === 'door' ? 0.06 : 0),
+      at = w.len < 2 * reach ? w.len / 2 : clamp(t, reach, w.len - reach);
     it.side = w.key;
-    it.x = w.a[0] + w.ux * t;
-    it.z = w.a[1] + w.uz * t;
+    it.x = w.a[0] + w.ux * at;
+    it.z = w.a[1] + w.uz * at;
     it.rot = (((Math.atan2(w.nx, w.nz) / DEG) % 360) + 360) % 360;
     if (Math.abs(it.rot - Math.round(it.rot)) < 1e-6) it.rot = Math.round(it.rot);
     if (!c.noElev) it.elev = clamp(it.elev || 0, 0, Math.max(0, r.h - it.h));
@@ -884,27 +804,20 @@ export function clampToRoom(r, it) {
     hz = (f.z1 - f.z0) / 2,
     ox = (f.x0 + f.x1) / 2 - it.x,
     oz = (f.z0 + f.z1) / 2 - it.z;
-  it.x = clamp(it.x, -W + hx - ox, W - hx - ox);
-  it.z = clamp(it.z, -L + hz - oz, L - hz - oz);
+  it.x = clamp(it.x, -r.w / 2 + hx - ox, r.w / 2 - hx - ox);
+  it.z = clamp(it.z, -r.l / 2 + hz - oz, r.l / 2 - hz - oz);
 }
 
 export function settleRoom(r) {
   refitRoomRugs(r);
-  r.items.forEach((it) => {
-    if (!it.opaque) clampToRoom(r, it);
-  });
+  for (const it of r.items) if (!it.opaque) clampToRoom(r, it);
   return r;
 }
 
-export function groupMembers(r, it) {
-  return !isWall(it) && it.group
-    ? r.items.filter((o) => !o.opaque && !isWall(o) && o.group === it.group)
-    : [it];
-}
+export const groupMembers = (r, it) =>
+  !isWall(it) && it.group ? r.items.filter((o) => !o.opaque && !isWall(o) && o.group === it.group) : [it];
 
-export function groupLocked(r, it) {
-  return groupMembers(r, it).some((o) => o.locked === true);
-}
+export const groupLocked = (r, it) => groupMembers(r, it).some((o) => o.locked === true);
 
 export function moveTogether(r, it, dx, dz) {
   if (groupLocked(r, it)) return;
@@ -915,36 +828,38 @@ export function moveTogether(r, it, dx, dz) {
     clampToRoom(r, it);
     return;
   }
-  let x0 = -Infinity,
-    x1 = Infinity,
-    z0 = -Infinity,
-    z1 = Infinity;
-  members.forEach((o) => {
+  let dxLo = -Infinity,
+    dxHi = Infinity,
+    dzLo = -Infinity,
+    dzHi = Infinity;
+  for (const o of members) {
     const f = fp(o);
-    x0 = Math.max(x0, -r.w / 2 - f.x0);
-    x1 = Math.min(x1, r.w / 2 - f.x1);
-    z0 = Math.max(z0, -r.l / 2 - f.z0);
-    z1 = Math.min(z1, r.l / 2 - f.z1);
-  });
-  dx = clamp(dx, Math.min(0, x0), Math.max(0, x1));
-  dz = clamp(dz, Math.min(0, z0), Math.max(0, z1));
-  const fits = (t) =>
-    members.every((o) => parts({ ...o, x: o.x + dx * t, z: o.z + dz * t }).every((f) => fpInside(r, f)));
+    dxLo = Math.max(dxLo, -r.w / 2 - f.x0);
+    dxHi = Math.min(dxHi, r.w / 2 - f.x1);
+    dzLo = Math.max(dzLo, -r.l / 2 - f.z0);
+    dzHi = Math.min(dzHi, r.l / 2 - f.z1);
+  }
+  const stepX = clamp(dx, Math.min(0, dxLo), Math.max(0, dxHi)),
+    stepZ = clamp(dz, Math.min(0, dzLo), Math.max(0, dzHi));
+  const free = (t) =>
+    members.every((o) =>
+      parts({ ...o, x: o.x + stepX * t, z: o.z + stepZ * t }).every((f) => boxInside(r, f)),
+    );
   let t = 1;
-  if (shapeKind(r) !== 'rect' && !fits(1) && fits(0)) {
+  if (shapeKind(r) !== 'rect' && !free(1) && free(0)) {
     let lo = 0,
       hi = 1;
     for (let k = 0; k < 24; k++) {
       const mid = (lo + hi) / 2;
-      if (fits(mid)) lo = mid;
+      if (free(mid)) lo = mid;
       else hi = mid;
     }
     t = lo;
   }
-  members.forEach((o) => {
-    o.x += dx * t;
-    o.z += dz * t;
-  });
+  for (const o of members) {
+    o.x += stepX * t;
+    o.z += stepZ * t;
+  }
 }
 
 export function turnTogether(r, it, deg) {
@@ -956,276 +871,255 @@ export function turnTogether(r, it, deg) {
     return true;
   }
   const boxes = members.map(fp),
-    cx = (Math.min(...boxes.map((f) => f.x0)) + Math.max(...boxes.map((f) => f.x1))) / 2,
-    cz = (Math.min(...boxes.map((f) => f.z0)) + Math.max(...boxes.map((f) => f.z1))) / 2,
+    [xLo, xHi] = spread(boxes.flatMap((f) => [f.x0, f.x1])),
+    [zLo, zHi] = spread(boxes.flatMap((f) => [f.z0, f.z1])),
+    cx = (xLo + xHi) / 2,
+    cz = (zLo + zHi) / 2,
     a = deg * DEG,
     c = Math.cos(a),
-    s = Math.sin(a);
-  const next = members.map((o) => ({
-    ...o,
-    x: cx + (o.x - cx) * c + (o.z - cz) * s,
-    z: cz - (o.x - cx) * s + (o.z - cz) * c,
-    rot: (((o.rot + deg) % 360) + 360) % 360,
-  }));
-  if (!next.every((o) => parts(o).every((f) => fpInside(r, f)))) return false;
+    s = Math.sin(a),
+    next = members.map((o) => ({
+      ...o,
+      x: cx + (o.x - cx) * c + (o.z - cz) * s,
+      z: cz - (o.x - cx) * s + (o.z - cz) * c,
+      rot: (((o.rot + deg) % 360) + 360) % 360,
+    }));
+  if (!next.every((o) => parts(o).every((f) => boxInside(r, f)))) return false;
   next.forEach((o, k) => Object.assign(members[k], { x: o.x, z: o.z, rot: o.rot }));
   return true;
 }
 
-export const rectHit = (a, b, e) => {
-  e = e || 0.005;
-  return a.x0 < b.x1 - e && a.x1 > b.x0 + e && a.z0 < b.z1 - e && a.z1 > b.z0 + e;
-};
+export const rectHit = (a, b, e = 0.005) =>
+  a.x0 < b.x1 - e && a.x1 > b.x0 + e && a.z0 < b.z1 - e && a.z1 > b.z0 + e;
+
+const overlapY = (q, u, e = 0.005) => q.y0 < u.y1 - e && q.y1 > u.y0 + e;
 
 export function checkRoom(r, unit) {
   const warnings = {},
-    problems = [],
     levels = {},
-    fmt = (m) => formatLength(m, unit),
-    lbl = sentenceLabel,
-    add = (id, m, lv) => {
-      (warnings[id] = warnings[id] || []).includes(m) || warnings[id].push(m);
-      levels[id + '|' + m] = lv || 'no';
-    },
-    The = (it) => 'The ' + lbl(it),
-    issue = (ids, text) => {
-      if (!problems.some((q) => q.text === text)) problems.push({ ids, text });
-    };
-  const solid = r.items.filter((i) => !i.opaque && !isWall(i) && i.type !== 'rug' && !isPerson(i)),
-    F = new Map(r.items.filter((i) => !i.opaque).map((i) => [i.id, fp(i)])),
-    P = new Map(solid.map((i) => [i.id, parts(i)])),
-    hitAny = (ps, z, e) =>
-      ps.some((q) => rectHit(q, z, e));
-  const Fg = (i) => (F.get(i.id)),
-    Pg = (i) => (P.get(i.id));
-  const wl = r.items.filter((i) => !i.opaque && isWall(i));
-  for (let a = 0; a < wl.length; a++)
-    for (let b = a + 1; b < wl.length; b++) {
-      const A = wl[a],
-        Bi = wl[b];
+    problems = [];
+  const fmt = (m) => formatLength(m, unit);
+  const note = (id, text, level) => {
+    (warnings[id] = warnings[id] || []).includes(text) || warnings[id].push(text);
+    levels[id + '|' + text] = level || 'no';
+  };
+  const issue = (ids, text) => {
+    if (!problems.some((p) => p.text === text)) problems.push({ ids, text });
+  };
+  const solid = r.items.filter((i) => !i.opaque && !isWall(i) && i.type !== 'rug' && !isPerson(i));
+  const visible = r.items.filter((i) => !i.opaque);
+  const footprints = new Map(visible.map((i) => [i.id, fp(i)]));
+  const shapes = new Map(solid.map((i) => [i.id, parts(i)]));
+  const wallPieces = visible.filter((i) => isWall(i));
+
+  for (let a = 0; a < wallPieces.length; a++)
+    for (let b = a + 1; b < wallPieces.length; b++) {
+      const A = wallPieces[a],
+        B = wallPieces[b];
       if (
-        A.side !== Bi.side ||
-        (A.type === 'window' && Bi.type === 'door') ||
-        (A.type === 'door' && Bi.type === 'window') ||
-        (A.type === 'wreath' && Bi.type === 'door') ||
-        (A.type === 'door' && Bi.type === 'wreath')
+        A.side !== B.side ||
+        (A.type === 'window' && B.type === 'door') ||
+        (A.type === 'door' && B.type === 'window') ||
+        (A.type === 'wreath' && B.type === 'door') ||
+        (A.type === 'door' && B.type === 'wreath')
       )
         continue;
-      const fa = Fg(A),
-        fb = Fg(Bi);
-      if (rectHit(fa, fb) && fa.y0 < fb.y1 - 0.005 && fa.y1 > fb.y0 + 0.005) {
-        add(A.id, `Overlaps the ${lbl(Bi)} on the same wall`);
-        add(Bi.id, `Overlaps the ${lbl(A)} on the same wall`);
-        issue([A.id, Bi.id], `${The(A)} and the ${lbl(Bi)} overlap on the same wall`);
+      const fa = footprints.get(A.id),
+        fb = footprints.get(B.id);
+      if (rectHit(fa, fb) && overlapY(fa, fb)) {
+        note(A.id, `Overlaps the ${sentenceLabel(B)} on the same wall`);
+        note(B.id, `Overlaps the ${sentenceLabel(A)} on the same wall`);
+        issue([A.id, B.id], `The ${sentenceLabel(A)} and the ${sentenceLabel(B)} overlap on the same wall`);
       }
     }
-  wl.filter((i) => i.type === 'wallcab').forEach((c) => {
-    const f = Fg(c);
-    solid.forEach((s) => {
-      if (Pg(s).some((q) => rectHit(q, f) && q.y0 < f.y1 - 0.005 && q.y1 > f.y0 + 0.005)) {
-        add(c.id, `Overlaps the ${lbl(s)}`);
-        add(s.id, `Overlaps the ${lbl(c)}`);
-        issue([c.id, s.id], `${The(c)} and the ${lbl(s)} overlap`);
+
+  for (const c of wallPieces.filter((i) => i.type === 'wallcab'))
+    for (const s of solid)
+      if (
+        shapes.get(s.id).some((q) => rectHit(q, footprints.get(c.id)) && overlapY(q, footprints.get(c.id)))
+      ) {
+        note(c.id, `Overlaps the ${sentenceLabel(s)}`);
+        note(s.id, `Overlaps the ${sentenceLabel(c)}`);
+        issue([c.id, s.id], `The ${sentenceLabel(c)} and the ${sentenceLabel(s)} overlap`);
       }
+
+  const spanOf = (f) => Math.max(f.x1 - f.x0, f.z1 - f.z0);
+  for (const tv of r.items.filter((i) => i.type === 'tv' && i.mount !== 'wall' && (i.elev || 0) > 0.05)) {
+    const support = solid.find((s) => {
+      if (s === tv) return false;
+      const boxes =
+        s.type === 'sectional' && s.style === 'angled' ? shapes.get(s.id) : [footprints.get(s.id)];
+      return boxes.some(
+        (f) => Math.abs(f.y1 - tv.elev) < 0.03 && tv.x > f.x0 && tv.x < f.x1 && tv.z > f.z0 && tv.z < f.z1,
+      );
     });
-  });
-  const span = (f) => Math.max(f.x1 - f.x0, f.z1 - f.z0);
-  r.items
-    .filter((i) => i.type === 'tv' && i.mount !== 'wall' && (i.elev || 0) > 0.05)
-    .forEach((tv) => {
-      const sup = solid.find((s) => {
-        if (s === tv) return false;
-        const ps = s.type === 'sectional' && s.style === 'angled' ? Pg(s) : [Fg(s)];
-        return ps.some(
-          (f) =>
-            Math.abs(f.y1 - (tv.elev)) < 0.03 &&
-            tv.x > f.x0 &&
-            tv.x < f.x1 &&
-            tv.z > f.z0 &&
-            tv.z < f.z1,
-        );
-      });
-      if (!sup) {
-        add(
-          tv.id,
-          'Floating in the air. Set “Off the floor” to the height of what it stands on, or mount it on the wall',
-        );
-        issue([tv.id], `${The(tv)} is floating in the air`);
-      } else if (span(Fg(tv)) > span(Fg(sup)) + 0.02) {
-        add(tv.id, `Wider than the ${lbl(sup)} it stands on`, 'trade');
-        issue([tv.id], `${The(tv)} is wider than the ${lbl(sup)} it stands on`);
-      }
-    });
+    if (!support) {
+      note(
+        tv.id,
+        'Floating in the air. Set “Off the floor” to the height of what it stands on, or mount it on the wall',
+      );
+      issue([tv.id], `The ${sentenceLabel(tv)} is floating in the air`);
+    } else if (spanOf(footprints.get(tv.id)) > spanOf(footprints.get(support.id)) + 0.02) {
+      note(tv.id, `Wider than the ${sentenceLabel(support)} it stands on`, 'trade');
+      issue([tv.id], `The ${sentenceLabel(tv)} is wider than the ${sentenceLabel(support)} it stands on`);
+    }
+  }
+
   for (let a = 0; a < solid.length; a++)
     for (let b = a + 1; b < solid.length; b++) {
       const A = solid[a],
-        Bi = solid[b],
-        pa = Pg(A),
-        pb = Pg(Bi);
-
+        B = solid[b];
       if (
-        (A.type === 'tv' && (Bi.type === 'console' || Bi.type === 'tv_stand')) ||
-        (Bi.type === 'tv' && (A.type === 'console' || A.type === 'tv_stand'))
+        (A.type === 'tv' && (B.type === 'console' || B.type === 'tv_stand')) ||
+        (B.type === 'tv' && (A.type === 'console' || A.type === 'tv_stand'))
       )
         continue;
-      if (pa.some((q) => pb.some((u) => rectHit(q, u) && q.y0 < u.y1 - 0.005 && q.y1 > u.y0 + 0.005))) {
-        add(A.id, `Overlaps the ${lbl(Bi)}`);
-        add(Bi.id, `Overlaps the ${lbl(A)}`);
-        issue([A.id, Bi.id], `${The(A)} and the ${lbl(Bi)} overlap`);
+      if (shapes.get(A.id).some((q) => shapes.get(B.id).some((u) => rectHit(q, u) && overlapY(q, u)))) {
+        note(A.id, `Overlaps the ${sentenceLabel(B)}`);
+        note(B.id, `Overlaps the ${sentenceLabel(A)}`);
+        issue([A.id, B.id], `The ${sentenceLabel(A)} and the ${sentenceLabel(B)} overlap`);
       }
     }
-  r.items
-    .filter((i) => i.type === 'door' && i.style !== 'sliding' && (i.style === 'bifold' || i.swing !== 'out'))
-    .forEach((d) => {
-      const reach = doorReach(d),
-        z = localRect(d, 0, reach / 2, d.w / 2, reach / 2),
-        bi = d.style === 'bifold';
-      solid.forEach((s) => {
-        if (hitAny(Pg(s), z, 0.01)) {
-          add(s.id, bi ? 'Sits where the closet doors fold open' : 'Sits where the door swings open');
-          add(
-            d.id,
-            bi ? `The ${lbl(s)} stops the closet doors opening` : `The ${lbl(s)} blocks the door swing`,
-          );
-          issue(
-            [s.id, d.id],
-            bi ? `${The(s)} stops the closet doors opening` : `${The(s)} is where the door swings open`,
-          );
-        }
-      });
-    });
-  r.items
-    .filter((i) => i.type === 'window')
-    .forEach((w) => {
-      const z = localRect(w, 0, 0.125, w.w / 2, 0.125);
-      solid.forEach((s) => {
-        if (Pg(s).some((q) => rectHit(q, z, 0.01) && q.y1 > (w.elev) + 0.1)) {
-          add(s.id, 'Blocks part of a window', 'trade');
-          add(w.id, `The ${lbl(s)} covers part of it`, 'trade');
-          issue([s.id, w.id], `${The(s)} covers part of a window`);
-        }
-      });
-    });
-  r.items
-    .filter((i) => i.type === 'opening' || (i.type === 'door' && i.style === 'sliding'))
-    .forEach((o) => {
-      const reach = o.type === 'door' ? 0.3 : 0.6,
-        z = localRect(o, 0, reach / 2, o.w / 2, reach / 2),
-        way = o.type === 'door' ? 'a sliding door' : 'a wall opening';
-      solid.forEach((s) => {
-        if (hitAny(Pg(s), z, 0.01)) {
-          add(s.id, `Blocks the way through ${way}`);
-          add(o.id, `The ${lbl(s)} blocks the way through`);
-          issue([s.id, o.id], `${The(s)} blocks the way through ${way}`);
-        }
-      });
-    });
-  r.items
-    .filter(
-      (i) => (i.type === 'window' || i.type === 'door') && (i.curtain === 'open' || i.curtain === 'closed'),
-    )
-    .forEach((w) => {
-      const z = localRect(w, 0, 0.13, w.w / 2 + 0.15, 0.12);
-      solid.forEach((s) => {
-        if (hitAny(Pg(s), z, 0.01)) {
-          add(s.id, 'Presses against the curtains', 'trade');
-          add(w.id, `The ${lbl(s)} presses against the curtains`, 'trade');
-          issue([s.id, w.id], `${The(s)} presses against the curtains`);
-        }
-      });
-    });
 
-  const tooBig = new Set();
-  solid.concat(r.items.filter((i) => i.type === 'rug')).forEach((s) => {
-    const f = Fg(s),
+  for (const d of r.items.filter(
+    (i) => i.type === 'door' && i.style !== 'sliding' && (i.style === 'bifold' || i.swing !== 'out'),
+  )) {
+    const reach = doorReach(d),
+      zone = localRect(d, 0, reach / 2, d.w / 2, reach / 2),
+      closet = d.style === 'bifold';
+    for (const s of solid)
+      if (shapes.get(s.id).some((q) => rectHit(q, zone, 0.01))) {
+        const lbl = sentenceLabel(s),
+          stops = `The ${lbl} stops the closet doors opening`;
+        note(s.id, closet ? 'Sits where the closet doors fold open' : 'Sits where the door swings open');
+        note(d.id, closet ? stops : `The ${lbl} blocks the door swing`);
+        issue([s.id, d.id], closet ? stops : `The ${lbl} is where the door swings open`);
+      }
+  }
+
+  for (const w of r.items.filter((i) => i.type === 'window')) {
+    const zone = localRect(w, 0, 0.125, w.w / 2, 0.125);
+    for (const s of solid)
+      if (shapes.get(s.id).some((q) => rectHit(q, zone, 0.01) && q.y1 > w.elev + 0.1)) {
+        note(s.id, 'Blocks part of a window', 'trade');
+        note(w.id, `The ${sentenceLabel(s)} covers part of it`, 'trade');
+        issue([s.id, w.id], `The ${sentenceLabel(s)} covers part of a window`);
+      }
+  }
+
+  for (const o of r.items.filter(
+    (i) => i.type === 'opening' || (i.type === 'door' && i.style === 'sliding'),
+  )) {
+    const reach = o.type === 'door' ? 0.3 : 0.6,
+      zone = localRect(o, 0, reach / 2, o.w / 2, reach / 2),
+      way = o.type === 'door' ? 'a sliding door' : 'a wall opening';
+    for (const s of solid)
+      if (shapes.get(s.id).some((q) => rectHit(q, zone, 0.01))) {
+        note(s.id, `Blocks the way through ${way}`);
+        note(o.id, `The ${sentenceLabel(s)} blocks the way through`);
+        issue([s.id, o.id], `The ${sentenceLabel(s)} blocks the way through ${way}`);
+      }
+  }
+
+  for (const w of r.items.filter(
+    (i) => (i.type === 'window' || i.type === 'door') && (i.curtain === 'open' || i.curtain === 'closed'),
+  )) {
+    const zone = localRect(w, 0, 0.13, w.w / 2 + 0.15, 0.12);
+    for (const s of solid)
+      if (shapes.get(s.id).some((q) => rectHit(q, zone, 0.01))) {
+        note(s.id, 'Presses against the curtains', 'trade');
+        note(w.id, `The ${sentenceLabel(s)} presses against the curtains`, 'trade');
+        issue([s.id, w.id], `The ${sentenceLabel(s)} presses against the curtains`);
+      }
+  }
+
+  const floorItems = solid.concat(r.items.filter((i) => i.type === 'rug'));
+  const oversized = new Set();
+  for (const s of floorItems) {
+    const f = footprints.get(s.id),
       ax = f.x1 - f.x0,
-      az = f.z1 - f.z0;
-    const over = ax > r.w + 0.005 ? ['across', ax, r.w] : az > r.l + 0.005 ? ['along', az, r.l] : null;
-    if (!over) return;
-    tooBig.add(s.id);
-
-    const big = fmt((over[1])),
-      rm = fmt((over[2])),
-      diff = (over[1]) - (over[2]),
+      az = f.z1 - f.z0,
+      over = ax > r.w + 0.005 ? ['across', ax, r.w] : az > r.l + 0.005 ? ['along', az, r.l] : null;
+    if (!over) continue;
+    oversized.add(s.id);
+    const big = fmt(over[1]),
+      roomSide = fmt(over[2]),
+      diff = over[1] - over[2],
       word = over[0] === 'across' ? 'wide' : 'long',
       text =
-        big !== rm
-          ? `Bigger than the room: ${big} ${over[0]} a room ${rm} ${word}`
+        big !== roomSide
+          ? `Bigger than the room: ${big} ${over[0]} a room ${roomSide} ${word}`
           : `Bigger than the room: ${unit === 'in' ? (diff / 0.0254).toFixed(2) + '″' : Math.round(diff * 1000) + ' mm'} too ${word}`;
-    add(s.id, text);
-    issue([s.id], `${The(s)} is bigger than the room`);
-  });
+    note(s.id, text);
+    issue([s.id], `The ${sentenceLabel(s)} is bigger than the room`);
+  }
   if (shapeKind(r) !== 'rect')
-    solid.concat(r.items.filter((i) => i.type === 'rug')).forEach((s) => {
-      if (tooBig.has(s.id)) return;
-      if (!parts(s).every((q) => fpInside(r, q))) {
-        add(s.id, 'Sits partly outside the room’s walls');
-        issue([s.id], `${The(s)} sits partly outside the room’s walls`);
+    for (const s of floorItems) {
+      if (oversized.has(s.id)) continue;
+      if (!parts(s).every((q) => boxInside(r, q))) {
+        note(s.id, 'Sits partly outside the room’s walls');
+        issue([s.id], `The ${sentenceLabel(s)} sits partly outside the room’s walls`);
       }
-    });
-  r.items
-    .filter((i) => i.type === 'recliner')
-    .forEach((rc) => {
-      const z = localRect(rc, 0, rc.d / 2 + 0.25, rc.w / 2, 0.25);
-      solid.forEach((s) => {
-        if (s !== rc && hitAny(Pg(s), z, 0.01)) {
-          add(s.id, 'In the recliner’s footrest space', 'trade');
-          add(rc.id, `The ${lbl(s)} is in the way when it reclines`, 'trade');
-          issue([s.id, rc.id], `${The(s)} is in the way when the ${lbl(rc)} reclines`);
-        }
-      });
-      const b = localRect(rc, 0, -rc.d / 2 - 0.05, rc.w / 2 - 0.05, 0.05);
-      if (!fpInside(r, b)) {
-        add(rc.id, 'Too close to the wall to recline. Leave at least 10 cm behind it', 'trade');
-        issue([rc.id], `${The(rc)} is too close to the wall to recline`);
+    }
+
+  for (const rc of r.items.filter((i) => i.type === 'recliner')) {
+    const foot = localRect(rc, 0, rc.d / 2 + 0.25, rc.w / 2, 0.25),
+      back = localRect(rc, 0, -rc.d / 2 - 0.05, rc.w / 2 - 0.05, 0.05);
+    for (const s of solid)
+      if (s !== rc && shapes.get(s.id).some((q) => rectHit(q, foot, 0.01))) {
+        note(s.id, 'In the recliner’s footrest space', 'trade');
+        note(rc.id, `The ${sentenceLabel(s)} is in the way when it reclines`, 'trade');
+        issue([s.id, rc.id], `The ${sentenceLabel(s)} is in the way when the ${sentenceLabel(rc)} reclines`);
       }
-    });
-  r.items
-    .filter((i) => i.type === 'sectional')
-    .forEach((rc) => {
-      const zones = sectReclineZones(rc);
-      if (!zones.length) return;
-      const box = (z) => localRect(rc, z.x, z.z, z.w / 2, z.d / 2),
-        feet = zones.map((z) => box(z.foot));
-      solid.forEach((s) => {
-        if (s !== rc && feet.some((z) => hitAny(Pg(s), z, 0.01))) {
-          const text = 'Is in the way when the sofa reclines';
-          add(s.id, text, 'trade');
-          add(rc.id, text, 'trade');
-          issue([s.id, rc.id], `${The(s)} is in the way when the sofa reclines`);
-        }
-      });
-      const backs = zones.filter((z) => z.back.w > 0 && z.back.d > 0).map((z) => box(z.back)),
-        blocked = solid
-          .concat(wl.filter((s) => !['door', 'window', 'opening'].includes(s.type)))
-          .filter(
-            (s) =>
-              s !== rc &&
-              (isWall(s) ? parts(s) : Pg(s)).some(
-                (q) => q.y1 >= 0.6 && q.y0 < (rc.elev || 0) + rc.h && backs.some((b) => rectHit(q, b, 0.005)),
-              ),
-          );
-      if (
-        backs.some(
-          (b) =>
-            !fpInside(r, { ...b, x0: b.x0 + 0.001, x1: b.x1 - 0.001, z0: b.z0 + 0.001, z1: b.z1 - 0.001 }),
-        ) ||
-        blocked.length
-      ) {
-        const text = `Needs about ${fmt(sectRecline(rc).gap)} behind it to recline`;
-        add(rc.id, text, 'trade');
-        issue(
-          [rc.id, ...blocked.map((s) => s.id)],
-          `${The(rc)} needs about ${fmt(sectRecline(rc).gap)} behind it to recline`,
-        );
+    if (!boxInside(r, back)) {
+      note(rc.id, 'Too close to the wall to recline. Leave at least 10 cm behind it', 'trade');
+      issue([rc.id], `The ${sentenceLabel(rc)} is too close to the wall to recline`);
+    }
+  }
+
+  for (const rc of r.items.filter((i) => i.type === 'sectional')) {
+    const zones = sectReclineZones(rc);
+    if (!zones.length) continue;
+    const boxOf = (z) => localRect(rc, z.x, z.z, z.w / 2, z.d / 2),
+      feet = zones.map((z) => boxOf(z.foot)),
+      backs = zones.filter((z) => z.back.w > 0 && z.back.d > 0).map((z) => boxOf(z.back));
+    for (const s of solid)
+      if (s !== rc && feet.some((z) => shapes.get(s.id).some((q) => rectHit(q, z, 0.01)))) {
+        note(s.id, 'Is in the way when the sofa reclines', 'trade');
+        note(rc.id, 'Is in the way when the sofa reclines', 'trade');
+        issue([s.id, rc.id], `The ${sentenceLabel(s)} is in the way when the sofa reclines`);
       }
-    });
+    const blockers = solid
+      .concat(wallPieces.filter((s) => !['door', 'window', 'opening'].includes(s.type)))
+      .filter(
+        (s) =>
+          s !== rc &&
+          (isWall(s) ? parts(s) : shapes.get(s.id)).some(
+            (q) => q.y1 >= 0.6 && q.y0 < (rc.elev || 0) + rc.h && backs.some((b) => rectHit(q, b, 0.005)),
+          ),
+      );
+    if (
+      backs.some(
+        (b) =>
+          !boxInside(r, { ...b, x0: b.x0 + 0.001, x1: b.x1 - 0.001, z0: b.z0 + 0.001, z1: b.z1 - 0.001 }),
+      ) ||
+      blockers.length
+    ) {
+      const text = `Needs about ${fmt(sectRecline(rc).gap)} behind it to recline`;
+      note(rc.id, text, 'trade');
+      issue(
+        [rc.id, ...blockers.map((s) => s.id)],
+        `The ${sentenceLabel(rc)} needs about ${fmt(sectRecline(rc).gap)} behind it to recline`,
+      );
+    }
+  }
+
   return { warnings, levels, problems };
 }
 
 export function measureGaps(r, it) {
-  const dims = [],
-    c = CATALOG_SPECS[it.type];
+  const dims = [];
+  const c = spec(it.type);
   if (isWall(it)) {
     const ws = wallsOf(r),
       w = wallByKey(r, it.side) || nearestWall(r, it.x, it.z).w,
@@ -1233,81 +1127,74 @@ export function measureGaps(r, it) {
       t = along(w, it.x, it.z),
       half = it.w / 2,
       y = it.type === 'door' ? 0.03 : (it.elev || 0) + 0.02,
-      at = (k) => [
-        w.a[0] + w.ux * k + w.nx * 0.03,
-        y,
-        w.a[1] + w.uz * k + w.nz * 0.03,
-      ];
-     ([
+      point = (k) => [w.a[0] + w.ux * k + w.nx * 0.03, y, w.a[1] + w.uz * k + w.nz * 0.03];
+    for (const [a, b, nb] of [
       [0, t - half, ws[(w.i - 1 + n) % n]],
       [t + half, w.len, ws[(w.i + 1) % n]],
-    ]).forEach(([a, b, nb]) => {
-      if (b - a < 0.01) return;
-      dims.push({ a: at(a), b: at(b), gap: b - a, to: 'corner', wall: nb.name });
-    });
+    ]) {
+      if (b - a < 0.01) continue;
+      dims.push({ a: point(a), b: point(b), gap: b - a, to: 'corner', wall: nb.name });
+    }
     if (!c.noElev) dims.push({ gap: it.elev || 0, to: 'floor', textOnly: true });
     if (it.type === 'tv') dims.push({ gap: (it.elev || 0) + it.h / 2, to: 'centre', textOnly: true });
-  } else {
-    const gapParts = (o) =>
-        o.type === 'sectional' && o.style === 'angled' ? parts(o) : [fp(o)],
-      ps = gapParts(it),
-      obs =
-        it.type === 'rug'
-          ? []
-          : r.items
-              .filter((o) => !o.opaque && o.id !== it.id && !isWall(o) && o.type !== 'rug' && !isPerson(o))
-              .flatMap((o) => gapParts(o).map((f) => ({ o, f }))),
-      y = 0.03;
-     ([
-      ['x', -1],
-      ['x', 1],
-      ['z', -1],
-      ['z', 1],
-    ]).forEach(([ax, sg]) => {
-      const lo = ax + '0',
-        hi = ax + '1',
-        oax = ax === 'x' ? 'z' : 'x',
-        olo = oax + '0',
-        ohi = oax + '1';
-      const choices = ps
-        .map((q) => {
-          const f = q,
-            edge = sg < 0 ? f[lo] : f[hi];
-          let to = 'wall',
-            mid = (f[olo] + f[ohi]) / 2,
-            ray = rayToWalls(
-              r,
-              ax === 'x' ? edge : mid,
-              ax === 'x' ? mid : edge,
-              ax === 'x' ? sg : 0,
-              ax === 'x' ? 0 : sg,
-            ),
-            end = edge + sg * (isFinite(ray) ? ray : 0);
-          obs.forEach(({ o, f: g }) => {
-            if (!(g[olo] < f[ohi] - 0.001 && g[ohi] > f[olo] + 0.001)) return;
-            const near = sg < 0 ? g[hi] : g[lo];
-            if (sg < 0 ? near <= edge + 0.001 && near > end : near >= edge - 0.001 && near < end) {
-              end = near;
-              to = itemLabel(o);
-              mid = (Math.max(f[olo], g[olo]) + Math.min(f[ohi], g[ohi])) / 2;
-            }
-          });
-          return { edge, end, to, mid, gap: Math.abs(edge - end) };
-        })
-        .sort((a, b) => a.gap - b.gap);
-      const { edge, end, to, mid, gap } = choices[0],
-        dir = ax === 'x' ? (sg < 0 ? 'left' : 'right') : sg < 0 ? 'back' : 'front';
-      if (gap < 0.01) {
-        dims.push({ gap: 0, to, dir, textOnly: true });
-        return;
-      }
-      dims.push({
-        a: ax === 'x' ? [end, y, mid] : [mid, y, end],
-        b: ax === 'x' ? [edge, y, mid] : [mid, y, edge],
-        gap,
-        to,
-        dir,
-      });
+    return dims;
+  }
+  const own = flatParts(it);
+  const obstacles =
+    it.type === 'rug'
+      ? []
+      : r.items
+          .filter((o) => !o.opaque && o.id !== it.id && !isWall(o) && o.type !== 'rug' && !isPerson(o))
+          .flatMap((o) => flatParts(o).map((f) => ({ o, f })));
+  const y = 0.03;
+  for (const [ax, sg] of [
+    ['x', -1],
+    ['x', 1],
+    ['z', -1],
+    ['z', 1],
+  ]) {
+    const lo = ax + '0',
+      hi = ax + '1',
+      cross = ax === 'x' ? 'z' : 'x',
+      crossLo = cross + '0',
+      crossHi = cross + '1';
+    const candidates = own
+      .map((f) => {
+        const edge = sg < 0 ? f[lo] : f[hi];
+        let to = 'wall',
+          mid = (f[crossLo] + f[crossHi]) / 2,
+          ray = rayToWalls(
+            r,
+            ax === 'x' ? edge : mid,
+            ax === 'x' ? mid : edge,
+            ax === 'x' ? sg : 0,
+            ax === 'x' ? 0 : sg,
+          ),
+          end = edge + sg * (isFinite(ray) ? ray : 0);
+        for (const { o, f: g } of obstacles) {
+          if (!(g[crossLo] < f[crossHi] - 0.001 && g[crossHi] > f[crossLo] + 0.001)) continue;
+          const near = sg < 0 ? g[hi] : g[lo];
+          if (sg < 0 ? near <= edge + 0.001 && near > end : near >= edge - 0.001 && near < end) {
+            end = near;
+            to = itemLabel(o);
+            mid = (Math.max(f[crossLo], g[crossLo]) + Math.min(f[crossHi], g[crossHi])) / 2;
+          }
+        }
+        return { edge, end, to, mid, gap: Math.abs(edge - end) };
+      })
+      .sort((a, b) => a.gap - b.gap);
+    const { edge, end, to, mid, gap } = candidates[0],
+      dir = ax === 'x' ? (sg < 0 ? 'left' : 'right') : sg < 0 ? 'back' : 'front';
+    if (gap < 0.01) {
+      dims.push({ gap: 0, to, dir, textOnly: true });
+      continue;
+    }
+    dims.push({
+      a: ax === 'x' ? [end, y, mid] : [mid, y, end],
+      b: ax === 'x' ? [edge, y, mid] : [mid, y, edge],
+      gap,
+      to,
+      dir,
     });
   }
   return dims;
@@ -1319,25 +1206,22 @@ export function assessItem(r, it, ctx = {}) {
   let { warnings, levels, dims } = ctx;
   if (!warnings || !levels) ({ warnings, levels } = checkRoom(r, unit));
   if (!dims) dims = measureGaps(r, it);
-  const lv = levels,
-    out = [];
-  (warnings[it.id] || []).forEach((m) => out.push({ lv: lv[it.id + '|' + m] || 'no', text: m }));
+  const out = (warnings[it.id] || []).map((m) => ({ lv: levels[it.id + '|' + m] || 'no', text: m }));
   if (!isWall(it)) {
     if (it.h > r.h - 0.02)
       out.push({ lv: 'no', text: `Taller than the ceiling: ${fmt(it.h)} under a ${fmt(r.h)} ceiling` });
     if (it.type !== 'rug')
-      dims
-        .filter((d) => d.dir && d.gap > 0.15 && d.gap < 0.9)
-        .forEach((d) =>
+      for (const d of dims)
+        if (d.dir && d.gap > 0.15 && d.gap < 0.9)
           out.push({
             lv: 'trade',
             text: `Leaves ${fmt(d.gap)} to the ${d.to === 'wall' ? 'wall' : d.to.charAt(0).toLowerCase() + d.to.slice(1)} (${d.dir}); about 90 cm is comfortable to walk past`,
-          }),
-        );
+          });
   }
   const v = out.some((o) => o.lv === 'no') ? 'no' : out.length ? 'trade' : 'fits';
   return { v, out };
 }
+
 export const VERDICT = {
   fits: 'Fits',
   trade: 'Fits, with trade-offs',
@@ -1349,20 +1233,20 @@ export function fitSpotText(r, it, turned, ctx = {}) {
     fmt = (m) => formatLength(m, ctx.unit),
     lbl = sentenceLabel,
     t = turned ? ', turned 90°,' : '',
-    first = (lv) => {
+    firstAt = (lv) => {
       const o = a.out.find((x) => x.lv === lv);
       return o ? o.text.charAt(0).toLowerCase() + o.text.slice(1) : '';
     };
   if (a.v === 'fits') return `Moved the ${lbl(it)}${t} to a spot where it fits`;
   if (a.v === 'trade')
-    return `Moved the ${lbl(it)}${t} to the clearest spot. It fits, with a trade-off: ${first('trade')}`;
-  const why = first('no'),
+    return `Moved the ${lbl(it)}${t} to the clearest spot. It fits, with a trade-off: ${firstAt('trade')}`;
+  const why = firstAt('no'),
     verb = /^(overlaps|blocks|sits|covers|presses|stops)\b/.test(why);
   return `No spot in this room is clear for a ${fmt(it.w)} × ${fmt(it.d)} ${lbl(it)}, either way round. This is the closest${why ? (verb ? `, and it still ${why}` : `, and it’s still a problem: ${why}`) : ''}. Move or remove what’s in the way, or try a smaller size.`;
 }
 
-function keepClear(r) {
-  return r.items
+const keepClear = (r) =>
+  r.items
     .filter(
       (o) =>
         o.type === 'opening' ||
@@ -1372,59 +1256,52 @@ function keepClear(r) {
       const reach = o.type === 'opening' ? 0.6 : o.style === 'sliding' ? 0.3 : doorReach(o);
       return localRect(o, 0, reach / 2, o.w / 2, reach / 2);
     });
-}
 
 export function findFloorSpot(r, it) {
   if (groupLocked(r, it) || groupMembers(r, it).length > 1) return { tight: 2, turned: false };
   const W = r.w / 2,
     L = r.l / 2,
-    others = r.items
+    zones = keepClear(r),
+    nearby = r.items
       .filter(
         (o) => !o.opaque && o !== it && !isWall(o) && o.type !== 'rug' && (isPerson(it) || !isPerson(o)),
       )
       .flatMap(parts),
-    zones = keepClear(r),
-    boxes = others.concat(zones);
-  const overlap = (a, b) =>
-      Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) *
-      Math.max(0, Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0)),
-    grow = (q, g) => ({
-      x0: q.x0 - g,
-      x1: q.x1 + g,
-      z0: q.z0 - g,
-      z1: q.z1 + g,
-    });
-
-  const roomy = others.map((q) => grow(q, 0.6)).concat(zones);
-   let best = null;
-
-  const rot0 = it.rot,
-    rots = Math.abs(it.w - it.d) < 0.02 ? [rot0] : [rot0, (rot0 + 90) % 360];
-  for (const rot of rots) {
+    blockers = nearby.concat(zones),
+    relaxed = nearby
+      .map((q) => ({ x0: q.x0 - 0.6, x1: q.x1 + 0.6, z0: q.z0 - 0.6, z1: q.z1 + 0.6 }))
+      .concat(zones);
+  const sharedArea = (a, b) =>
+    Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) *
+    Math.max(0, Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0));
+  const startRot = it.rot,
+    turns = Math.abs(it.w - it.d) < 0.02 ? [startRot] : [startRot, (startRot + 90) % 360];
+  let best = null;
+  for (const rot of turns) {
     it.rot = rot;
-    const turned = rot !== rot0;
+    const turned = rot !== startRot;
     for (let z = -L + 0.1; z <= L - 0.1; z += 0.1)
       for (let x = -W + 0.1; x <= W - 0.1; x += 0.1) {
         it.x = x;
         it.z = z;
         clampToRoom(r, it);
-        const ps = it.type === 'sectional' && it.style === 'angled' ? parts(it) : [fp(it)];
-        if (!ps.every((f) => fpInside(r, f))) continue;
-        const o = ps.reduce((n, f) => n + boxes.reduce((n, q) => n + overlap(q, f), 0), 0),
-          tight = o > 1e-4 ? 2 : ps.some((f) => roomy.some((q) => overlap(q, f) > 1e-4)) ? 1 : 0,
-          d = Math.hypot(it.x, it.z);
+        const ps = flatParts(it);
+        if (!ps.every((f) => boxInside(r, f))) continue;
+        const area = ps.reduce((sum, f) => sum + blockers.reduce((sum, q) => sum + sharedArea(q, f), 0), 0);
+        const tight = area > 1e-4 ? 2 : ps.some((f) => relaxed.some((q) => sharedArea(q, f) > 1e-4)) ? 1 : 0;
+        const dist = Math.hypot(it.x, it.z);
         if (
           !best ||
           tight < best.tight ||
           (tight === best.tight && !turned && best.turned) ||
           (tight === best.tight &&
             turned === best.turned &&
-            (o < best.o - 1e-4 || (Math.abs(o - best.o) <= 1e-4 && d < best.d)))
+            (area < best.area - 1e-4 || (Math.abs(area - best.area) <= 1e-4 && dist < best.dist)))
         )
-          best = { x: it.x, z: it.z, rot, d, o, tight, turned };
+          best = { x: it.x, z: it.z, rot, dist, area, tight, turned };
       }
   }
-  it.rot = best ? best.rot : rot0;
+  it.rot = best ? best.rot : startRot;
   if (best) {
     it.x = best.x;
     it.z = best.z;
@@ -1434,22 +1311,22 @@ export function findFloorSpot(r, it) {
 
 export function findWallSpot(r, it) {
   if (groupLocked(r, it)) return;
-  const others = r.items.filter((o) => !o.opaque && o !== it && isWall(o)).map((o) => ({ o, f: fp(o) })),
-    ws = wallsOf(r);
+  const ws = wallsOf(r),
+    taken = r.items.filter((o) => !o.opaque && o !== it && isWall(o)).map((o) => ({ o, f: fp(o) }));
   for (const w of [ws[0], ...ws.slice(1).sort((a, b) => b.len - a.len)]) {
-    const lim = w.len / 2 - it.w / 2 - 0.1;
-    if (lim < 0) continue;
-     let best = null;
-    scan: for (let t = 0; t <= lim; t += 0.05)
-      for (const sg of t ? [-1, 1] : [1]) {
-        const k = w.len / 2 + sg * t;
+    const roomToCentre = w.len / 2 - it.w / 2 - 0.1;
+    if (roomToCentre < 0) continue;
+    let best = null;
+    scan: for (let step = 0; step <= roomToCentre; step += 0.05)
+      for (const sg of step ? [-1, 1] : [1]) {
+        const k = w.len / 2 + sg * step;
         it.x = w.a[0] + w.ux * k + w.nx * 0.01;
         it.z = w.a[1] + w.uz * k + w.nz * 0.01;
         clampToRoom(r, it);
         const f = fp(it);
         if (
           it.side !== w.key ||
-          others.some(
+          taken.some(
             ({ o, f: g }) => o.side === it.side && rectHit(f, g, -0.02) && f.y0 < g.y1 && f.y1 > g.y0,
           )
         )
@@ -1470,20 +1347,20 @@ export function parseShape(sh, where) {
   if (!sh || typeof sh !== 'object') return null;
   const k = sh.kind,
     corner = CORNER_KEY[sh.corner] || 'fr',
-    n = (v, name, d) => {
+    cmField = (v, name, d) => {
       if (v == null || v === '') return d;
       const x = Number(v);
       if (!isFinite(x) || x < 0)
         throw new Error(`${where}: shape “${name}” must be a number of centimetres.`);
       return x / 100;
     };
-  if (k === 'cut') return { kind: 'cut', corner, size: n(sh.size, 'size', 80) };
+  if (k === 'cut') return { kind: 'cut', corner, size: cmField(sh.size, 'size', 80) };
   if (k === 'l')
     return {
       kind: 'l',
       corner,
-      w: n(sh.notchWidth, 'notchWidth', undefined),
-      d: n(sh.notchDepth, 'notchDepth', undefined),
+      w: cmField(sh.notchWidth, 'notchWidth', undefined),
+      d: cmField(sh.notchDepth, 'notchDepth', undefined),
     };
   if (k === 'round' || k === 'oval') return { kind: 'round' };
   return null;
@@ -1554,19 +1431,20 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
   const where = `Room ${ri + 1}${c && c.name ? ` (“${c.name}”)` : ''}`;
   if (!c || typeof c !== 'object') throw new Error(`${where} isn’t a room.`);
   if (c.width == null && isFinite(c.w)) {
-
     const r = finish(
-      Object.assign({}, c, { id: c.id || uid(), h: c.h || 2.6, wall: isHex(c.wall) ? c.wall : '#efede7' }),
+      Object.assign({}, c, {
+        id: c.id || uid(),
+        h: c.h || 2.6,
+        wall: isHex(c.wall) ? c.wall : '#efede7',
+      }),
     );
-    r.items = (Array.isArray(c.items) ? c.items : []).map(
-       (i) => {
-        if (!i || !isKnownType(i.type)) {
-          skipped++;
-          return { opaque: true, raw: i === undefined ? null : i };
-        }
-        return Object.assign({ id: uid(), rot: 0, elev: 0 }, i);
-      },
-    );
+    r.items = (Array.isArray(c.items) ? c.items : []).map((i) => {
+      if (!i || !isKnownType(i.type)) {
+        skipped++;
+        return { opaque: true, raw: i === undefined ? null : i };
+      }
+      return Object.assign({ id: uid(), rot: 0, elev: 0 }, i);
+    });
     normalizeRooms([r]);
     return { room: r, skipped };
   }
@@ -1581,7 +1459,6 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
   if (!(W >= 1 && W <= 30 && L >= 1 && L <= 30))
     throw new Error(`${where} needs a width and length between 100 and 3000 cm.`);
   const wl = c.walls && typeof c.walls === 'object' ? c.walls : {};
-
   const r = finish({
     id: c.id ? String(c.id) : uid(),
     name: String(c.name || `Room ${ri + 1}`).slice(0, 40),
@@ -1612,106 +1489,95 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
         ]),
     ),
   });
-  (Array.isArray(c.items) ? c.items : []).forEach(
-     (o, ii) => {
-      const cat = o && isKnownType(o.type) && CATALOG_SPECS[o.type];
-      if (!cat) {
-        skipped++;
-        r.items.push(
-           { opaque: true, raw: o === undefined ? null : o },
-        );
-        return;
-      }
-      const iw = `${where}, item ${ii + 1} (${o.type})`,
-        n2 = (v, name, def) => {
-          if (v == null || v === '') return def;
-          const n = Number(v);
-          if (!isFinite(n)) throw new Error(`${iw}: “${name}” must be a number.`);
-          return n;
-        };
-      const extra =
-        o.type === 'tv'
-          ? { size: Math.max(20, n2(o.size, 'size', 55)), mount: o.mount === 'wall' ? 'wall' : 'stand' }
-          : null;
-      const it = makeItem(o.type, 0, 0, 0, extra, uid);
-      if (o.type === 'sectional') {
-        it.style = o.style === 'corner' || o.style === 'angled' ? o.style : 'chaise';
-        it.chaise = o.chaise === 'right' ? 'right' : 'left';
-        if (o.mainDepth != null) it.md = n2(o.mainDepth, 'mainDepth') / 100;
-        if (o.chaiseWidth != null) it.cw = n2(o.chaiseWidth, 'chaiseWidth') / 100;
-        if (['ends', 'left', 'right'].includes(o.recline)) it.recline = o.recline;
-        if (o.reclineDepth != null) it.reclineDepth = reclineLength(o.reclineDepth, 64, 30, 100) / 100;
-        if (o.wallGap != null) it.wallGap = reclineLength(o.wallGap, 10, 0, 80) / 100;
-      }
-      if ((o.type === 'window' || o.type === 'door') && (o.curtain === 'open' || o.curtain === 'closed')) {
-        it.curtain = o.curtain;
-        it.curtainColor = isHex(o.curtainColor) ? o.curtainColor : '#55585b';
-      }
-      if (o.type === 'door' && ['bifold', 'sliding', 'double'].includes(o.style)) it.style = o.style;
-      if (o.type === 'door' && ['panel', 'full'].includes(o.glass)) it.glass = o.glass;
-      if (o.type === 'xmastree') Object.assign(it, treeConfig(o));
-      if (o.locked === true) it.locked = true;
-      if (
-        !isWall(it) &&
-        typeof o.group === 'string' &&
-        o.group.trim() &&
-        o.group.length <= 80 &&
-        ![...o.group].some((ch) => ch.codePointAt(0) <= 31)
-      )
-        it.group = o.group.trim();
-      if (o.type === 'door') {
-        if ((!it.style || it.style === 'double') && o.swing === 'out') it.swing = 'out';
-        if (!it.style && o.hinge === 'right') it.hinge = 'right';
-      }
-      if (cat.person) {
-        it.pose = POSES.some(([k]) => k === o.pose) ? o.pose : 'stand';
-        if (isHex(o.skin)) it.skin = o.skin;
-        if (o.walkDistance != null) it.walk = clamp(n2(o.walkDistance, 'walkDistance') / 100, 0.3, 12);
-      }
-      if ((o.type === 'bed1' || o.type === 'bed2') && bedSpec(o.bedSize)) it.bedSize = o.bedSize;
-      if (o.type === 'rug' && o.roomSizeBorder != null)
-        it.roomRug = clamp(n2(o.roomSizeBorder, 'roomSizeBorder') / 100, 0, 1);
-      if (o.width != null) it.w = Math.max(0.02, n2(o.width, 'width') / 100);
-      if (o.depth != null) it.d = Math.max(0.005, n2(o.depth, 'depth') / 100);
-      if (o.height != null) it.h = Math.max(0.005, n2(o.height, 'height') / 100);
-      if (!cat.noElev && o.elevation != null) it.elev = Math.max(0, n2(o.elevation, 'elevation') / 100);
-      if (cat.person) {
-        it.h = clamp(it.h, 0.5, 2.4);
-        Object.assign(it, personSize(it.h));
-        it.elev = 0;
-      }
-      if (!cat.fixedColor && isHex(o.color)) it.color = o.color;
-      if (typeof o.name === 'string' && o.name.trim()) it.name = o.name.trim().slice(0, 60);
-      const ln = cleanLink(o.link);
-      if (ln) it.link = ln;
-      if (typeof o.shop === 'string' && o.shop) it.shop = o.shop.slice(0, 40);
-      const wk = shapeKind(r) === 'rect' ? WALL_KEY[o.wall] : null,
-        wn =
-          shapeKind(r) !== 'rect' && Number.isInteger(Number(o.wall)) ? wallsOf(r)[Number(o.wall) - 1] : null;
-      if (isWall(it) && wn) {
-        const t = n2(o.along, 'along', wn.len * 50) / 100;
-        it.side = wn.key;
-        it.x = wn.a[0] + wn.ux * t;
-        it.z = wn.a[1] + wn.uz * t;
-      } else if (isWall(it) && wk) {
-        it.side = wk;
-        if (wk === 'n' || wk === 's') {
-          it.x = n2(o.x, 'x', W * 50) / 100 - W / 2;
-          it.z = wk === 'n' ? -L / 2 : L / 2;
-        } else {
-          it.z = n2(o.y, 'y', L * 50) / 100 - L / 2;
-          it.x = wk === 'w' ? -W / 2 : W / 2;
-        }
+  for (const [ii, o] of (Array.isArray(c.items) ? c.items : []).entries()) {
+    const cat = o && isKnownType(o.type) && spec(o.type);
+    if (!cat) {
+      skipped++;
+      r.items.push({ opaque: true, raw: o === undefined ? null : o });
+      continue;
+    }
+    const tag = `${where}, item ${ii + 1} (${o.type})`,
+      itemNum = (v, name, def) => {
+        if (v == null || v === '') return def;
+        const n = Number(v);
+        if (!isFinite(n)) throw new Error(`${tag}: “${name}” must be a number.`);
+        return n;
+      };
+    const extra =
+      o.type === 'tv'
+        ? { size: Math.max(20, itemNum(o.size, 'size', 55)), mount: o.mount === 'wall' ? 'wall' : 'stand' }
+        : null;
+    const it = makeItem(o.type, 0, 0, 0, extra, uid);
+    if (o.type === 'sectional') {
+      it.style = o.style === 'corner' || o.style === 'angled' ? o.style : 'chaise';
+      it.chaise = o.chaise === 'right' ? 'right' : 'left';
+      if (o.mainDepth != null) it.md = itemNum(o.mainDepth, 'mainDepth') / 100;
+      if (o.chaiseWidth != null) it.cw = itemNum(o.chaiseWidth, 'chaiseWidth') / 100;
+      if (['ends', 'left', 'right'].includes(o.recline)) it.recline = o.recline;
+      if (o.reclineDepth != null) it.reclineDepth = lenOr(o.reclineDepth, 64, 30, 100) / 100;
+      if (o.wallGap != null) it.wallGap = lenOr(o.wallGap, 10, 0, 80) / 100;
+    }
+    if ((o.type === 'window' || o.type === 'door') && (o.curtain === 'open' || o.curtain === 'closed')) {
+      it.curtain = o.curtain;
+      it.curtainColor = isHex(o.curtainColor) ? o.curtainColor : '#55585b';
+    }
+    if (o.type === 'door' && ['bifold', 'sliding', 'double'].includes(o.style)) it.style = o.style;
+    if (o.type === 'door' && ['panel', 'full'].includes(o.glass)) it.glass = o.glass;
+    if (o.type === 'xmastree') Object.assign(it, treeConfig(o));
+    if (o.locked === true) it.locked = true;
+    if (!isWall(it) && groupOk(o.group)) it.group = o.group.trim();
+    if (o.type === 'door') {
+      if ((!it.style || it.style === 'double') && o.swing === 'out') it.swing = 'out';
+      if (!it.style && o.hinge === 'right') it.hinge = 'right';
+    }
+    if (cat.person) {
+      it.pose = POSES.some(([k]) => k === o.pose) ? o.pose : 'stand';
+      if (isHex(o.skin)) it.skin = o.skin;
+      if (o.walkDistance != null) it.walk = clamp(itemNum(o.walkDistance, 'walkDistance') / 100, 0.3, 12);
+    }
+    if ((o.type === 'bed1' || o.type === 'bed2') && bedSpec(o.bedSize)) it.bedSize = o.bedSize;
+    if (o.type === 'rug' && o.roomSizeBorder != null)
+      it.roomRug = clamp(itemNum(o.roomSizeBorder, 'roomSizeBorder') / 100, 0, 1);
+    if (o.width != null) it.w = Math.max(0.02, itemNum(o.width, 'width') / 100);
+    if (o.depth != null) it.d = Math.max(0.005, itemNum(o.depth, 'depth') / 100);
+    if (o.height != null) it.h = Math.max(0.005, itemNum(o.height, 'height') / 100);
+    if (!cat.noElev && o.elevation != null) it.elev = Math.max(0, itemNum(o.elevation, 'elevation') / 100);
+    if (cat.person) {
+      it.h = clamp(it.h, 0.5, 2.4);
+      Object.assign(it, personSize(it.h));
+      it.elev = 0;
+    }
+    if (!cat.fixedColor && isHex(o.color)) it.color = o.color;
+    if (typeof o.name === 'string' && o.name.trim()) it.name = o.name.trim().slice(0, 60);
+    const link = typeof o.link === 'string' && o.link.length <= 600 ? httpLink(o.link) : '';
+    if (link) it.link = link;
+    if (typeof o.shop === 'string' && o.shop) it.shop = o.shop.slice(0, 40);
+    const rectKey = shapeKind(r) === 'rect' ? WALL_KEY[o.wall] : null,
+      numbered =
+        shapeKind(r) !== 'rect' && Number.isInteger(Number(o.wall)) ? wallsOf(r)[Number(o.wall) - 1] : null;
+    if (isWall(it) && numbered) {
+      const t = itemNum(o.along, 'along', numbered.len * 50) / 100;
+      it.side = numbered.key;
+      it.x = numbered.a[0] + numbered.ux * t;
+      it.z = numbered.a[1] + numbered.uz * t;
+    } else if (isWall(it) && rectKey) {
+      it.side = rectKey;
+      if (rectKey === 'n' || rectKey === 's') {
+        it.x = itemNum(o.x, 'x', W * 50) / 100 - W / 2;
+        it.z = rectKey === 'n' ? -L / 2 : L / 2;
       } else {
-        it.x = n2(o.x, 'x', W * 50) / 100 - W / 2;
-        it.z = n2(o.y, 'y', L * 50) / 100 - L / 2;
-        it.rot = ((n2(o.rotation, 'rotation', 0) % 360) + 360) % 360;
+        it.z = itemNum(o.y, 'y', L * 50) / 100 - L / 2;
+        it.x = rectKey === 'w' ? -W / 2 : W / 2;
       }
-      const pass = passOf(o, ITEM_FIELDS);
-      if (pass) it.pass = pass;
-      r.items.push(it);
-    },
-  );
+    } else {
+      it.x = itemNum(o.x, 'x', W * 50) / 100 - W / 2;
+      it.z = itemNum(o.y, 'y', L * 50) / 100 - L / 2;
+      it.rot = ((itemNum(o.rotation, 'rotation', 0) % 360) + 360) % 360;
+    }
+    const pass = passOf(o, ITEM_FIELDS);
+    if (pass) it.pass = pass;
+    r.items.push(it);
+  }
   const roomPass = passOf(c, ROOM_FIELDS);
   if (roomPass) r.pass = roomPass;
   return { room: r, skipped };
@@ -1720,42 +1586,39 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
 export const sideOf = (i, r) => (i.side && wallByKey(r, i.side) ? i.side : nearestWall(r, i.x, i.z).w.key);
 
 export function placementConfig(r, i) {
-  const W = r.w,
-    L = r.l,
-    rect = shapeKind(r) === 'rect',
+  const rect = shapeKind(r) === 'rect',
     o = {};
   if (isWall(i) && rect) {
     const sd = sideOf(i, r);
     o.wall = WALL_NAME[sd];
-    if (sd === 'w' || sd === 'e') o.y = cm(i.z + L / 2);
-    else o.x = cm(i.x + W / 2);
+    if (sd === 'w' || sd === 'e') o.y = cm(i.z + r.l / 2);
+    else o.x = cm(i.x + r.w / 2);
   } else if (isWall(i)) {
     const w = wallByKey(r, sideOf(i, r));
     o.wall = w.i + 1;
     o.along = cm(along(w, i.x, i.z));
   } else {
-    o.x = cm(i.x + W / 2);
-    o.y = cm(i.z + L / 2);
+    o.x = cm(i.x + r.w / 2);
+    o.y = cm(i.z + r.l / 2);
     o.rotation = Math.round(i.rot);
   }
   return o;
 }
 
-function openForCheck(roomConfig, itemIndex, roomIndex) {
+const openForCheck = (roomConfig, itemIndex, roomIndex) => {
   const list = roomConfig && Array.isArray(roomConfig.items) ? roomConfig.items : null;
   if (!list || !Number.isInteger(itemIndex) || itemIndex < 0 || itemIndex >= list.length)
     throw new RangeError('There is no piece at that position in the room.');
   const o = list[itemIndex];
   if (!o || !isKnownType(o.type))
     throw new TypeError('That piece isn’t a type the planner knows, so it can’t be checked.');
-  if (CATALOG_SPECS[o.type].person)
+  if (spec(o.type).person)
     throw new TypeError('People are there for scale and are never checked as products.');
   const r = settleRoom(parseRoomConfig(JSON.parse(JSON.stringify(roomConfig)), roomIndex).room);
-
   return { r, it: r.items[itemIndex] };
-}
+};
 
-function resultFor(r, it, index, unit) {
+const resultFor = (r, it, index, unit) => {
   const a = assessItem(r, it, { unit });
   return {
     verdict: a.v,
@@ -1766,7 +1629,7 @@ function resultFor(r, it, index, unit) {
       .map((o) => ({ level: o.lv, text: o.text })),
     item: { index, type: it.type, label: itemLabel(it), wall: isWall(it) },
   };
-}
+};
 
 export function findSpot(roomConfig, itemIndex, { unit = 'cm', roomIndex = 0 } = {}) {
   const { r, it } = openForCheck(roomConfig, itemIndex, roomIndex);

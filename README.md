@@ -103,7 +103,7 @@ Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wa
 ## Buildathon notes
 
 - Nexus use: chat turns are routed through the Nexus Auto router (`nexus-auto` / `auto`); the served model name and token usage are returned by `/api/ask`.
-- Prior work: the 3D planner and `src/plan-core.js` were ported from the author's earlier private room planner, then adapted and rewritten to match Fitwright; everything else was written during the buildathon.
+- Prior work: Fitwright is a separate project. The 3D planner's rendering and UI modules (`public/planner/`) were adapted from the author's earlier private room planner; `src/plan-core.js` (room geometry, placement rules and fit checks) and everything else were written for Fitwright.
 - Third-party: three.js, three-mesh-bvh, three-gpu-pathtracer (MIT); three Google fonts (SIL OFL).
 - Fit rules (`src/geometry.js`) section: verdicts are measured, and every reply's numbers come from the engine; arrangement suggestions and any sizes estimated from an attached image are estimates.
 - AI assistance: built with an AI coding agent (omp in T3 Code, using Nexus Auto); design decisions, review and the demo narration are the author's.
