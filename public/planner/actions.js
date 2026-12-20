@@ -843,7 +843,7 @@ export function setPreview(on) {
     if (lbl) lbl.textContent = active ? 'Exit preview' : 'Preview';
     btn.title = active ? 'Exit preview (Esc)' : 'Expand the room to fill the window';
   }
-  document.querySelectorAll('header.top,.left,.right,#tabbar').forEach((el) => {
+  document.querySelectorAll('header.top,.left,.right,#tabbar,#messenger').forEach((el) => {
     if (active) el.setAttribute('inert', '');
     else el.removeAttribute('inert');
   });

@@ -396,9 +396,15 @@
       </article>
       <article class="card">
         <span class="badge">Messenger</span>
-        <h3>Wright's orb &amp; trace</h3>
-        <p>Wright lives in the messenger beside the hint line. The orb signals state by glow and motion alone — ready, piece picked, working, view change, issues to watch, saved — and each reply shows a collapsible trace of tool calls and geometry results.</p>
-        <span class="meta">public/planner/wright.js · public/app.js</span>
+        <h3>Wright's dock &amp; trace</h3>
+        <p>Wright starts <b>collapsed</b> to an avatar pill in the toolbar; clicking the pill, the canvas orb or the checks pill opens a 340px dock column and the stage reflows beside it (no overlay). The chevron collapses it back; the choice is remembered in <code>localStorage</code> <code>fitwright.dock</code>. The orb signals state by glow and motion — ready, piece picked, working, view change, issues to watch, saved — and each reply shows a collapsible trace of tool calls and geometry results.</p>
+        <span class="meta">public/planner/wright.js · public/app.js · public/styles.css</span>
+      </article>
+      <article class="card">
+        <span class="badge">Theme</span>
+        <h3>Light &amp; dark themes</h3>
+        <p>Two token sets: <b>Cupertino</b> light (cool neutral canvas, white cards, hairline borders, #0071E3 accent) and <b>Graphite</b> dark (near-black surfaces, #F5F5F7 ink, #2997FF accent), set with <code>data-theme</code> on the root. Inter Tight display, Inter UI, JetBrains Mono measurements. The toolbar toggle flips light/dark, stores <code>fitwright.theme</code>, and follows <code>prefers-color-scheme</code> when unset; the 3D scene re-reads tokens on change.</p>
+        <span class="meta">public/styles.css · public/planner/ui.js · public/index.html</span>
       </article>
     </div>
   </section>
