@@ -72,11 +72,42 @@ export function wrightRoom() {
   refresh();
 }
 
-export function openMessenger() {
+const DOCK_KEY = 'fitwright.dock',
+  desktop = matchMedia('(min-width: 961px)');
+function storedDock() {
+  try {
+    const v = localStorage.getItem(DOCK_KEY);
+    return v === 'open' || v === 'closed' ? v : null;
+  } catch {
+    return null;
+  }
+}
+function saveDock(open) {
+  if (!desktop.matches) return;
+  try {
+    localStorage.setItem(DOCK_KEY, open ? 'open' : 'closed');
+  } catch {}
+}
+function syncDock() {
+  const open = !$('#messenger').hidden;
+  document.body.dataset.dock = open ? 'open' : 'closed';
+  const pill = $('#wrightPill');
+  if (pill) {
+    pill.setAttribute('aria-expanded', String(open));
+    pill.setAttribute('aria-label', open ? 'Collapse Wright' : 'Open Wright');
+    pill.title = open ? 'Collapse Wright' : 'Open Wright';
+  }
+}
+export function openMessenger(opts) {
   const m = $('#messenger');
   if (!m) return;
+  const silent = !!(opts && opts.silent);
   m.hidden = false;
-  window.dispatchEvent(new CustomEvent('wright:open'));
+  syncDock();
+  if (!silent) {
+    saveDock(true);
+    window.dispatchEvent(new CustomEvent('wright:open'));
+  }
   const h = HOST();
   if (h) h.setAttribute('aria-expanded', 'true');
   const b = $('#checksBtn');
@@ -84,6 +115,7 @@ export function openMessenger() {
   const t = $('#tabbar [data-tab="chat"]');
   if (t) t.setAttribute('aria-pressed', 'true');
   refresh();
+  if (silent) return;
   const p = $('#prompt');
   if (matchMedia('(min-width:701px)').matches) {
     if (p) p.focus();
@@ -97,6 +129,8 @@ export function closeMessenger() {
   if (!m || m.hidden) return;
   const hadFocus = m.contains(document.activeElement);
   m.hidden = true;
+  syncDock();
+  saveDock(false);
   const h = HOST();
   if (h) {
     h.setAttribute('aria-expanded', 'false');
@@ -104,7 +138,9 @@ export function closeMessenger() {
       const tab = matchMedia('(min-width:701px)').matches
         ? null
         : $('#tabbar [data-tab="chat"]');
+      const pill = desktop.matches ? $('#wrightPill') : null;
       if (tab) tab.focus({ preventScroll: true });
+      else if (pill) pill.focus({ preventScroll: true });
       else h.focus();
     }
   }
@@ -130,7 +166,14 @@ function init() {
   });
   const x = $('#messengerClose');
   if (x) x.addEventListener('click', closeMessenger);
+  const pill = $('#wrightPill');
+  if (pill) pill.addEventListener('click', toggleMessenger);
   window.addEventListener('wright:close', closeMessenger);
+  desktop.addEventListener('change', () => {
+    if (desktop.matches && storedDock() === 'open' && $('#messenger').hidden) openMessenger({ silent: true });
+  });
+  if (desktop.matches && storedDock() === 'open') openMessenger({ silent: true });
+  syncDock();
   wrightRoom();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

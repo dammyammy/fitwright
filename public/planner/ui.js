@@ -94,6 +94,45 @@ new MutationObserver(applyTheme).observe(document.documentElement, {
   attributeFilter: ['data-theme'],
 });
 
+const THEME_KEY = 'fitwright.theme',
+  darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function storedTheme() {
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    return t === 'light' || t === 'dark' ? t : null;
+  } catch {
+    return null;
+  }
+}
+function activeTheme() {
+  return storedTheme() || (darkQuery.matches ? 'dark' : 'light');
+}
+function applyThemeChoice() {
+  const theme = activeTheme();
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b0b0d' : '#f5f5f7');
+  const btn = $('#themeBtn');
+  if (btn) {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    btn.setAttribute('aria-label', `Switch to ${next} theme`);
+    btn.title = `Switch to ${next} theme`;
+  }
+}
+darkQuery.addEventListener('change', () => {
+  if (!storedTheme()) applyThemeChoice();
+});
+const themeBtn = $('#themeBtn');
+if (themeBtn)
+  themeBtn.addEventListener('click', () => {
+    const next = activeTheme() === 'dark' ? 'light' : 'dark';
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {}
+    applyThemeChoice();
+  });
+applyThemeChoice();
+
 const num = (id, label, val, u) =>
   `<label class="field" for="${id}"><span>${label}</span><span class="inp"><input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${val}"><em>${u}</em></span></label>`;
 
