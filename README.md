@@ -103,7 +103,8 @@ Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wa
 
 - Nexus use: chat turns are routed through the Nexus Auto router (`nexus-auto` / `auto`); the served model name and token usage are returned by `/api/ask`.
 - Prior work: the 3D planner and `src/plan-core.js` were ported from the author's earlier private room planner, then adapted and rewritten to match Fitwright; everything else was written during the buildathon.
+- Third-party: three.js, three-mesh-bvh and three-gpu-pathtracer (MIT, pinned versions from jsDelivr); Bricolage Grotesque, Instrument Sans and IBM Plex Mono (SIL OFL, Google Fonts); Node.js for the server.
 - Fit rules (`src/geometry.js`) section: verdicts are measured, and every reply's numbers come from the engine; arrangement suggestions and any sizes estimated from an attached image are estimates.
-- AI assistance: built with an AI coding agent (T3 Code / omp) connected to Fireworks Nexus Auto (`model: auto`); all design decisions, review and the demo narration are the author's.
+- AI assistance: built with an AI coding agent (omp in T3 Code, running on Fireworks Nexus Auto via `cliproxy/nexus-auto`); all design decisions, review and the demo narration are the author's.
 - All geometry is local and deterministic; no room data leaves the machine except the model conversation.
 - Known limits: photo rendering runs in the browser and needs WebGL 2 with float textures (it cannot render on the server or on devices without that support); no persistence beyond `localStorage` and space-file save/open; chat and space endpoints are loopback-only; no multi-user accounts or collaboration.
