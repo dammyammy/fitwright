@@ -1,9 +1,6 @@
-// Furniture builders: one three.js builder per catalogue type, plus people rigs, poses and catalog icons.
-// Builders draw at the floor origin with the front facing +z; placement and fit rules stay in plan-core.js.
 import {
   T,
   lin,
-  ENV_I,
   WOOD,
   FABRIC,
   PAINTED,
@@ -20,7 +17,6 @@ import {
   sharedTex,
   RUG_TEX,
   WEAVE_TEX,
-  GRAIN_TEX,
   SOFT_TEX,
   FADE_TEX,
   GLOW_TEX,
@@ -38,20 +34,16 @@ import {
   sectChaise,
   sectSide,
   sectAngled,
-  sectOutline,
-  sectRecline,
   sectReclineZones,
   clamp,
 } from '../../src/plan-core.js';
 import { outlineSlab } from './room-geo.js';
 
-// The rug builder samples the floor contact map, created by stage.js after this module loads.
 let rugAO = null;
 export function setRugAO(tex) {
   rugAO = tex;
 }
 
-/* ---------- furniture builders (origin = floor centre, front faces +z) ---------- */
 function bSofa(g, it, seats) {
   const { w, d, h } = it;
   const m = mat(it.color, FABRIC),
@@ -195,7 +187,7 @@ function bWardrobe(g, it) {
       fz + 0.01,
     );
 }
-// Kitchen fronts face +z. Dimensions include handles and worktop overhang; adjoining tops meet without overlapping.
+
 function bKitchen(g, it, top = true) {
   const { w, d, h } = it,
     island = it.type === 'island',
@@ -340,9 +332,7 @@ function bShelf(g, it) {
     }
   }
 }
-// L-shaped sofa: a main run along the back plus a chaise at one end (left or right as you sit on it).
-// md = depth of the main section, cw = width of the chaise; both optional, with typical proportions otherwise (sectMain,
-// sectChaise and sectSide are in plan-core.js).
+
 function bSectionalRecline(g, it) {
   const marks = noBounds(new T.Group());
   marks.userData.sectionalRecline = true;
@@ -493,14 +483,13 @@ function bSectional(g, it) {
     chw = cw - a;
   xs.push([chx, chw]);
   RB(g, chw - 0.012, 0.13, d - 0.36, soft, chx, top, (zb + 0.32 + d / 2 - 0.04) / 2, 0.05);
-  RB(g, a - 0.012, 0.13, d - md - 0.04, soft, sg * (w / 2 - a / 2), top, (zb + md + d / 2 - 0.04) / 2, 0.05); // the chaise is open in front of its arm
+  RB(g, a - 0.012, 0.13, d - md - 0.04, soft, sg * (w / 2 - a / 2), top, (zb + md + d / 2 - 0.04) / 2, 0.05);
   xs.forEach(([x, ww]) => {
     const bc = RB(g, ww - 0.03, Math.max(0.12, h - top - 0.14), 0.15, soft, x, top + 0.1, zb + 0.27, 0.06);
     bc.rotation.x = -0.14;
   });
 }
-// Angled corner: work in distances from the cut-off back corner, then mirror the whole assembly for the other side.
-// The corner seat is a trapezoid; its seams meet tapered end cushions, with no arms at those joins.
+
 function bAngledSectional(g, it) {
   const { w, d, h } = it,
     md = sectMain(it),
@@ -634,7 +623,7 @@ function bAngledSectional(g, it) {
   const bc = RB(cg, Math.max(0.08, (k - 0.15) * rt), ch, 0.15, soft, 0, top + 0.1, 0, 0.06);
   bc.rotation.x = -0.14;
 }
-// Recliner: chunky arms, pillow-top back, footrest panel; the dashed area in front is where the footrest swings out.
+
 function bRecliner(g, it, seats) {
   const { w, d, h } = it;
   const m = mat(it.color, { roughness: 0.45 }),
@@ -722,7 +711,7 @@ function bRug(g, it) {
   );
   r.userData.floorAO = true;
 }
-// Flames for the fireplace insert: glowing crystals along the bottom, violet-pink flames rising into the dark.
+
 const FLAME_TEX = sharedTex(
   512,
   128,
@@ -755,7 +744,7 @@ const FLAME_TEX = sharedTex(
   },
   true,
 );
-// Gloss black TV stand: recessed plinth, cabinet with side doors and a centre electric fireplace, a raised top on chrome posts, LED strips.
+
 function bFireplaceStand(g, it) {
   const { w, d, h } = it;
   const gloss = mat(it.color, { roughness: 0.18, clearcoat: 0.9, clearcoatRoughness: 0.08 }),
@@ -801,7 +790,7 @@ function bSpeaker(g, it) {
   C(g, it.w / 2, it.w / 2, it.h - 0.012, m, 0, 0, 0, 32);
   C(g, it.w / 2 - 0.004, it.w / 2 - 0.004, 0.012, top, 0, it.h - 0.012, 0, 32);
 }
-// Cabinet speakers face +z. Drivers sit inside the front plane; the small feet count towards the overall height.
+
 function bCabinetSpeaker(g, it) {
   const { w, d, h } = it,
     tower = it.type === 'tower',
@@ -846,7 +835,7 @@ function bOttoman(g, it) {
   RB(g, it.w, Math.max(0.05, it.h - 0.17), it.d, m, 0, 0.05, 0, 0.04);
   RB(g, it.w - 0.01, 0.13, it.d - 0.01, mat(shade(it.color, 0.03), FABRIC), 0, it.h - 0.13, 0, 0.05);
 }
-// End table with a crossed (X) base between a plinth and the top.
+
 function bEndTable(g, it) {
   const m = mat(it.color, WOOD),
     t = 0.04,
@@ -864,7 +853,7 @@ function bEndTable(g, it) {
     g.add(b);
   });
 }
-// Table lamp: a ribbed metal body, a linen drum shade and a warm light. Its elevation is the height of what it stands on.
+
 function bTableLamp(g, it) {
   const metal = mat('#c9c7c2', { metalness: 0.9, roughness: 0.25 }),
     r = it.w * 0.3,
@@ -910,9 +899,7 @@ function bLamp(g, it) {
   s.castShadow = false;
   g.userData.glow = { color: lin('#ffd29a'), intensity: 1.4, y: it.h - 0.22 };
 }
-/* People: a simple figure in proportion to its height, built from capsules on a skeleton of pivots (hips, knees,
-   shoulders, elbows) so it can stand, sit or walk. Proportions follow average adult ones; a woman has narrower
-   shoulders, wider hips and longer hair. The figure faces the front of its spot (+z). */
+
 function bPerson(g, it) {
   const H = it.h,
     fem = it.type === 'woman',
@@ -945,7 +932,7 @@ function bPerson(g, it) {
     fore = 0.15 * H;
   const fig = pivot(g, 0, 0, 0),
     torso = pivot(fig, 0, hipY, 0);
-  // pelvis and trunk
+
   const pel = cap(legs, (fem ? 0.075 : 0.068) * H, 0.05 * H, fig, hipY + 0.01 * H);
   pel.rotation.z = Math.PI / 2;
   pel.scale.set(1, 1, 0.8);
@@ -968,7 +955,7 @@ function bPerson(g, it) {
     back.position.z = -0.03 * H;
     back.scale.set(1.05, 1, 0.6);
   }
-  // arms: shoulder pivot, upper arm, elbow pivot, forearm and hand
+
   const arm = (side) => {
     const sh = pivot(torso, side * sw, shY - hipY - 0.015 * H, 0);
     cap(top, 0.029 * H, upper - 0.058 * H, sh, -upper / 2);
@@ -983,7 +970,7 @@ function bPerson(g, it) {
   };
   const L = arm(1),
     R = arm(-1);
-  // legs: hip pivot, thigh, knee pivot, shin and shoe
+
   const leg = (side) => {
     const hp = pivot(fig, side * hw, hipY, 0);
     cap(legs, 0.043 * H, thigh - 0.086 * H, hp, -thigh / 2);
@@ -1014,7 +1001,7 @@ function bPerson(g, it) {
   };
   posePerson(g.userData.rig, it.pose || 'stand', 0, it.walk);
 }
-// Sets the figure's joints for a pose at time t (seconds). Walking goes forward `walk` metres and back again.
+
 export function posePerson(r, pose, t, walk) {
   const s = Math.sin,
     H = r.H;
@@ -1066,7 +1053,7 @@ export function posePerson(r, pose, t, walk) {
     r.head.rotation.y = 0.12 * s(t * 0.23);
   }
 }
-// Moves every person in the room for this frame. Returns true when something moved, so the frame is drawn.
+
 export function animatePeople(now, items, meshes) {
   let any = false;
   for (const it of items) {
@@ -1098,7 +1085,7 @@ function bPlant(g, it) {
     g.add(sp);
   });
 }
-// Seasonal pieces use their full measured bounds; the tree's five scalloped tiers leave a clear evergreen silhouette.
+
 function bXmasTree(g, it) {
   const q = new T.Group();
   q.scale.set(it.w, it.h, it.d);
@@ -1147,7 +1134,7 @@ function bXmasTree(g, it) {
       sr = Math.min(it.h * 0.014, it.w * 0.025, it.d * 0.025),
       geo = new T.SphereGeometry(sr, 16, 12),
       cap = mat('#d6b35f', { metalness: 0.65, roughness: 0.3 });
-    // Fixed golden-angle spacing: sixty baubles, round even on a narrow tree, just outside each scalloped tier.
+
     for (const [k, tier] of TREE_SHAPE.tiers.entries())
       for (let j = 0; j < 16 - k * 2; j++) {
         const a = j * 2.399963 + k * 1.7,
@@ -1181,7 +1168,7 @@ function bXmasTree(g, it) {
         strand = mat(silver ? '#c9d4df' : '#dfb54f', { metalness: 0.7, roughness: 0.26 }),
         radius = Math.min(it.h * 0.0024, it.w * 0.006, it.d * 0.006),
         path = new T.Curve();
-      // Follow the tier envelope, easing out under each overhang rather than cutting through the boughs.
+
       path.getPoint = (t, p = new T.Vector3()) => {
         const tiers = TREE_SHAPE.tiers,
           top = tiers[4].y + tiers[4].h - 0.06,
@@ -1315,7 +1302,7 @@ function bArt(g, it) {
     false,
   );
 }
-// Doors share real framed glazing with windows, and curtains with the same floor-length cloth and shadow stand-in.
+
 function glazing() {
   return mat('#d8e6ee', { roughness: 0.05, transparent: true, opacity: 0.2, depthWrite: false });
 }
@@ -1416,7 +1403,7 @@ function bBifold(g, it) {
   for (let i = 0; i < n; i++) {
     const x = -it.w / 2 + lw * (i + 0.5);
     B(g, lw - 0.008, it.h - 0.01, 0.035, leaf, x, 0, 0);
-    // raised panels, as on the room's six-panel closet doors
+
     [
       [0.18, 0.42],
       [0.8, 0.9],
@@ -1425,7 +1412,7 @@ function bBifold(g, it) {
       if (y + h < it.h - 0.05) B(g, lw * 0.62, h, 0.008, leaf, x, y, 0.02);
     });
   }
-  for (let i = 0; i < n / 2; i++) B(g, 0.035, 0.035, 0.05, metal, -it.w / 2 + lw * (2 * i + 1), 1, 0.035); // one knob where each pair of leaves meets
+  for (let i = 0; i < n / 2; i++) B(g, 0.035, 0.035, 0.05, metal, -it.w / 2 + lw * (2 * i + 1), 1, 0.035);
   const pad = noBounds(
     new T.Mesh(
       new T.PlaneGeometry(it.w, reach),
@@ -1470,8 +1457,7 @@ function bWindow(g, it) {
   bCurtains(g, it);
 }
 function bCurtains(g, it) {
-  // Floor-length curtains: a rail 12 cm above the window, 15 cm past each side, panels pleated by a gentle wave.
-  // They don't cast shadows themselves; the wall shell carries a stand-in so they still block sun when the wall is cut away.
+
   if (it.curtain === 'open' || it.curtain === 'closed') {
     const e = it.elev || 0,
       top = it.h + 0.12,
@@ -1503,8 +1489,6 @@ function bCurtains(g, it) {
   }
 }
 
-// An opening: a threshold in the wall, the floor carrying on beyond it and fading out, and a soft glow card further
-// back so the view through it reads as "another room" without inventing that room's size.
 function bOpening(g, it) {
   B(g, it.w, 0.008, 0.16, mat('#cfc8bb', { roughness: 0.9 }), 0, 0, 0, false);
   const beyond = noPick(
@@ -1566,8 +1550,7 @@ function bOpening(g, it) {
   ln.position.set(0, 0.015, 0.3);
   g.add(ln);
 }
-// How each catalogue type is drawn. Its label, group, usual size and kind (wall piece, person, and so on) are in
-// plan-core.js as CATALOG_SPECS; CATALOG joins the two, in the same order.
+
 const BUILDERS = {
   sofa: (g, it) => bSofa(g, it),
   loveseat: (g, it) => bSofa(g, it),
@@ -1618,8 +1601,7 @@ const BUILDERS = {
   door: bDoor,
   window: bWindow,
   opening: bOpening,
-  // People, for scale. Width and depth follow the height (see personSize). They walk, sit or stand, and are left out
-  // of every fit check, the list of things to fix and Find similar.
+
   man: bPerson,
   woman: bPerson,
 };
@@ -1633,7 +1615,7 @@ export const SKINS = [
   ['Brown', '#875636'],
   ['Deep', '#5a3824'],
 ];
-const SEAT_H = 0.45; // seat height a sitting person sits at: most sofas and chairs are 42–48 cm
+const SEAT_H = 0.45;
 export const TV_SIZES = [50, 55, 75, 85, 100];
 export const tvRange = (size) => [size * 0.0254 * 1.5, size * 0.0254 * 2.5];
 export const ICONS = {

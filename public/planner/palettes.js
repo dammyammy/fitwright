@@ -1,4 +1,3 @@
-// Room finishes and their palettes: paint, floors, patterns, trims, decor, curtains, rug borders.
 export const WALL_PAINTS = [
   ['Chalk', '#efede7'],
   ['Mist', '#dfe5e8'],
@@ -46,7 +45,7 @@ export const FLOORS = {
   concrete: { label: 'Concrete', base: '#b5b3ae', seam: '#9c9a95', style: 'noise', rough: 0.8 },
 };
 export const LEGACY_FLOORS = { whiteoak: 'pale-oak', tile: 'stone-tile' };
-// How a floor is laid. Wood and tile have patterns (the first is the default); carpet and concrete have none.
+
 export const FLOOR_PATTERNS = {
   plank: [
     ['straight', 'Straight'],
@@ -67,7 +66,7 @@ export const floorPattern = (floor, p) => {
   const list = floorPatterns(floor);
   return list.some(([k]) => k === p) ? p : (list[0] || [null])[0];
 };
-// A room-size rug leaves this much floor showing around it, unless it's wall to wall.
+
 export const RUG_BORDERS = [
   [0, 'Wall to wall'],
   [0.3, '30 cm'],

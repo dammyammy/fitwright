@@ -1,4 +1,3 @@
-/* Messenger + geometry verdict glue around the 3D planner (planner3d.js): sends turns to /api/ask, shows tool traces. */
 import { normalizeRoom, roomIssues } from '/src/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
@@ -17,10 +16,6 @@ let history = [];
 let sending = false;
 let lastAsk = null;
 let attachment = null;
-
-/* ---------- image attachments ----------
-   Photos are downscaled in the browser before upload: the server caps an attachment at 6 MB and the
-   model only needs enough detail to read the room. Limits and encode plan live in chat-core.js. */
 
 function loadImage(file) {
   if (typeof createImageBitmap === 'function') return createImageBitmap(file);
@@ -97,8 +92,6 @@ function waitForPlanner() {
   });
 }
 
-/* ---------- geometry verdict ---------- */
-
 function renderVerdict() {
   if (!planner) return;
   const room = planner.getRoom();
@@ -144,8 +137,6 @@ function renderVerdict() {
     }
   }
 }
-
-/* ---------- chat ---------- */
 
 function scrollMessages() {
   const box = $('messages');
@@ -248,7 +239,7 @@ async function sendPrompt(text, image = null) {
     ].slice(-8);
     lastAsk = data;
     if (Array.isArray(data.steps) && data.steps.length) {
-      // One checkpoint per mutating tool call, so Undo steps back through the AI's changes.
+
       for (const step of data.steps) {
         if (step && step.room) planner.setDecRoom(fromFitPreserving(step.room, planner.toDec()));
       }
@@ -282,8 +273,6 @@ async function sendPrompt(text, image = null) {
     if (prompt && !$('messenger').hidden) prompt.focus();
   }
 }
-
-/* ---------- wiring ---------- */
 
 async function init() {
   planner = await waitForPlanner();

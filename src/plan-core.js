@@ -1,55 +1,21 @@
-// Fitwright's room rules: the shapes of rooms and their walls, where a piece may sit, and whether it fits. The planner
-// (index.html) imports this file directly, with no build step, and server code can import the same file, so a fit
-// verdict is worked out one way everywhere. Nothing here touches the page, the 3D scene or the network.
-//
-// Units. Everything below works the way the planner does inside: metres, measured from the middle of the room, with x
-// across the room (left to right) and z along it (back to front). A rooms file uses centimetres from the back-left
-// corner instead. parseRoomConfig and placementConfig convert between the two, and findSpot takes a room straight from
-// a rooms file, so callers outside the planner never need the internal units.
-//
-// Messages are the planner's own words, in the display units asked for ('cm' or 'in').
-
-/** @typedef {'cm'|'in'} Unit */
-/** @typedef {'fits'|'trade'|'no'} Verdict */
-/** @typedef {'trade'|'no'} Level */
-/** @typedef {{x0:number,x1:number,z0:number,z1:number,y0:number,y1:number}} Box */
-/**
- * A piece of furniture, door, window or person, in planner units (metres from the middle of the room).
- * @typedef {{id:string,type:string,x:number,z:number,rot:number,w:number,d:number,h:number,elev?:number,color?:string,
- *   side?:string,name?:string,link?:string,shop?:string,size?:number,mount?:string,chaise?:string,style?:string,md?:number,
- *   glass?:string,lights?:boolean,decor?:string,baubleColors?:string,locked?:boolean,group?:string,cw?:number,swing?:string,hinge?:string,curtain?:string,curtainColor?:string,pose?:string,skin?:string,walk?:number,
- *   bedSize?:string,roomRug?:number|null,opaque?:boolean,raw?:any,pass?:Record<string,any>,[k:string]:any}} Item
- */
-/**
- * A room in planner units. shape is {kind:'cut',corner,size}, {kind:'l',corner,w,d} or {kind:'round'}; corner is
- * bl, br, fr or fl. Missing or null means a rectangle.
- * @typedef {{id?:string,name?:string,w:number,l:number,h:number,shape?:{kind:string,corner?:string,size?:number,w?:number,d?:number}|null,
- *   items:Item[],pass?:Record<string,any>,[k:string]:any}} Room
- */
-/** @typedef {{i:number,key:string,name?:string,a:number[],b:number[],len:number,ux:number,uz:number,nx:number,nz:number,cx:number,cz:number}} Wall */
-/** @typedef {{a?:number[],b?:number[],gap:number,to:string,dir?:string,wall?:string,textOnly?:boolean}} Gap */
-/** @typedef {{ids:string[],text:string}} Problem */
-/** @typedef {{warnings:Record<string,string[]>,levels:Record<string,Level>,problems:Problem[]}} Checks */
-/** @typedef {{v:Verdict,out:{lv:Level,text:string}[]}} Assessment */
-
 export const DEG = Math.PI / 180;
-/** @type {(v:number,a:number,b:number)=>number} */
+
 export const clamp = (v, a, b) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
-/** @type {(v:unknown)=>v is string} */
+
 export const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
-/** Metres to centimetres, to a tenth of a millimetre, as the rooms file stores them. @type {(m:number)=>number} */
+
 export const cm = (m) => Math.round(m * 1000) / 10;
-/** A product link, kept only if it is a plain http(s) address. @param {unknown} v @returns {string} */
+
 function cleanLink(v) {
   if (typeof v !== 'string' || v.length > 600) return '';
   try {
     const u = new URL(v.trim());
     return /^https?:$/.test(u.protocol) ? u.href : '';
-  } catch (e) {
+  } catch {
     return '';
   }
 }
-/** A length in metres as the planner shows it: whole centimetres, or feet and inches. @param {number} m @param {Unit} [unit] */
+
 export function formatLength(m, unit) {
   if (unit === 'in') {
     const t = Math.round(m / 0.0254),
@@ -60,12 +26,6 @@ export function formatLength(m, unit) {
   return `${Math.round(m * 100)} cm`;
 }
 
-/* ---------- catalogue ----------
-   Each type's usual size (metres) and colour, and what kind of thing it is: wall pieces sit on a wall, noElev pieces
-   always stand on the floor, flat pieces have no height in the rooms file, fixedColor pieces keep their own colour, and
-   people are there for scale, so they're left out of every fit check. The planner adds how each one is drawn. */
-/** @typedef {{label:string,group:string,w:number,d:number,h:number,color:string,elev?:number,wall?:boolean,noElev?:boolean,flat?:boolean,fixedColor?:boolean,person?:boolean}} CatalogSpec */
-/** @type {Record<string,CatalogSpec>} */
 export const CATALOG_SPECS = {
   sofa: { label: '3-seat sofa', group: 'Seating', w: 2.1, d: 0.92, h: 0.85, color: '#8d9091' },
   loveseat: { label: 'Loveseat', group: 'Seating', w: 1.5, d: 0.88, h: 0.85, color: '#7d7f52' },
@@ -232,8 +192,7 @@ export const CATALOG_SPECS = {
     noElev: true,
     fixedColor: true,
   },
-  // People, for scale. Width and depth follow the height (see personSize). They walk, sit or stand, and are left out
-  // of every fit check, the list of things to fix and Find similar.
+
   man: {
     label: 'Man',
     group: 'People',
@@ -255,21 +214,20 @@ export const CATALOG_SPECS = {
     noElev: true,
   },
 };
-/** Only the catalogue's own types count: built-in names such as "constructor" or "toString" are not types. */
-export const isKnownType = (/** @type {unknown} */ t) =>
+
+export const isKnownType = (t) =>
   typeof t === 'string' && Object.hasOwn(CATALOG_SPECS, t);
-/** @type {(it:Item|null|undefined)=>boolean} */
+
 export const isPerson = (it) => !!(it && isKnownType(it.type) && CATALOG_SPECS[it.type].person);
-/** @type {(h:number)=>{w:number,d:number}} */
+
 export const personSize = (h) => ({ w: +(h * 0.27).toFixed(3), d: +(h * 0.16).toFixed(3) });
-/** @type {[string,string][]} */
+
 export const POSES = [
   ['stand', 'Standing'],
   ['walk', 'Walking'],
   ['sit', 'Sitting'],
 ];
-// Shared with the 3D builder: stand width, lowest scallop drop and the five bough tiers, as fractions of the tree's size.
-// The first boughs clear 35 cm gifts on the usual 7 ft tree; smaller trees have proportionally less space underneath.
+
 export const TREE_SHAPE = {
   stand: 0.32,
   scallop: 0.024,
@@ -280,7 +238,7 @@ export const TREE_SHAPE = {
     tip: k === 4 ? 0 : 0.09,
   })),
 };
-/** Christmas tree palettes: stable file id, plain label and ornament colours. @type {[string,string,string[]][]} */
+
 export const TREE_PALETTES = [
   ['red-gold', 'Red & gold', ['#b92f32', '#dfb54f']],
   ['silver-blue', 'Silver & blue', ['#c9d4df', '#315fa5']],
@@ -288,9 +246,9 @@ export const TREE_PALETTES = [
   ['multicolour', 'Multicolour', ['#bd3039', '#dfb54f', '#386db0', '#eee5cd']],
   ['white-silver', 'White & silver', ['#f2eee4', '#c9d4df']],
 ];
-/** Only recognised tree options are written; the old undecorated tree stays unchanged. @param {Item} it */
+
 export function treeConfig(it) {
-  const o = /** @type {{lights?:boolean,decor?:string,baubleColors?:string}} */ ({});
+  const o = {};
   if (it.type !== 'xmastree') return o;
   if (it.lights === false) o.lights = false;
   if (it.decor === 'baubles' || it.decor === 'garland') o.decor = it.decor;
@@ -298,10 +256,7 @@ export function treeConfig(it) {
     o.baubleColors = it.baubleColors;
   return o;
 }
-// Standard US mattress sizes in centimetres (width × length). A bed frame is a little bigger: about 8 cm wider and
-// 15 cm longer with its headboard, so picking a size sets the frame to that; Width and Depth can then be changed to
-// match the actual frame. Twins are single beds; the rest are double beds.
-/** @type {[string,string,number,number][]} */
+
 export const BED_SIZES = [
   ['twin', 'Twin', 97, 191],
   ['twinxl', 'Twin XL', 97, 203],
@@ -310,7 +265,7 @@ export const BED_SIZES = [
   ['king', 'King', 193, 203],
   ['calking', 'California King', 183, 213],
 ];
-/** @param {string|undefined} k */
+
 export const bedSpec = (k) => {
   const b = BED_SIZES.find((x) => x[0] === k);
   return (
@@ -326,10 +281,9 @@ export const bedSpec = (k) => {
     }
   );
 };
-/** @type {(it:Item)=>boolean} */
+
 export const isBed = (it) => it.type === 'bed1' || it.type === 'bed2';
-// 16:9 panel: width = 0.8716 × diagonal, height = 0.4903 × diagonal, plus a thin bezel; a stand adds 7 cm
-/** @param {number} size @param {string} mount */
+
 export function tvSpec(size, mount) {
   const s = size * 0.0254,
     w = +(s * 0.8716 + 0.012).toFixed(3),
@@ -338,11 +292,11 @@ export function tvSpec(size, mount) {
     ? { w, h: sh, d: 0.07 }
     : { w, h: +(sh + 0.07).toFixed(3), d: size >= 75 ? 0.35 : 0.25 };
 }
-/** @type {(h:number)=>number} */
+
 export const wallTvElev = (h) => Math.max(0.3, Math.round((1.07 - h / 2) * 100) / 100);
-/** @type {(it:Item)=>boolean} */
+
 export const isWall = (it) => !!CATALOG_SPECS[it.type].wall || (it.type === 'tv' && it.mount === 'wall');
-/** A piece's name as a heading ("3-seat sofa", "Queen bed", or the name someone typed). @type {(it:Item)=>string} */
+
 export const itemLabel = (it) =>
   it.name
     ? it.name
@@ -351,7 +305,7 @@ export const itemLabel = (it) =>
         ? 'Wall-to-wall rug'
         : 'Room-size rug'
       : isBed(it) && bedSpec(it.bedSize)
-        ? `${/** @type {any} */ (bedSpec(it.bedSize)).label} bed`
+        ? `${bedSpec(it.bedSize).label} bed`
         : it.type === 'tv'
           ? `${it.size || 55}″ TV`
           : it.type === 'door' && it.style === 'bifold'
@@ -361,32 +315,27 @@ export const itemLabel = (it) =>
               : it.type === 'door' && it.style === 'double'
                 ? 'Double doors'
                 : CATALOG_SPECS[it.type].label;
-// A piece's name inside a sentence ("the sofa"). Names people typed stay exactly as entered: they're usually brand or
-// product names. Bed sizes are lowercased whole ("the california king bed").
-/** @type {(i:Item)=>string} */
+
 export const sentenceLabel = (i) => {
   if (i.name) return i.name;
   const s = itemLabel(i);
   if (isBed(i) && bedSpec(i.bedSize)) return s.toLowerCase();
   return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 };
-// An L-shaped sofa's main part depth, its second part's width, and which side that is on.
-/** @type {(it:Item)=>number} */
+
 export const sectMain = (it) => clamp(it.md || Math.min(0.95, it.d - 0.3), 0.5, it.d - 0.2);
-/** @type {(it:Item)=>number} */
+
 export const sectChaise = (it) => clamp(it.cw || Math.min(0.95, it.w * 0.42), 0.5, it.w - 0.6);
-/** @type {(it:Item)=>number} */
+
 export const sectSide = (it) => (it.chaise === 'right' ? -1 : 1);
-// The angled back removes a right triangle with seat-depth legs. A smaller triangle at the inside corner gives the
-// wedge a broad diagonal seat front. Short runs cap the cut so the two end seats/arms still have room. No extra field.
-/** @param {Item} it */
+
 export function sectAngled(it) {
   const md = sectMain(it),
     cw = sectChaise(it),
     cut = Math.max(0, Math.min(md, cw, it.w - cw - 0.2, it.d - md - 0.2));
   return { cut, front: cut / 2 };
 }
-/** The true angled outline, in the piece's local frame. @param {Item} it @returns {number[][]} */
+
 export function sectOutline(it) {
   const md = sectMain(it),
     cw = sectChaise(it),
@@ -403,23 +352,17 @@ export function sectOutline(it) {
     [0, k],
   ].map(([u, v]) => [sg * (it.w / 2 - u), -it.d / 2 + v]);
 }
-// Sectional recline lengths are metres inside, centimetres in files. Bad optional values fall back to typical
-// wall-hugger measurements; zero wall clearance is valid. Keep tuned lengths even when the reclining seats are off.
-/** @param {unknown} v @param {number} def @param {number} lo @param {number} hi */
+
 const reclineLength = (v, def, lo, hi) => {
   const n = typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;
   return Number.isFinite(n) ? clamp(n, lo, hi) : def;
 };
-/** @param {Item} it */
+
 export const sectRecline = (it) => ({
   depth: reclineLength(it.reclineDepth, 0.64, 0.3, 1),
   gap: reclineLength(it.wallGap, 0.1, 0, 0.8),
 });
-/** @typedef {{x:number,z:number,w:number,d:number}} SeatZone */
-// An end seat is up to 60 cm wide, immediately inside its 20 cm outer arm, capped by its straight run. For a
-// chaise, the extended end faces forward; corner/angled side seats face into the L. Never put a recliner on the wedge.
-// Zones stay in the sofa's local frame, shared by the 3D floor marks and the fit checks.
-/** @param {Item} it @returns {{end:string,foot:SeatZone,back:SeatZone}[]} */
+
 export function sectReclineZones(it) {
   if (it.type !== 'sectional' || !['ends', 'left', 'right'].includes(it.recline)) return [];
   const md = sectMain(it),
@@ -448,10 +391,9 @@ export function sectReclineZones(it) {
     };
   return [main, side].filter((z) => it.recline === 'ends' || it.recline === z.end);
 }
-// Folding closet doors have two or four leaves; a door sweeps the floor as far as its width (or one leaf's).
-/** @type {(it:Item)=>number} */
+
 export const bifoldLeaves = (it) => (it.w > 1.1 ? 4 : 2);
-/** @type {(it:Item)=>number} */
+
 export const doorReach = (it) =>
   it.style === 'sliding'
     ? 0
@@ -461,11 +403,9 @@ export const doorReach = (it) =>
         ? it.w / bifoldLeaves(it)
         : it.w;
 
-/** A new piece of a catalogue type at (x, z), with its usual size. uid makes its id.
- * @param {string} type @param {number} x @param {number} z @param {number} [rot] @param {object|null} [extra] @param {()=>string} [uid] @returns {Item} */
 export function makeItem(type, x, z, rot, extra, uid = defaultIds) {
   const c = CATALOG_SPECS[type],
-    o = /** @type {Item} */ ({
+    o = {
       id: uid(),
       type,
       x,
@@ -476,7 +416,7 @@ export function makeItem(type, x, z, rot, extra, uid = defaultIds) {
       h: c.h,
       color: c.color,
       elev: c.elev || 0,
-    });
+    };
   if (type === 'xmastree') o.lights = true;
   if (type === 'sectional') o.chaise = 'left';
   if (c.person) {
@@ -484,7 +424,7 @@ export function makeItem(type, x, z, rot, extra, uid = defaultIds) {
     o.skin = '#d39a72';
   }
   if (type === 'tv') {
-    const e = /** @type {any} */ (extra),
+    const e = extra,
       size = (e && e.size) || 55,
       mount = (e && e.mount) || 'stand';
     Object.assign(o, { size, mount }, tvSpec(size, mount));
@@ -492,7 +432,7 @@ export function makeItem(type, x, z, rot, extra, uid = defaultIds) {
   }
   return Object.assign(o, extra || {});
 }
-/** @param {Room[]} rooms */
+
 export function normalizeRooms(rooms) {
   rooms.forEach((r) =>
     r.items.forEach((i) => {
@@ -513,7 +453,7 @@ export function normalizeRooms(rooms) {
         typeof i.group !== 'string' ||
         !i.group.trim() ||
         i.group.length > 80 ||
-        /[\u0000-\u001f]/.test(i.group)
+        [...i.group].some((ch) => ch.codePointAt(0) <= 31)
       )
         delete i.group;
       else i.group = i.group.trim();
@@ -526,49 +466,44 @@ export function normalizeRooms(rooms) {
   );
   return rooms;
 }
-/** Ids i1, i2, … for pieces read outside the planner, which makes its own random ones. */
+
 export function sequentialIds() {
   let n = 0;
   return () => 'i' + ++n;
 }
 const defaultIds = sequentialIds();
 
-/* ---------- room shapes and walls ----------
-   A room's outline is a list of floor points (x, z) in metres, clockwise as seen from above (back is -z, front is +z),
-   centred on the room's width × length box. Rectangles keep their four walls back, right, front and left
-   (keys n, e, s, w). Other shapes number their walls from the back-left (keys k0, k1, …): a cut corner, an L-shape,
-   or a round or oval room made of straight sections about 90 cm long, so a door or window fits on one section. */
-const WALL_NAME = /** @type {Record<string,string>} */ ({ n: 'back', s: 'front', w: 'left', e: 'right' });
-export const WALL_KEY = /** @type {Record<string,string>} */ ({
+const WALL_NAME = { n: 'back', s: 'front', w: 'left', e: 'right' };
+export const WALL_KEY = {
   back: 'n',
   front: 's',
   left: 'w',
   right: 'e',
-});
+};
 const SHAPES = ['rect', 'cut', 'l', 'round'];
-export const CORNERS = /** @type {Record<string,string>} */ ({
+export const CORNERS = {
   bl: 'back-left',
   br: 'back-right',
   fr: 'front-right',
   fl: 'front-left',
-});
-const CORNER_KEY = /** @type {Record<string,string>} */ ({
+};
+const CORNER_KEY = {
   'back-left': 'bl',
   'back-right': 'br',
   'front-right': 'fr',
   'front-left': 'fl',
-});
-/** @type {(r:Room)=>string} */
+};
+
 export const shapeKind = (r) => (r.shape && SHAPES.includes(r.shape.kind) ? r.shape.kind : 'rect');
-/** @param {Room} r @returns {number[][]} */
+
 export function outline(r) {
   const W = r.w / 2,
     L = r.l / 2,
-    s = /** @type {any} */ (r.shape || {}),
+    s = r.shape || {},
     k = shapeKind(r);
   if (k === 'cut') {
     const c = clamp(s.size || 0.8, 0.2, Math.min(r.w, r.l) - 0.4),
-      p = /** @type {Record<string,number[][]>} */ ({
+      p = {
         bl: [
           [-W, -L + c],
           [-W + c, -L],
@@ -597,13 +532,13 @@ export function outline(r) {
           [-W + c, L],
           [-W, L - c],
         ],
-      });
+      };
     return p[s.corner] || p.fr;
   }
   if (k === 'l') {
     const nw = clamp(s.w || r.w / 2, 0.6, r.w - 0.6),
       nd = clamp(s.d || r.l / 2, 0.6, r.l - 0.6),
-      p = /** @type {Record<string,number[][]>} */ ({
+      p = {
         fr: [
           [-W, -L],
           [W, -L],
@@ -636,7 +571,7 @@ export function outline(r) {
           [W, L],
           [-W, L],
         ],
-      });
+      };
     return p[s.corner] || p.fr;
   }
   if (k === 'round') {
@@ -656,9 +591,9 @@ export function outline(r) {
     [-W, L],
   ];
 }
-/** @type {{r:Room|null,sig:string,walls:Wall[]}} */
+
 let wallCache = { r: null, sig: '', walls: [] };
-/** @param {Room} r @returns {Wall[]} */
+
 export function wallsOf(r) {
   const sig = [r.w, r.l, JSON.stringify(r.shape || null)].join('|');
   if (wallCache.r === r && wallCache.sig === sig) return wallCache.walls;
@@ -666,7 +601,7 @@ export function wallsOf(r) {
     k = shapeKind(r),
     RK = ['n', 'e', 's', 'w'],
     COMPASS = ['back', 'back-right', 'right', 'front-right', 'front', 'front-left', 'left', 'back-left'],
-    seen = /** @type {Record<string,number>} */ ({});
+    seen = {};
   const ws = p.map((a, i) => {
     const b = p[(i + 1) % p.length],
       dx = b[0] - a[0],
@@ -674,7 +609,7 @@ export function wallsOf(r) {
       len = Math.hypot(dx, dz) || 1e-6,
       ux = dx / len,
       uz = dz / len;
-    const w = /** @type {Wall} */ ({
+    const w = {
       i,
       key: k === 'rect' ? RK[i] : 'k' + i,
       a,
@@ -686,7 +621,7 @@ export function wallsOf(r) {
       nz: ux,
       cx: (a[0] + b[0]) / 2,
       cz: (a[1] + b[1]) / 2,
-    });
+    };
     if (k === 'rect') w.name = WALL_NAME[w.key];
     else if (k === 'round') w.name = `section ${i + 1}`;
     else {
@@ -700,13 +635,13 @@ export function wallsOf(r) {
   wallCache = { r, sig, walls: ws };
   return ws;
 }
-/** @type {(r:Room,key:string|undefined)=>Wall|undefined} */
+
 export const wallByKey = (r, key) => wallsOf(r).find((w) => w.key === key);
-/** How far along wall w the point (x, z) is. @type {(w:Wall,x:number,z:number)=>number} */
+
 export const along = (w, x, z) => (x - w.a[0]) * w.ux + (z - w.a[1]) * w.uz;
-/** @param {Room} r @param {number} x @param {number} z @returns {{w:Wall,t:number,d:number}} */
+
 export function nearestWall(r, x, z) {
-  let best = /** @type {any} */ (null);
+  let best = null;
   wallsOf(r).forEach((w) => {
     const t = clamp(along(w, x, z), 0, w.len),
       px = w.a[0] + w.ux * t,
@@ -716,7 +651,7 @@ export function nearestWall(r, x, z) {
   });
   return best;
 }
-/** @param {Room} r @param {number} x @param {number} z */
+
 export function insideRoom(r, x, z) {
   const p = outline(r);
   let inside = false;
@@ -727,7 +662,7 @@ export function insideRoom(r, x, z) {
   }
   return inside;
 }
-/** @type {(r:Room,f:{x0:number,x1:number,z0:number,z1:number})=>boolean} */
+
 const fpInside = (r, f) =>
   [
     [f.x0, f.z0],
@@ -735,15 +670,11 @@ const fpInside = (r, f) =>
     [f.x1, f.z1],
     [f.x0, f.z1],
   ].every(([x, z]) => insideRoom(r, x, z));
-// The biggest rug that fits the room with `border` of floor showing around it. A rectangle gets the whole floor less the
-// border. An L-shaped or cut-corner room gets the larger of the two rectangles that avoid the cut-out; a round or oval
-// room the largest rectangle inside it. Round rooms are drawn as many-sided shapes, so the result is shrunk from its
-// middle if it still pokes past a wall.
-/** @param {Room} r @param {number} border */
+
 export function roomRugSpec(r, border) {
   const W = r.w / 2,
     L = r.l / 2,
-    s = /** @type {any} */ (r.shape || {}),
+    s = r.shape || {},
     k = shapeKind(r);
   let x0 = -W,
     x1 = W,
@@ -776,7 +707,7 @@ export function roomRugSpec(r, border) {
   const cx = (x0 + x1) / 2,
     cz = (z0 + z1) / 2,
     e = 0.002,
-    fits = /** @param {number} m */ (m) =>
+    fits = (m) =>
       fpInside(r, {
         x0: cx - (w * m) / 2 + e,
         x1: cx + (w * m) / 2 - e,
@@ -796,15 +727,13 @@ export function roomRugSpec(r, border) {
   }
   return { w: +w.toFixed(2), d: +d.toFixed(2), x: +cx.toFixed(3), z: +cz.toFixed(3), rot: 0 };
 }
-// Room-size rugs follow the room when it's resized or reshaped.
-/** @param {Room} r */
+
 export function refitRoomRugs(r) {
   r.items.forEach((i) => {
     if (i.type === 'rug' && i.roomRug != null) Object.assign(i, roomRugSpec(r, i.roomRug));
   });
 }
-// How far from (x,z) to the nearest wall in direction (dx,dz).
-/** @param {Room} r @param {number} x @param {number} z @param {number} dx @param {number} dz */
+
 export function rayToWalls(r, x, z, dx, dz) {
   let best = Infinity;
   wallsOf(r).forEach((w) => {
@@ -819,8 +748,6 @@ export function rayToWalls(r, x, z, dx, dz) {
   return best;
 }
 
-/* ---------- item placement ---------- */
-/** The floor box a piece covers, turned as it is. @param {Item} it @returns {Box} */
 export function fp(it) {
   if (it.type === 'sectional' && it.style === 'angled') {
     const a = it.rot * DEG,
@@ -853,8 +780,7 @@ export function fp(it) {
     y1: (it.elev || 0) + it.h,
   };
 }
-// A rectangle given in an item's own frame (x across its width, z towards its front), as world bounds.
-/** @param {Item} it @param {number} lx @param {number} lz @param {number} hw @param {number} hd @returns {Box} */
+
 export function localRect(it, lx, lz, hw, hd) {
   const a = it.rot * DEG,
     c = Math.cos(a),
@@ -865,16 +791,14 @@ export function localRect(it, lx, lz, hw, hd) {
     hz = Math.abs(s) * hw + Math.abs(c) * hd;
   return { x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz, y0: it.elev || 0, y1: (it.elev || 0) + it.h };
 }
-// The solid parts an item covers: height-aware stand/core and boughs for a tree, two rectangles for an L; conservative
-// stair steps for an angled corner. Only diagonal bands are sliced, in <=4 cm strips. The straight runs stay whole.
-/** @param {Item} it @returns {Box[]} */
+
 export function parts(it) {
   if (it.type === 'xmastree') {
     const f = fp(it),
       { stand, scallop, tiers } = TREE_SHAPE,
       hx = (f.x1 - f.x0) / 2,
       hz = (f.z1 - f.z0) / 2;
-    const box = /** @param {number} width @param {number} y0 @param {number} y1 */ (width, y0, y1) => ({
+    const box = (width, y0, y1) => ({
       x0: it.x - hx * width,
       x1: it.x + hx * width,
       z0: it.z - hz * width,
@@ -882,8 +806,7 @@ export function parts(it) {
       y0: f.y0 + it.h * y0,
       y1: f.y0 + it.h * y1,
     });
-    // The flat skirt is not an obstacle. Four decreasing boxes cover the five tiers, including their scalloped bottoms;
-    // the last box also encloses the top tier and star. Keep fp() whole for walls, walkway gaps and movement bounds.
+
     return [
       box(stand, 0, tiers[0].y),
       ...tiers.slice(0, 4).map((t, k) => box(t.r * 2, t.y - scallop, k < 3 ? tiers[k + 1].y - scallop : 1)),
@@ -909,7 +832,7 @@ export function parts(it) {
         .map((q, i) => [q, p[(i + 1) % p.length]])
         .filter(([q, r]) => Math.min(q[1], r[1]) < mid && Math.max(q[1], r[1]) > mid)
         .map(([q, r]) => ({ x: q[0], z: q[1], s: (r[0] - q[0]) / (r[1] - q[1]) }));
-      const at = /** @param {{x:number,z:number,s:number}} e @param {number} z */ (e, z) =>
+      const at = (e, z) =>
         e.x + (z - e.z) * e.s;
       es.sort((a, b) => at(a, mid) - at(b, mid));
       for (let e = 0; e + 1 < es.length; e += 2) {
@@ -938,9 +861,7 @@ export function parts(it) {
     localRect(it, sg * (it.w / 2 - cw / 2), md / 2, cw / 2, (it.d - md) / 2),
   ];
 }
-// Keeps a piece in room r: a wall piece snaps flat onto its nearest wall (and below the ceiling); a floor piece keeps
-// its middle inside the room's width × length box. Changes the piece.
-/** @param {Room} r @param {Item} it */
+
 export function clampToRoom(r, it) {
   const W = r.w / 2,
     L = r.l / 2,
@@ -966,8 +887,7 @@ export function clampToRoom(r, it) {
   it.x = clamp(it.x, -W + hx - ox, W - hx - ox);
   it.z = clamp(it.z, -L + hz - oz, L - hz - oz);
 }
-// What the planner does to a room as it opens it: room-size rugs refit, then every piece is kept in the room.
-/** @param {Room} r */
+
 export function settleRoom(r) {
   refitRoomRugs(r);
   r.items.forEach((it) => {
@@ -976,18 +896,16 @@ export function settleRoom(r) {
   return r;
 }
 
-/* ---------- pieces that move together ---------- */
-/** @param {Room} r @param {Item} it @returns {Item[]} */
 export function groupMembers(r, it) {
   return !isWall(it) && it.group
     ? r.items.filter((o) => !o.opaque && !isWall(o) && o.group === it.group)
     : [it];
 }
-/** @param {Room} r @param {Item} it */
+
 export function groupLocked(r, it) {
   return groupMembers(r, it).some((o) => o.locked === true);
 }
-/** Moves by one shared delta, stopping the whole group at the first room boundary. @param {Room} r @param {Item} it @param {number} dx @param {number} dz */
+
 export function moveTogether(r, it, dx, dz) {
   if (groupLocked(r, it)) return;
   const members = groupMembers(r, it);
@@ -1010,7 +928,7 @@ export function moveTogether(r, it, dx, dz) {
   });
   dx = clamp(dx, Math.min(0, x0), Math.max(0, x1));
   dz = clamp(dz, Math.min(0, z0), Math.max(0, z1));
-  const fits = /** @param {number} t */ (t) =>
+  const fits = (t) =>
     members.every((o) => parts({ ...o, x: o.x + dx * t, z: o.z + dz * t }).every((f) => fpInside(r, f)));
   let t = 1;
   if (shapeKind(r) !== 'rect' && !fits(1) && fits(0)) {
@@ -1028,7 +946,7 @@ export function moveTogether(r, it, dx, dz) {
     o.z += dz * t;
   });
 }
-/** Turns around the centre of the group's floor bounds; refuses a turn that would split it at a wall. @param {Room} r @param {Item} it @param {number} deg */
+
 export function turnTogether(r, it, deg) {
   if (groupLocked(r, it) || isWall(it)) return false;
   const members = groupMembers(r, it);
@@ -1054,38 +972,32 @@ export function turnTogether(r, it, deg) {
   return true;
 }
 
-/* ---------- checks ---------- */
-/** @type {(a:Box,b:Box,e?:number)=>boolean} */
 export const rectHit = (a, b, e) => {
   e = e || 0.005;
   return a.x0 < b.x1 - e && a.x1 > b.x0 + e && a.z0 < b.z1 - e && a.z1 > b.z0 + e;
 };
-// Every problem in room r. Each is recorded on every piece involved (warnings, by piece id, for the inspector), and once
-// in problems for the list of things to fix, with the piece to move first. Each message also has a level: 'no' means
-// it doesn't fit as placed (it overlaps, blocks a door or opening, or sits outside the walls); 'trade' means it fits with
-// a trade-off (covers a window, presses on curtains, and so on). levels is keyed by piece id + '|' + message.
-/** @param {Room} r @param {Unit} [unit] @returns {Checks} */
+
 export function checkRoom(r, unit) {
-  const warnings = /** @type {Record<string,string[]>} */ ({}),
-    problems = /** @type {Problem[]} */ ([]),
-    levels = /** @type {Record<string,Level>} */ ({}),
-    fmt = /** @param {number} m */ (m) => formatLength(m, unit),
+  const warnings = {},
+    problems = [],
+    levels = {},
+    fmt = (m) => formatLength(m, unit),
     lbl = sentenceLabel,
-    add = /** @param {string} id @param {string} m @param {Level} [lv] */ (id, m, lv) => {
+    add = (id, m, lv) => {
       (warnings[id] = warnings[id] || []).includes(m) || warnings[id].push(m);
       levels[id + '|' + m] = lv || 'no';
     },
-    The = /** @param {Item} it */ (it) => 'The ' + lbl(it),
-    issue = /** @param {string[]} ids @param {string} text */ (ids, text) => {
+    The = (it) => 'The ' + lbl(it),
+    issue = (ids, text) => {
       if (!problems.some((q) => q.text === text)) problems.push({ ids, text });
     };
   const solid = r.items.filter((i) => !i.opaque && !isWall(i) && i.type !== 'rug' && !isPerson(i)),
     F = new Map(r.items.filter((i) => !i.opaque).map((i) => [i.id, fp(i)])),
     P = new Map(solid.map((i) => [i.id, parts(i)])),
-    hitAny = /** @param {Box[]} ps @param {Box} z @param {number} [e] */ (ps, z, e) =>
+    hitAny = (ps, z, e) =>
       ps.some((q) => rectHit(q, z, e));
-  const Fg = /** @param {Item} i */ (i) => /** @type {Box} */ (F.get(i.id)),
-    Pg = /** @param {Item} i */ (i) => /** @type {Box[]} */ (P.get(i.id));
+  const Fg = (i) => (F.get(i.id)),
+    Pg = (i) => (P.get(i.id));
   const wl = r.items.filter((i) => !i.opaque && isWall(i));
   for (let a = 0; a < wl.length; a++)
     for (let b = a + 1; b < wl.length; b++) {
@@ -1117,7 +1029,7 @@ export function checkRoom(r, unit) {
       }
     });
   });
-  const span = /** @param {Box} f */ (f) => Math.max(f.x1 - f.x0, f.z1 - f.z0);
+  const span = (f) => Math.max(f.x1 - f.x0, f.z1 - f.z0);
   r.items
     .filter((i) => i.type === 'tv' && i.mount !== 'wall' && (i.elev || 0) > 0.05)
     .forEach((tv) => {
@@ -1126,7 +1038,7 @@ export function checkRoom(r, unit) {
         const ps = s.type === 'sectional' && s.style === 'angled' ? Pg(s) : [Fg(s)];
         return ps.some(
           (f) =>
-            Math.abs(f.y1 - /** @type {number} */ (tv.elev)) < 0.03 &&
+            Math.abs(f.y1 - (tv.elev)) < 0.03 &&
             tv.x > f.x0 &&
             tv.x < f.x1 &&
             tv.z > f.z0 &&
@@ -1150,7 +1062,7 @@ export function checkRoom(r, unit) {
         Bi = solid[b],
         pa = Pg(A),
         pb = Pg(Bi);
-      // A TV on a stand sits on top of it, the same way the fit model exempts that pair.
+
       if (
         (A.type === 'tv' && (Bi.type === 'console' || Bi.type === 'tv_stand')) ||
         (Bi.type === 'tv' && (A.type === 'console' || A.type === 'tv_stand'))
@@ -1187,7 +1099,7 @@ export function checkRoom(r, unit) {
     .forEach((w) => {
       const z = localRect(w, 0, 0.125, w.w / 2, 0.125);
       solid.forEach((s) => {
-        if (Pg(s).some((q) => rectHit(q, z, 0.01) && q.y1 > /** @type {number} */ (w.elev) + 0.1)) {
+        if (Pg(s).some((q) => rectHit(q, z, 0.01) && q.y1 > (w.elev) + 0.1)) {
           add(s.id, 'Blocks part of a window', 'trade');
           add(w.id, `The ${lbl(s)} covers part of it`, 'trade');
           issue([s.id, w.id], `${The(s)} covers part of a window`);
@@ -1222,8 +1134,7 @@ export function checkRoom(r, unit) {
         }
       });
     });
-  // Bigger than the room in either direction: clamping keeps a piece's middle inside, but can't shrink it, so check every
-  // room shape, rectangles included, before the outline check for shaped rooms.
+
   const tooBig = new Set();
   solid.concat(r.items.filter((i) => i.type === 'rug')).forEach((s) => {
     const f = Fg(s),
@@ -1232,10 +1143,10 @@ export function checkRoom(r, unit) {
     const over = ax > r.w + 0.005 ? ['across', ax, r.w] : az > r.l + 0.005 ? ['along', az, r.l] : null;
     if (!over) return;
     tooBig.add(s.id);
-    // When both sizes round to the same figure ("79″ across a room 79″ wide"), say how much too big it is instead.
-    const big = fmt(/** @type {number} */ (over[1])),
-      rm = fmt(/** @type {number} */ (over[2])),
-      diff = /** @type {number} */ (over[1]) - /** @type {number} */ (over[2]),
+
+    const big = fmt((over[1])),
+      rm = fmt((over[2])),
+      diff = (over[1]) - (over[2]),
       word = over[0] === 'across' ? 'wide' : 'long',
       text =
         big !== rm
@@ -1274,7 +1185,7 @@ export function checkRoom(r, unit) {
     .forEach((rc) => {
       const zones = sectReclineZones(rc);
       if (!zones.length) return;
-      const box = /** @param {SeatZone} z */ (z) => localRect(rc, z.x, z.z, z.w / 2, z.d / 2),
+      const box = (z) => localRect(rc, z.x, z.z, z.w / 2, z.d / 2),
         feet = zones.map((z) => box(z.foot));
       solid.forEach((s) => {
         if (s !== rc && feet.some((z) => hitAny(Pg(s), z, 0.01))) {
@@ -1312,14 +1223,9 @@ export function checkRoom(r, unit) {
   return { warnings, levels, problems };
 }
 
-// The space around a piece: for a floor piece, the gap to the nearest wall or piece on each side (left, right, back,
-// front, as on the floor plan); for a wall piece, the wall left to each corner, its height off the floor and, for a TV,
-// its screen centre. a and b are the ends of the line the planner draws, in metres from the middle of the room.
-/** @param {Room} r @param {Item} it @returns {Gap[]} */
 export function measureGaps(r, it) {
-  const dims = /** @type {Gap[]} */ ([]),
-    c = CATALOG_SPECS[it.type],
-    f = /** @type {any} */ (fp(it));
+  const dims = [],
+    c = CATALOG_SPECS[it.type];
   if (isWall(it)) {
     const ws = wallsOf(r),
       w = wallByKey(r, it.side) || nearestWall(r, it.x, it.z).w,
@@ -1327,12 +1233,12 @@ export function measureGaps(r, it) {
       t = along(w, it.x, it.z),
       half = it.w / 2,
       y = it.type === 'door' ? 0.03 : (it.elev || 0) + 0.02,
-      at = /** @param {number} k */ (k) => [
+      at = (k) => [
         w.a[0] + w.ux * k + w.nx * 0.03,
         y,
         w.a[1] + w.uz * k + w.nz * 0.03,
       ];
-    /** @type {[number,number,Wall][]} */ ([
+     ([
       [0, t - half, ws[(w.i - 1 + n) % n]],
       [t + half, w.len, ws[(w.i + 1) % n]],
     ]).forEach(([a, b, nb]) => {
@@ -1342,7 +1248,7 @@ export function measureGaps(r, it) {
     if (!c.noElev) dims.push({ gap: it.elev || 0, to: 'floor', textOnly: true });
     if (it.type === 'tv') dims.push({ gap: (it.elev || 0) + it.h / 2, to: 'centre', textOnly: true });
   } else {
-    const gapParts = /** @param {Item} o */ (o) =>
+    const gapParts = (o) =>
         o.type === 'sectional' && o.style === 'angled' ? parts(o) : [fp(o)],
       ps = gapParts(it),
       obs =
@@ -1350,9 +1256,9 @@ export function measureGaps(r, it) {
           ? []
           : r.items
               .filter((o) => !o.opaque && o.id !== it.id && !isWall(o) && o.type !== 'rug' && !isPerson(o))
-              .flatMap((o) => gapParts(o).map((f) => ({ o, f: /** @type {any} */ (f) }))),
+              .flatMap((o) => gapParts(o).map((f) => ({ o, f }))),
       y = 0.03;
-    /** @type {[string,number][]} */ ([
+     ([
       ['x', -1],
       ['x', 1],
       ['z', -1],
@@ -1365,7 +1271,7 @@ export function measureGaps(r, it) {
         ohi = oax + '1';
       const choices = ps
         .map((q) => {
-          const f = /** @type {any} */ (q),
+          const f = q,
             edge = sg < 0 ? f[lo] : f[hi];
           let to = 'wall',
             mid = (f[olo] + f[ohi]) / 2,
@@ -1407,20 +1313,14 @@ export function measureGaps(r, it) {
   return dims;
 }
 
-/* ---------- "Will it fit?" ----------
-   One verdict for a piece, from the same checks as everything else: it doesn't fit if anything is at the 'no' level;
-   it fits with trade-offs if anything is a 'trade' (including walkways under 90 cm or a near-ceiling height); otherwise
-   it fits. Each reason says what and how much. ctx can pass the room's checks and the piece's gaps when they're already
-   worked out (the planner keeps them); anything missing is worked out here. */
-/** @param {Room} r @param {Item} it @param {{warnings?:Record<string,string[]>,levels?:Record<string,Level>,dims?:Gap[],unit?:Unit}} [ctx] @returns {Assessment} */
 export function assessItem(r, it, ctx = {}) {
   const unit = ctx.unit,
-    fmt = /** @param {number} m */ (m) => formatLength(m, unit);
+    fmt = (m) => formatLength(m, unit);
   let { warnings, levels, dims } = ctx;
   if (!warnings || !levels) ({ warnings, levels } = checkRoom(r, unit));
   if (!dims) dims = measureGaps(r, it);
-  const lv = /** @type {Record<string,Level>} */ (levels),
-    out = /** @type {{lv:Level,text:string}[]} */ ([]);
+  const lv = levels,
+    out = [];
   (warnings[it.id] || []).forEach((m) => out.push({ lv: lv[it.id + '|' + m] || 'no', text: m }));
   if (!isWall(it)) {
     if (it.h > r.h - 0.02)
@@ -1438,20 +1338,18 @@ export function assessItem(r, it, ctx = {}) {
   const v = out.some((o) => o.lv === 'no') ? 'no' : out.length ? 'trade' : 'fits';
   return { v, out };
 }
-export const VERDICT = /** @type {Record<Verdict,string>} */ ({
+export const VERDICT = {
   fits: 'Fits',
   trade: 'Fits, with trade-offs',
   no: 'Doesn’t fit here',
-});
-// What Find a spot where it fits says after moving a piece: where it landed, and, when even the clearest spot still has
-// problems, that no spot in the room is clear, with what's in the way.
-/** @param {Room} r @param {Item} it @param {boolean} turned @param {Parameters<typeof assessItem>[2]} [ctx] */
+};
+
 export function fitSpotText(r, it, turned, ctx = {}) {
   const a = assessItem(r, it, ctx),
-    fmt = /** @param {number} m */ (m) => formatLength(m, ctx.unit),
+    fmt = (m) => formatLength(m, ctx.unit),
     lbl = sentenceLabel,
     t = turned ? ', turned 90°,' : '',
-    first = /** @param {Level} lv */ (lv) => {
+    first = (lv) => {
       const o = a.out.find((x) => x.lv === lv);
       return o ? o.text.charAt(0).toLowerCase() + o.text.slice(1) : '';
     };
@@ -1463,9 +1361,6 @@ export function fitSpotText(r, it, turned, ctx = {}) {
   return `No spot in this room is clear for a ${fmt(it.w)} × ${fmt(it.d)} ${lbl(it)}, either way round. This is the closest${why ? (verb ? `, and it still ${why}` : `, and it’s still a problem: ${why}`) : ''}. Move or remove what’s in the way, or try a smaller size.`;
 }
 
-/* ---------- finding a spot ---------- */
-// Floor to keep clear: in front of each wall opening (60 cm) and where each door swings.
-/** @param {Room} r @returns {Box[]} */
 function keepClear(r) {
   return r.items
     .filter(
@@ -1478,10 +1373,7 @@ function keepClear(r) {
       return localRect(o, 0, reach / 2, o.w / 2, reach / 2);
     });
 }
-// A free spot for a piece: the clear floor nearest the middle of the room, so it never lands inside other furniture.
-// If the floor is full, it goes where it overlaps least. Moves the piece (and may turn it 90°); returns how clear the
-// spot is (0 roomy, 1 clear but tight, 2 overlapping) and whether it was turned.
-/** @param {Room} r @param {Item} it @returns {{tight:number,turned:boolean}} */
+
 export function findFloorSpot(r, it) {
   if (groupLocked(r, it) || groupMembers(r, it).length > 1) return { tight: 2, turned: false };
   const W = r.w / 2,
@@ -1493,19 +1385,19 @@ export function findFloorSpot(r, it) {
       .flatMap(parts),
     zones = keepClear(r),
     boxes = others.concat(zones);
-  const overlap = /** @param {Box|{x0:number,x1:number,z0:number,z1:number}} a @param {Box} b */ (a, b) =>
+  const overlap = (a, b) =>
       Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) *
       Math.max(0, Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0)),
-    grow = /** @param {Box} q @param {number} g */ (q, g) => ({
+    grow = (q, g) => ({
       x0: q.x0 - g,
       x1: q.x1 + g,
       z0: q.z0 - g,
       z1: q.z1 + g,
     });
-  // First choice: clear floor that also leaves 60 cm to walk past the other furniture; then any clear floor; then least overlap.
+
   const roomy = others.map((q) => grow(q, 0.6)).concat(zones);
-  /** @type {any} */ let best = null;
-  // Try it as it's turned now, then turned 90°, and keep the current way round unless the turn is strictly better.
+   let best = null;
+
   const rot0 = it.rot,
     rots = Math.abs(it.w - it.d) < 0.02 ? [rot0] : [rot0, (rot0 + 90) % 360];
   for (const rot of rots) {
@@ -1539,9 +1431,7 @@ export function findFloorSpot(r, it) {
   }
   return { tight: best ? best.tight : 2, turned: !!(best && best.turned) };
 }
-// A free stretch of wall for a new door, window or wall piece: the clear spot nearest the middle of a wall, trying the
-// back wall first, so it never lands on top of another opening. Moves the piece.
-/** @param {Room} r @param {Item} it */
+
 export function findWallSpot(r, it) {
   if (groupLocked(r, it)) return;
   const others = r.items.filter((o) => !o.opaque && o !== it && isWall(o)).map((o) => ({ o, f: fp(o) })),
@@ -1549,7 +1439,7 @@ export function findWallSpot(r, it) {
   for (const w of [ws[0], ...ws.slice(1).sort((a, b) => b.len - a.len)]) {
     const lim = w.len / 2 - it.w / 2 - 0.1;
     if (lim < 0) continue;
-    /** @type {any} */ let best = null;
+     let best = null;
     scan: for (let t = 0; t <= lim; t += 0.05)
       for (const sg of t ? [-1, 1] : [1]) {
         const k = w.len / 2 + sg * t;
@@ -1576,16 +1466,11 @@ export function findWallSpot(r, it) {
   }
 }
 
-/* ---------- the rooms file ----------
-   A room in a rooms file is in centimetres, measured from the back-left corner; see the README. */
-// A room's shape from the rooms file: {kind:"cut", corner:"front-right", size:80}, {kind:"l", corner, notchWidth,
-// notchDepth} or {kind:"round"}, in centimetres. Anything else is a rectangle.
-/** @param {any} sh @param {string} where */
 export function parseShape(sh, where) {
   if (!sh || typeof sh !== 'object') return null;
   const k = sh.kind,
     corner = CORNER_KEY[sh.corner] || 'fr',
-    n = /** @param {any} v @param {string} name @param {number|undefined} d */ (v, name, d) => {
+    n = (v, name, d) => {
       if (v == null || v === '') return d;
       const x = Number(v);
       if (!isFinite(x) || x < 0)
@@ -1603,8 +1488,7 @@ export function parseShape(sh, where) {
   if (k === 'round' || k === 'oval') return { kind: 'round' };
   return null;
 }
-// The fields the planner reads from a room and from a piece. Anything else in a rooms file is kept in `pass`, in file
-// order, and written back unchanged, so a newer or hand-edited file keeps what this page doesn't understand yet.
+
 const ROOM_FIELDS = new Set([
   'id',
   'name',
@@ -1657,32 +1541,25 @@ const ITEM_FIELDS = new Set([
   'y',
   'rotation',
 ]);
-/** The fields of o that the planner doesn't read, in file order, or undefined when there are none. @param {any} o @param {Set<string>} known @returns {Record<string,any>|undefined} */
+
 export function passOf(o, known) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return undefined;
-  const pass = /** @type {Record<string,any>} */ ({});
+  const pass = {};
   for (const k of Object.keys(o)) if (!known.has(k)) pass[k] = o[k];
   return Object.keys(pass).length ? pass : undefined;
 }
-/**
- * One room from a rooms file (c is the file's rooms[ri]), in planner units. A piece of a type the planner doesn't know
- * stays in items at its place in the file, as {opaque:true,raw}, and is counted in skipped: it is never shown, checked
- * or moved, and its fields are written back as they were. Fields the planner doesn't read are kept in pass on the room
- * and on each piece. Throws an Error whose message can be shown to a person. finish fills in the room's look (paint,
- * floor and so on; the planner passes its own); uid makes the pieces' ids.
- * @param {any} c @param {number} ri @param {{uid?:()=>string,finish?:(r:any)=>any}} [opts] @returns {{room:Room,skipped:number}}
- */
+
 export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => r } = {}) {
   let skipped = 0;
   const where = `Room ${ri + 1}${c && c.name ? ` (“${c.name}”)` : ''}`;
   if (!c || typeof c !== 'object') throw new Error(`${where} isn’t a room.`);
   if (c.width == null && isFinite(c.w)) {
-    // older copy-as-text format, already in metres
+
     const r = finish(
       Object.assign({}, c, { id: c.id || uid(), h: c.h || 2.6, wall: isHex(c.wall) ? c.wall : '#efede7' }),
     );
     r.items = (Array.isArray(c.items) ? c.items : []).map(
-      /** @param {any} i */ (i) => {
+       (i) => {
         if (!i || !isKnownType(i.type)) {
           skipped++;
           return { opaque: true, raw: i === undefined ? null : i };
@@ -1693,7 +1570,7 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
     normalizeRooms([r]);
     return { room: r, skipped };
   }
-  const num = /** @param {any} v @param {string} name @param {number} def */ (v, name, def) => {
+  const num = (v, name, def) => {
     if (v == null || v === '') return def;
     const n = Number(v);
     if (!isFinite(n) || n < 0) throw new Error(`${where}: “${name}” must be a number of centimetres.`);
@@ -1704,7 +1581,7 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
   if (!(W >= 1 && W <= 30 && L >= 1 && L <= 30))
     throw new Error(`${where} needs a width and length between 100 and 3000 cm.`);
   const wl = c.walls && typeof c.walls === 'object' ? c.walls : {};
-  /** @type {Room} */
+
   const r = finish({
     id: c.id ? String(c.id) : uid(),
     name: String(c.name || `Room ${ri + 1}`).slice(0, 40),
@@ -1725,29 +1602,29 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
     paints: Object.fromEntries(
       Object.entries(wl.byWall && typeof wl.byWall === 'object' ? wl.byWall : {})
         .map(([k, v]) => [WALL_KEY[k] || (/^\d+$/.test(k) ? 'k' + (Number(k) - 1) : ''), v])
-        .filter(([k, v]) => k && v && isHex(/** @type {any} */ (v).paint))
+        .filter(([k, v]) => k && v && isHex(v.paint))
         .map(([k, v]) => [
           k,
           {
-            wall: /** @type {any} */ (v).paint,
-            lower: isHex(/** @type {any} */ (v).lowerPaint) ? /** @type {any} */ (v).lowerPaint : null,
+            wall: v.paint,
+            lower: isHex(v.lowerPaint) ? v.lowerPaint : null,
           },
         ]),
     ),
   });
   (Array.isArray(c.items) ? c.items : []).forEach(
-    /** @param {any} o @param {number} ii */ (o, ii) => {
+     (o, ii) => {
       const cat = o && isKnownType(o.type) && CATALOG_SPECS[o.type];
       if (!cat) {
         skipped++;
         r.items.push(
-          /** @type {Item} */ (/** @type {unknown} */ ({ opaque: true, raw: o === undefined ? null : o })),
+           { opaque: true, raw: o === undefined ? null : o },
         );
         return;
       }
       const iw = `${where}, item ${ii + 1} (${o.type})`,
-        n2 = /** @param {any} v @param {string} name @param {number} [def] */ (v, name, def) => {
-          if (v == null || v === '') return /** @type {number} */ (def);
+        n2 = (v, name, def) => {
+          if (v == null || v === '') return def;
           const n = Number(v);
           if (!isFinite(n)) throw new Error(`${iw}: “${name}” must be a number.`);
           return n;
@@ -1779,7 +1656,7 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
         typeof o.group === 'string' &&
         o.group.trim() &&
         o.group.length <= 80 &&
-        !/[\u0000-\u001f]/.test(o.group)
+        ![...o.group].some((ch) => ch.codePointAt(0) <= 31)
       )
         it.group = o.group.trim();
       if (o.type === 'door') {
@@ -1839,27 +1716,21 @@ export function parseRoomConfig(c, ri, { uid = sequentialIds(), finish = (r) => 
   if (roomPass) r.pass = roomPass;
   return { room: r, skipped };
 }
-// The wall a wall piece is on: its own, if that wall still exists, or else the nearest.
-/** @type {(i:Item,r:Room)=>string} */
+
 export const sideOf = (i, r) => (i.side && wallByKey(r, i.side) ? i.side : nearestWall(r, i.x, i.z).w.key);
-/**
- * Where a piece is, as the rooms file writes it (centimetres from the back-left corner): a floor piece's x, y and
- * rotation; a wall piece's wall (back, front, left or right) and x or y in a rectangle, or wall number and along in a
- * shaped room.
- * @param {Room} r @param {Item} i @returns {{wall?:string|number,x?:number,y?:number,along?:number,rotation?:number}}
- */
+
 export function placementConfig(r, i) {
   const W = r.w,
     L = r.l,
     rect = shapeKind(r) === 'rect',
-    o = /** @type {any} */ ({});
+    o = {};
   if (isWall(i) && rect) {
     const sd = sideOf(i, r);
     o.wall = WALL_NAME[sd];
     if (sd === 'w' || sd === 'e') o.y = cm(i.z + L / 2);
     else o.x = cm(i.x + W / 2);
   } else if (isWall(i)) {
-    const w = /** @type {Wall} */ (wallByKey(r, sideOf(i, r)));
+    const w = wallByKey(r, sideOf(i, r));
     o.wall = w.i + 1;
     o.along = cm(along(w, i.x, i.z));
   } else {
@@ -1870,12 +1741,6 @@ export function placementConfig(r, i) {
   return o;
 }
 
-/* ---------- checks on a room straight from a rooms file ----------
-   For code outside the planner (such as a fit_check tool). Takes one room from a rooms file, in centimetres, and the
-   zero-based index of a piece in that room's items list, opens the room the way the planner does, and answers with the
-   planner's own verdict and words. Nothing passed in is changed. */
-/** @typedef {{verdict:Verdict,summary:string,reasons:{level:Level,text:string}[],item:{index:number,type:string,label:string,wall:boolean}}} FitResult */
-/** @param {any} roomConfig @param {number} itemIndex @param {number} roomIndex */
 function openForCheck(roomConfig, itemIndex, roomIndex) {
   const list = roomConfig && Array.isArray(roomConfig.items) ? roomConfig.items : null;
   if (!list || !Number.isInteger(itemIndex) || itemIndex < 0 || itemIndex >= list.length)
@@ -1886,10 +1751,10 @@ function openForCheck(roomConfig, itemIndex, roomIndex) {
   if (CATALOG_SPECS[o.type].person)
     throw new TypeError('People are there for scale and are never checked as products.');
   const r = settleRoom(parseRoomConfig(JSON.parse(JSON.stringify(roomConfig)), roomIndex).room);
-  // Unknown pieces stay in items at their place in the file, so a file index is also the room's index.
+
   return { r, it: r.items[itemIndex] };
 }
-/** @param {Room} r @param {Item} it @param {number} index @param {Unit} unit @returns {FitResult} */
+
 function resultFor(r, it, index, unit) {
   const a = assessItem(r, it, { unit });
   return {
@@ -1902,13 +1767,7 @@ function resultFor(r, it, index, unit) {
     item: { index, type: it.type, label: itemLabel(it), wall: isWall(it) },
   };
 }
-/**
- * Find a spot where it fits: where the planner's button would move this piece, as rooms-file placement (centimetres
- * from the back-left corner), whether it was turned 90°, the planner's message, and the verdict there. Only suggests:
- * nothing passed in is changed. The planner offers this for floor pieces only, so a wall piece is refused.
- * @param {any} roomConfig @param {number} itemIndex @param {{unit?:Unit,roomIndex?:number}} [opts]
- * @returns {{placement:ReturnType<typeof placementConfig>,turned:boolean,message:string,fit:FitResult}}
- */
+
 export function findSpot(roomConfig, itemIndex, { unit = 'cm', roomIndex = 0 } = {}) {
   const { r, it } = openForCheck(roomConfig, itemIndex, roomIndex);
   if (groupLocked(r, it)) throw new TypeError('Locked. Unlock it to move it.');

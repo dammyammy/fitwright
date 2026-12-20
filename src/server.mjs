@@ -1,4 +1,3 @@
-// server.mjs — dependency-free Node HTTP server. Serves the planner UI and the /api/ask endpoint.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +16,8 @@ const publicFiles = {
   '/src/geometry.js': ['src/geometry.js', 'text/javascript; charset=utf-8'],
   '/src/chat-core.js': ['src/chat-core.js', 'text/javascript; charset=utf-8'],
   '/src/plan-core.js': ['src/plan-core.js', 'text/javascript; charset=utf-8'],
+  '/src/templates.js': ['src/templates.js', 'text/javascript; charset=utf-8'],
+  '/src/space.js': ['src/space.js', 'text/javascript; charset=utf-8'],
   '/planner3d.js': ['public/planner3d.js', 'text/javascript; charset=utf-8'],
   '/planner/palettes.js': ['public/planner/palettes.js', 'text/javascript; charset=utf-8'],
   '/planner/mesh-util.js': ['public/planner/mesh-util.js', 'text/javascript; charset=utf-8'],
@@ -35,8 +36,9 @@ const publicFiles = {
   '/planner/actions.js': ['public/planner/actions.js', 'text/javascript; charset=utf-8'],
   '/planner/photo.js': ['public/planner/photo.js', 'text/javascript; charset=utf-8'],
   '/planner/wright.js': ['public/planner/wright.js', 'text/javascript; charset=utf-8'],
+  '/planner/wizard.js': ['public/planner/wizard.js', 'text/javascript; charset=utf-8'],
   '/logo.svg': ['public/logo.svg', 'image/svg+xml; charset=utf-8'],
-  '/planner-board.html': ['planner-board.html', 'text/html; charset=utf-8'],
+  '/planner-board.html': ['media/planner-board.html', 'text/html; charset=utf-8'],
 };
 
 const server = createServer(async (req, res) => {

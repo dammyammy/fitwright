@@ -1,38 +1,156 @@
-// Planner state: the single Fitwright room, undo history, units and mutable UI state.
-import { normalizeRoom, defaultRoom } from '../../src/geometry.js';
+import { defaultRoom } from '../../src/geometry.js';
+import { normalizeSpace, cleanSpaceName, cleanRoomName, planToSpace, MAX_ROOMS } from '../../src/space.js';
+import { templateRoom, templateById } from '../../src/templates.js';
 import { fromFit, toFit as toFitRoom } from './bridge.js';
 import { formatLength } from '../../src/plan-core.js';
 import { $ } from './dom.js';
 
-// Callbacks wired by planner3d.js after every module has loaded, so lower layers never import higher ones.
 export const hooks = {};
 
-function loadFitRoom() {
-  try {
-    const raw = JSON.parse(localStorage.getItem('fitwright.room.v1'));
-    return normalizeRoom(raw);
-  } catch (e) {
-    return defaultRoom();
-  }
+export { MAX_ROOMS };
+export const SPACE_KEY = 'fitwright.space.v1';
+export const LEGACY_KEY = 'fitwright.room.v1';
+
+function decRoom(entry, index = 0) {
+  const dec = fromFit(entry.fit);
+  dec.name = cleanRoomName(entry.name, index === 0 ? 'My room' : `Room ${index + 1}`);
+  return dec;
 }
-export const store = { unit: 'cm', current: 0, rooms: [fromFit(loadFitRoom())] };
+
+function loadSpace() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SPACE_KEY));
+    if (raw && typeof raw === 'object') return { space: normalizeSpace(raw), fresh: false };
+  } catch {
+
+  }
+  try {
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY));
+    if (legacy && typeof legacy === 'object') {
+      const space = normalizeSpace({
+        name: 'My space',
+        current: 0,
+        rooms: [{ name: 'My room', fit: legacy }],
+      });
+      return { space, fresh: false };
+    }
+  } catch {
+
+  }
+  return {
+    space: normalizeSpace({ name: 'My space', rooms: [{ name: 'My room', fit: defaultRoom() }] }),
+    fresh: true,
+  };
+}
+
+const loaded = loadSpace();
+
+export const store = {
+  unit: 'cm',
+  spaceName: loaded.space.name,
+  current: loaded.space.current,
+  rooms: loaded.space.rooms.map((r, i) => decRoom(r, i)),
+  fresh: loaded.fresh,
+};
+
+export function spaceToFile() {
+  return {
+    version: 1,
+    kind: 'fitwright-space',
+    name: store.spaceName,
+    current: store.current,
+    rooms: store.rooms.map((r) => ({ name: r.name, fit: toFitRoom(r) })),
+  };
+}
+
 export const toFit = () => toFitRoom(room());
 let onRoomChange = null;
-export function setRoomChange(fn) {
+export const setRoomChange = (fn) => {
   onRoomChange = fn;
-}
+};
 export function save() {
   let fit;
   try {
     fit = toFit();
-    localStorage.setItem('fitwright.room.v1', JSON.stringify(fit));
-  } catch (e) {}
+    localStorage.setItem(SPACE_KEY, JSON.stringify(spaceToFile()));
+  } catch {
+
+  }
   if (typeof onRoomChange === 'function') onRoomChange(fit || toFit());
   if (typeof hooks.saved === 'function') hooks.saved();
 }
 export const room = () => store.rooms[store.current];
 export const getItem = (id) => room().items.find((i) => i.id === id);
-// Mutable UI state shared across modules. One object so each field has a single owner and modules can read or set it.
+export const roomCount = () => store.rooms.length;
+
+export function setSpace(space) {
+  const norm = normalizeSpace(space);
+  store.spaceName = norm.name;
+  store.rooms = norm.rooms.map((r, i) => decRoom(r, i));
+  store.current = norm.current;
+  store.fresh = false;
+  S.selectedId = null;
+}
+
+export function applyPlan(plan) {
+  setSpace(planToSpace(plan));
+}
+
+export function switchRoom(index) {
+  const i = Math.min(store.rooms.length - 1, Math.max(0, Math.round(Number(index) || 0)));
+  if (i === store.current) return false;
+  store.current = i;
+  S.selectedId = null;
+  save();
+  hooks.rebuildAll();
+  return true;
+}
+
+export function addRoom(templateId = 'empty', name = '', size = {}) {
+  if (store.rooms.length >= MAX_ROOMS) return -1;
+  const tpl = templateById(templateId) || templateById('empty');
+  checkpoint();
+  const fit = templateRoom(tpl.id, size);
+  const roomName = cleanRoomName(name, store.rooms.some((r) => r.name === tpl.label) ? `Room ${store.rooms.length + 1}` : tpl.label);
+  store.rooms.push(decRoom({ name: roomName, fit }, store.rooms.length));
+  store.current = store.rooms.length - 1;
+  S.selectedId = null;
+  save();
+  hooks.rebuildAll();
+  return store.current;
+}
+
+export function removeRoom(index = store.current) {
+  if (store.rooms.length <= 1) return false;
+  const i = Math.min(store.rooms.length - 1, Math.max(0, Math.round(Number(index) || 0)));
+  checkpoint();
+  store.rooms.splice(i, 1);
+  if (store.current > i) store.current -= 1;
+  if (store.current >= store.rooms.length) store.current = store.rooms.length - 1;
+  S.selectedId = null;
+  save();
+  hooks.rebuildAll();
+  return true;
+}
+
+export function renameRoom(index, name) {
+  const i = Math.min(store.rooms.length - 1, Math.max(0, Math.round(Number(index) || 0)));
+  if (!store.rooms[i]) return;
+  store.rooms[i].name = cleanRoomName(name, `Room ${i + 1}`);
+  if (i === store.current) {
+    hooks.rebuildAll();
+    return;
+  }
+  save();
+  if (typeof hooks.renderRoomMenu === 'function') hooks.renderRoomMenu();
+}
+
+export function setSpaceName(name) {
+  store.spaceName = cleanSpaceName(name);
+  save();
+  if (typeof hooks.renderRoomMenu === 'function') hooks.renderRoomMenu();
+}
+
 export const S = {
   selectedId: null,
   wallMode: 'auto',
@@ -58,7 +176,7 @@ export const S = {
 };
 const undoStack = [],
   redoStack = [],
-  snapshot = () => JSON.stringify({ rooms: store.rooms, current: store.current });
+  snapshot = () => JSON.stringify({ spaceName: store.spaceName, rooms: store.rooms, current: store.current });
 export function checkpoint() {
   undoStack.push(snapshot());
   if (undoStack.length > 80) undoStack.shift();
@@ -68,6 +186,7 @@ export function checkpoint() {
 function restore(s) {
   S.groupPick = null;
   const o = JSON.parse(s);
+  store.spaceName = o.spaceName || store.spaceName;
   store.rooms = o.rooms;
   store.current = o.current || 0;
   if (S.selectedId && !getItem(S.selectedId)) S.selectedId = null;
@@ -92,7 +211,7 @@ export function updateUndo() {
   $('#redoBtn').disabled = !redoStack.length;
 }
 export const UNDO = { label: 'Undo', fn: () => undo() };
-/* ---------- units ---------- */
+
 export const isIn = () => store.unit === 'in';
 export function fmt(m) {
   return formatLength(m, store.unit);

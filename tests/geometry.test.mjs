@@ -91,7 +91,7 @@ test('door swing sector depends on wall, hinge and swing direction', () => {
   assert.equal(doorCells(normalizeRoom({ ...base, door: { ...base.door, swing: 'out' } })), null);
   const high = doorCells(normalizeRoom({ ...base, door: { ...base.door, hinge: 'high' } }));
   assert.ok(high.every(([x]) => x <= 190 + 1e-9 && x >= 100 - 1e-9));
-  // Door at the west wall opens along +x from the hinge at y=offset.
+
   const west = doorCells(
     normalizeRoom({
       width: 400,
@@ -116,14 +116,14 @@ test('a piece in the door swing is an error', () => {
 
 test('walkway warning for unrelated pieces closer than 45 cm; close pairs have their own minimum', () => {
   let { room } = add(defaultRoom(600, 600), 'sofa', 100, 100);
-  ({ room } = add(room, 'dining_table', 100, 230)); // 40 cm edge gap → walkway warning
+  ({ room } = add(room, 'dining_table', 100, 230));
   assert.ok(roomIssues(room).issues.some((i) => i.code === 'walkway'));
   let r2 = defaultRoom(600, 600);
   let sofaId;
   ({ room: r2, id: sofaId } = add(r2, 'sofa', 100, 100));
-  ({ room: r2 } = add(r2, 'coffee', 100, 205)); // 30 cm gap: 25 minimum → ok
+  ({ room: r2 } = add(r2, 'coffee', 100, 205));
   assert.ok(!roomIssues(r2).issues.some((i) => i.code === 'walkway' || i.code === 'too_close'));
-  const r3 = normalizeRoom({ ...r2, items: r2.items.map((i, k) => (k === 1 ? { ...i, y: 195 } : i)) }); // 20 cm gap → too close
+  const r3 = normalizeRoom({ ...r2, items: r2.items.map((i, k) => (k === 1 ? { ...i, y: 195 } : i)) });
   assert.ok(roomIssues(r3).issues.some((i) => i.code === 'too_close'));
   assert.ok(sofaId);
 });
@@ -167,7 +167,7 @@ test('too tall is a warning', () => {
 
 test('findSpot moves an overlapping piece to the nearest error-free spot', () => {
   let { room, id } = add(defaultRoom(500, 500), 'sofa', 200, 100);
-  ({ room, id } = add(room, 'armchair', 210, 110)); // overlaps sofa
+  ({ room, id } = add(room, 'armchair', 210, 110));
   assert.ok(roomIssues(room).errors.some((e) => e.items.includes(id)));
   const spot = findSpot(room, id);
   assert.equal(spot.found, true);

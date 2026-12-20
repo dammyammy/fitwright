@@ -1,10 +1,8 @@
-// API route handlers: /api/config, /api/health, /api/ask and /api/spot.
-// Kept free of server setup so the HTTP server stays a thin static + dispatch layer.
-import { ask, providerConfigured, providerModel, AgentError } from './agent.js';
+import { ask, planSpace, providerConfigured, providerModel, AgentError } from './agent.js';
 import { normalizeRoom, defaultRoom, CATALOGUE, findSpot, tvSize } from './geometry.js';
 
 const MAX_BODY = 64 * 1024;
-// /api/ask carries an optional downscaled image data URL; cap it above agent.js's 6 MB image limit.
+
 const MAX_ASK_BODY = 8 * 1024 * 1024;
 
 export function json(res, status, body) {
@@ -39,7 +37,6 @@ export function localAddress(req) {
 }
 export const isLoopback = (addr) => addr === '127.0.0.1' || addr === '::1' || addr === 'localhost';
 
-// Returns true when the request was handled as an API route; false lets the caller fall through.
 export async function handleApi(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/config') {
     const env = process.env;
@@ -83,6 +80,16 @@ export async function handleApi(req, res, url) {
       model: result.model,
       usage: result.usage,
     });
+    return true;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/space') {
+    if (!isLoopback(localAddress(req))) {
+      json(res, 403, { error: 'The AI endpoint is only available on localhost in this build.' });
+      return true;
+    }
+    const body = await readBody(req);
+    const plan = await planSpace({ description: body.description });
+    json(res, 200, plan);
     return true;
   }
   if (req.method === 'POST' && url.pathname === '/api/spot') {

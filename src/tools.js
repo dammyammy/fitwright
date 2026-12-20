@@ -1,5 +1,3 @@
-// tools.js — the tool surface the model drives. Every mutation is validated and normalized here;
-// the model never edits room state directly.
 import {
   CATALOGUE,
   normalizeRoom,
@@ -8,7 +6,6 @@ import {
   roomIssues,
   findSpot,
   footprint,
-  formatCm,
   tvSize,
   FINISH_PAINTS,
   FINISH_FLOORS,
@@ -514,7 +511,6 @@ function fail(message) {
   return { ok: false, error: message };
 }
 
-// Tool styling arguments → fit item fields. Unset arguments keep the current item's value (or nothing on add).
 function styleFields(a, cur, room) {
   const out = {};
   if (a.color != null) out.color = a.color;
@@ -612,7 +608,6 @@ function rotateGroup(room, target, deg) {
   return true;
 }
 
-/** Execute one tool call against a room, returning `{ room, result }`. `room` is a new normalized room. */
 export function runTool(room, name, args = {}) {
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
   switch (name) {

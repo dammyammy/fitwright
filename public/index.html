@@ -43,8 +43,14 @@
   <div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="room" d="M7 23V9h18v14"/><path class="room" d="M7 23h3M17 23h8"/><path class="leaf" d="M17 23v-9"/><path class="arc" d="M17 14a9 9 0 0 0-7 9"/></g></svg>Fitwright<span class="tagline">Will it fit? Ask, and check.</span></div>
   <div class="menu-wrap room-switch"><button class="room-btn" id="roomBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="roomMenu"><span id="roomBtnName">My room</span></button>
     <div class="menu start" id="roomMenu" role="menu" hidden>
-      <button id="saveFileBtn" role="menuitem">Save room file…</button>
-      <button id="loadFileBtn" role="menuitem">Open room file…</button>
+      <div class="menu-label" id="spaceNameLabel">My space</div>
+      <div id="roomList" role="group" aria-label="Rooms"></div>
+      <hr>
+      <button id="addRoomBtn" role="menuitem">Add a room…</button>
+      <button id="newSpaceBtn" role="menuitem">New space…</button>
+      <hr>
+      <button id="saveFileBtn" role="menuitem">Save space file…</button>
+      <button id="loadFileBtn" role="menuitem">Open space or room file…</button>
       <input id="loadFileInput" type="file" accept=".json,application/json" hidden>
     </div>
   </div>
@@ -168,6 +174,35 @@
   <button type="button" data-tab="chat" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4.5h14v9H8l-4 3.5v-3.5H3z"/></svg>Wright</button>
 </nav>
 
+<dialog class="wizard" id="wizard" aria-labelledby="wizardTitle">
+  <div class="wizard-card">
+    <header class="wizard-head">
+      <div><div class="eyebrow" id="wizardKicker">New space</div><h2 id="wizardTitle">Plan your space</h2></div>
+      <button class="msg-close" id="wizardClose" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </header>
+    <p class="wizard-lede" id="wizardLede"></p>
+    <div class="seg sm wizard-mode" id="wizardMode" role="group" aria-label="How to start">
+      <button type="button" data-wmode="template" aria-pressed="true">Pick a template</button>
+      <button type="button" data-wmode="describe" aria-pressed="false">Describe the space</button>
+    </div>
+    <div id="wizardTemplatePane">
+      <div class="tpl-grid" id="tplGrid" role="radiogroup" aria-label="Room templates"></div>
+    </div>
+    <div id="wizardDescribePane" hidden>
+      <label class="field wide" for="wizardDesc"><span>Describe the space and its rooms</span><textarea id="wizardDesc" rows="4" maxlength="600" placeholder="A two-bedroom flat: a bright living room with a sofa and TV, a main bedroom with a double bed, and a small home office."></textarea></label>
+      <p class="muted small">Wright picks templates and room names; you can change every room afterwards.</p>
+    </div>
+    <div class="wizard-fields">
+      <label class="field wide" id="wizardSpaceNameField" for="wizardSpaceName"><span>Space name</span><input id="wizardSpaceName" maxlength="60" placeholder="My space"></label>
+      <label class="field wide" for="wizardRoomName"><span id="wizardRoomNameLabel">First room name</span><input id="wizardRoomName" maxlength="40"></label>
+    </div>
+    <p class="wizard-error" id="wizardError" hidden role="alert"></p>
+    <footer class="wizard-foot">
+      <button class="btn" id="wizardCancel" type="button">Cancel</button>
+      <button class="btn primary" id="wizardGo" type="button">Start planning</button>
+    </footer>
+  </div>
+</dialog>
 <script type="module" src="/planner3d.js"></script>
 <script type="module" src="/app.js"></script>
 </body>

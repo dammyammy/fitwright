@@ -1,14 +1,3 @@
-// Conversion between Fitwright's room format (geometry.js: cm from the back-left corner, catalogue types)
-// and the 3D planner's room format (plan-core.js: metres from the room centre, planner types).
-// Pure ES module: no DOM, no three.js, so node tests can exercise the round trip.
-//
-// Contract. The two geometry modules coexist on purpose: geometry.js is the rooms-file model the server
-// and tools.js speak (cm, back-left origin, Fitwright catalogue), while plan-core.js is the planner's
-// internal model (metres, centre origin, placement rules and fit messages). Every conversion between them
-// goes through fromFit/toFit here; nothing else should translate units or origins. geometry.js's roomIssues
-// is the verdict for /api/ask, tools.js and the messenger badge (Fitwright-format rooms only); the planner's
-// live checks panel runs plan-core.js's checkRoom on the internal room. The two must agree on rules.
-// Changing either catalogue or unit convention means updating FIT_TYPE_ROWS and the tests in bridge.test.mjs.
 import { CATALOG_SPECS, makeItem, cm, along, wallByKey, settleRoom, personSize } from '../../src/plan-core.js';
 import { normalizeRoom, CATALOGUE as FIT_CATALOGUE } from '../../src/geometry.js';
 export { FIT_CATALOGUE };
@@ -16,7 +5,6 @@ import { FLOORS, LEGACY_FLOORS, DECOR_KEYS, floorPattern } from './palettes.js';
 
 export const uid = () => 'i' + Math.random().toString(36).slice(2, 10);
 
-// One row per Fitwright catalogue type: [fit type, planner type, catalogue icon].
 export const FIT_TYPE_ROWS = [
   ['sofa', 'sofa', 'sofa'],
   ['loveseat', 'loveseat', 'loveseat'],
@@ -111,7 +99,6 @@ export const roomDefaults = (r) => {
   return r;
 };
 
-// Planner paint keys are compass sides (n/e/s/w); the fit format uses wall names (north/east/...).
 const PAINT_TO_SIDE = WALL_TO_SIDE,
   SIDE_TO_PAINT = SIDE_TO_WALL;
 const fitFinishes = (fit) => {
@@ -173,11 +160,8 @@ export function makeFitItem(fitType, x, z, rot, extra, defaultMount = 'stand') {
   return it;
 }
 
-// Planner items the fit format cannot name (a chair with a custom fit type, a table, an opaque helper).
-// They survive an AI edit by id: fromFitPreserving copies them from the room the user had.
 const isPlannerOnly = (it) => !!CATALOG_SPECS[it.type] && !fitTypeOf(it);
 
-// Fit shape (cm) → planner shape (metres). normalizeRoom already validated the fit shape.
 const shapeFromFit = (s) => {
   if (!s || typeof s !== 'object') return null;
   if (s.kind === 'cut') return { kind: 'cut', corner: s.corner || 'fr', size: s.size / 100 };
@@ -186,7 +170,7 @@ const shapeFromFit = (s) => {
   if (s.kind === 'round' || s.kind === 'oval') return { kind: 'round' };
   return null;
 };
-// Planner shape (metres) → fit shape (cm); normalizeRoom on the way out rounds and clamps it.
+
 const shapeToFit = (s) => {
   if (!s || typeof s !== 'object') return null;
   if (s.kind === 'cut') return { kind: 'cut', corner: s.corner || 'fr', size: Math.round(s.size * 100) };
@@ -201,7 +185,6 @@ const shapeToFit = (s) => {
   return null;
 };
 
-// Compass side of a planner wall from its inward normal (shaped rooms key walls k0…, not n/e/s/w).
 function sideOfWall(w) {
   if (!w) return 's';
   if (w.nz > 0.7) return 'n';
@@ -212,10 +195,9 @@ function sideOfWall(w) {
     b = Math.abs(w.nz);
   return a > b ? (w.nx > 0 ? 'w' : 'e') : w.nz > 0 ? 'n' : 's';
 }
-// A wall item's position in the planner: flat against its wall, centred on (x, y) from the fit format.
+
 function wallSpot(f, W, L) {
   const side = WALL_TO_SIDE[f.wall] || 's';
-  const wallLen = side === 'n' || side === 's' ? W : L;
   if (side === 'n') return { side, x: f.x / 100 - W / 2, z: -L / 2, rot: 0 };
   if (side === 'e') return { side, x: W / 2, z: f.y / 100 - L / 2, rot: 90 };
   if (side === 's') return { side, x: f.x / 100 - W / 2, z: L / 2, rot: 180 };
@@ -274,10 +256,10 @@ export function fromFit(fit) {
       if (f.elev != null && (cat.elev || f.type === 'tv'))
         it.elev = Math.min(Math.max(0, H - it.h), f.elev / 100);
     }
-    it.id = f.id;
+    it.id = f.id || uid();
     it.fitType = f.type;
     if (f.name) it.name = f.name;
-    // Styling the planner inspector offers, carried in the fit item when present.
+
     if (f.curtain === 'open' || f.curtain === 'closed') {
       it.curtain = f.curtain;
       if (f.curtain_color) it.curtainColor = f.curtain_color;
@@ -317,7 +299,7 @@ export function fromFit(fit) {
     }
     decItems.push(it);
   }
-  // The main room door comes from fit.door; extra doors are items in the list above.
+
   {
     const door = fit.door || { wall: 'south', offset: 40, width: 85, swing: 'in', hinge: 'low' };
     const side = WALL_TO_SIDE[door.wall] || 's',
@@ -366,18 +348,13 @@ export function fromFit(fit) {
   return r;
 }
 
-/**
- * Run the AI's room change without losing what the planner can do and chat cannot.
- * `current` is the planner room before the edit: its name, shape and any planner-only pieces
- * (or pieces the AI did not name) are kept; fit-provided finishes, doors and items win.
- */
 export function fromFitPreserving(fit, current) {
   const next = fromFit(fit);
   if (!current || typeof current !== 'object') return next;
   next.name = current.name || next.name;
   if (!fit.shape && current.shape) next.shape = structuredClone(current.shape);
   const aiIds = new Set(next.items.map((i) => i.id));
-  // Keep the planner's main door identity on the derived main door.
+
   const prevMain = (current.items || []).find((i) => i.type === 'door' && i.fitDoor);
   const nextMain = next.items.find((i) => i.type === 'door' && i.fitDoor);
   if (prevMain && nextMain) {
@@ -386,12 +363,11 @@ export function fromFitPreserving(fit, current) {
     if (prevMain.locked) nextMain.locked = true;
     aiIds.add(prevMain.id);
   }
-  // fit.door is the main door; fit.items only lists extras, so an AI that removed an extra door must not
-  // get it back from the planner's previous room.
+
   const fitDoorIds = new Set((fit.items || []).filter((f) => f.type === 'door').map((f) => f.id));
   for (const it of current.items || []) {
     if (aiIds.has(it.id)) {
-      // A piece both rooms have keeps planner-only styling the fit item did not mention.
+
       const n = next.items.find((i) => i.id === it.id),
         f = (fit.items || []).find((i) => i.id === it.id);
       if (n && f && !it.opaque && !isPlannerOnly(it)) preserveStyle(n, it, f);
@@ -405,8 +381,6 @@ export function fromFitPreserving(fit, current) {
   return next;
 }
 
-// Planner styling the fit format has no field for (or that an AI turn did not touch) survives an edit.
-// Each entry: [planner key, fit key it maps to (null if unexpressible), planner value considered default].
 const STYLE_KEEP = [
   ['color', 'color', null],
   ['curtain', 'curtain', undefined],
@@ -438,7 +412,7 @@ export function toFit(r) {
     L = r.l,
     H = r.h;
   const items = [];
-  // One door is the room's main door (the fit `door` field); the rest go in `items`.
+
   const mainDoor =
     r.items.find((i) => !i.opaque && i.type === 'door' && i.fitDoor) ||
     r.items.find((i) => !i.opaque && i.type === 'door') ||
@@ -524,7 +498,7 @@ export function toFit(r) {
     }
     items.push(out);
   }
-  // The main room door is the fit room's door field; extra door items are emitted in `items`.
+
   let door = { wall: 'south', offset: 40, width: 85, swing: 'in', hinge: 'low' };
   const doorItem = mainDoor;
   if (doorItem) {

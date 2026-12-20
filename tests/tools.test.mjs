@@ -226,7 +226,6 @@ test('styling fields on add_item and move_item are stored, type-gated and expose
   assert.equal(out.result.added.bed_size, undefined, 'bed_size is not a sofa field');
   let room = out.room;
 
-  // Invalid values are dropped rather than stored.
   out = runTool(room, 'add_item', {
     type: 'window',
     wall: 'north',
@@ -244,13 +243,11 @@ test('styling fields on add_item and move_item are stored, type-gated and expose
   assert.equal(out.result.moved.curtain_color, '#d9c7a7');
   room = out.room;
 
-  // Restyling with move_item keeps fields that were not passed.
   out = runTool(room, 'move_item', { id: out.result.moved.id, color: '#222222' });
   assert.equal(out.result.moved.curtain, 'closed');
   assert.equal(out.result.moved.color, '#222222');
   room = out.room;
 
-  // A wall-mounted TV does not need a TV stand.
   out = runTool(room, 'add_item', { type: 'tv', x: 300, y: 300, screen_inches: 65, mount: 'wall' });
   assert.equal(out.result.added.mount, 'wall');
   assert.equal(
@@ -263,7 +260,6 @@ test('styling fields on add_item and move_item are stored, type-gated and expose
   assert.ok(out.result.issues.some((i) => i.code === 'tv_off_stand'));
   room = out.room;
 
-  // Sectional chaise/recline, clamped to their ranges.
   out = runTool(room, 'add_item', {
     type: 'sectional',
     x: 200,
@@ -279,7 +275,6 @@ test('styling fields on add_item and move_item are stored, type-gated and expose
   assert.equal(out.result.added.wall_gap, 0);
   room = out.room;
 
-  // Tree, person, bed and rug styling.
   out = runTool(room, 'add_item', {
     type: 'christmas_tree',
     x: 80,
@@ -335,13 +330,12 @@ test('a wall-mounted TV with a wall snaps onto that wall and stays out of stand 
   assert.equal(tv.wall, 'north');
   assert.equal(tv.y, 0);
   assert.equal(tv.rotation, 0);
-  assert.equal(tv.elev, 69.5); // 110 cm screen centre minus half the 81 cm height
+  assert.equal(tv.elev, 69.5);
   assert.equal(
     out.result.issues.some((i) => i.level === 'error'),
     false,
   );
 
-  // Restyling onto a stand returns it to free positioning and it needs a stand again.
   out = runTool(out.room, 'move_item', { id: tv.id, mount: 'stand' });
   assert.equal(out.result.moved.mount, 'stand');
   assert.ok(out.result.issues.some((i) => i.code === 'tv_off_stand'));

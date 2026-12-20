@@ -1,5 +1,3 @@
-// Shared three.js material, mesh and canvas-texture helpers for the planner. Everything here is created once and
-// reused across furniture builders; canvas textures marked shared are never disposed with an item.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp } from '../../src/plan-core.js';
@@ -23,20 +21,17 @@ export function hashStr(s) {
   return h >>> 0;
 }
 
-/* ---------- geometry helpers ---------- */
-// Colours are authored in sRGB (what the swatches show). three's colour management converts them to linear light
-// when a Color is created, and the renderer converts back to sRGB on output, so no manual conversion is needed.
 export const lin = (c) => (c && c.isColor ? c.clone() : new T.Color(c));
-export const ENV_I = 0.3; // how much the soft room-environment light (indirect light and reflections) contributes (scene.environmentIntensity)
+export const ENV_I = 0.3;
 export const WOOD = { roughness: 0.5 },
   FABRIC = { roughness: 0.95, sheen: 1, sheenRoughness: 0.6 },
   PAINTED = { roughness: 0.6 },
-  METAL = { metalness: 0.6, roughness: 0.3 }; // maps added once the textures exist
+  METAL = { metalness: 0.6, roughness: 0.3 };
 export const mat = (c, o) => {
   o = Object.assign({ roughness: 0.78, metalness: 0 }, o || {});
   if (o.emissive) o.emissive = lin(o.emissive);
   o.color = lin(c);
-  if (o.sheen && !o.sheenColor) o.sheenColor = lin(c).lerp(new T.Color(1, 1, 1), 0.35); // fabric catches light at grazing angles
+  if (o.sheen && !o.sheenColor) o.sheenColor = lin(c).lerp(new T.Color(1, 1, 1), 0.35);
   return new (o.sheen || o.clearcoat ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(o);
 };
 export const shade = (hex, l) => {
@@ -45,7 +40,7 @@ export const shade = (hex, l) => {
   c.getHSL(h, T.SRGBColorSpace);
   c.setHSL(h.h, h.s, clamp(h.l + l, 0, 1), T.SRGBColorSpace);
   return c;
-}; // lighten/darken as the eye sees it
+};
 export function B(g, w, h, d, m, x, y, z, sh) {
   const me = new T.Mesh(new T.BoxGeometry(Math.max(w, 0.001), Math.max(h, 0.001), Math.max(d, 0.001)), m);
   me.position.set(x || 0, (y || 0) + h / 2, z || 0);
@@ -71,11 +66,11 @@ export const noBounds = (m) => {
   m.userData.noBounds = true;
   m.userData.photoHide = true;
   return m;
-}; // left out of the selection box and photos
+};
 export const noPick = (m) => {
   m.raycast = () => {};
   return noBounds(m);
-}; // and can't be clicked
+};
 export function C(g, rt, rb, h, m, x, y, z, seg, open) {
   const me = new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg || 20, 1, !!open), m);
   me.position.set(x || 0, (y || 0) + h / 2, z || 0);
@@ -104,7 +99,7 @@ export const BOOKS = [
   m.userData.shared = true;
   return m;
 });
-// Shared canvas textures (never disposed with an item): a rug's border and pile, and soft fades used beyond openings.
+
 export function sharedTex(w, h, draw, srgb) {
   const cv = document.createElement('canvas');
   cv.width = w;
@@ -135,7 +130,7 @@ export const RUG_TEX = sharedTex(
   },
   true,
 );
-// Fine fabric weave and wood grain, near-white so they only modulate the chosen colour.
+
 export const WEAVE_TEX = sharedTex(
   256,
   256,

@@ -1,6 +1,3 @@
-// geometry.js — deterministic room-fit rules for Fitwright. Pure ES module: no DOM, no dependencies.
-// Units are centimetres. Origin is the back-left corner: x grows left→right, y grows back→front.
-
 export const CATALOGUE = {
   sofa: { label: 'sofa', w: 200, d: 90, h: 85, color: '#5b7d9c' },
   loveseat: { label: 'loveseat', w: 150, d: 90, h: 85, color: '#6a8dab' },
@@ -24,9 +21,7 @@ export const CATALOGUE = {
   floor_lamp: { label: 'lamp', w: 35, d: 35, h: 160, color: '#cbb580' },
   ottoman: { label: 'ottoman', w: 70, d: 60, h: 42, color: '#ab875f' },
   crib: { label: 'crib', w: 125, d: 65, h: 95, color: '#c4ab8c' },
-  // Everything the 3D planner knows and chat didn't, yet. elev = fixed height off the floor (cm);
-  // wall = lives on a wall, so chat items carry a wall name instead of a free position;
-  // person = left out of every fit check; solid: false = walkable floor covering like the rug.
+
   recliner: { label: 'recliner', w: 160, d: 95, h: 100, color: '#6b4a33' },
   nightstand: { label: 'nightstand', w: 45, d: 40, h: 55, color: '#f0eeea' },
   end_table: { label: 'end table', w: 60, d: 60, h: 60, color: '#b89a76' },
@@ -137,7 +132,6 @@ const CORNER_ALIAS = { 'back-left': 'bl', 'back-right': 'br', 'front-right': 'fr
 const SEATS = new Set(['sofa', 'loveseat', 'armchair', 'sectional', 'recliner']);
 const WALLS = new Set(['north', 'south', 'west', 'east']);
 
-// Allowed close gaps (cm) for pairs that naturally sit near each other. Everything else needs 45 cm to walk.
 const CLOSE_OK = {
   'dining_chair|dining_table': 15,
   'chair|desk': 15,
@@ -156,7 +150,6 @@ const CLOSE_OK = {
 };
 const WALKWAY = 45;
 
-/** Group members of a non-wall item: everything sharing its group id. */
 export function groupMembers(room, it) {
   if (!it || isWallItem(it) || !it.group) return it ? [it] : [];
   return room.items.filter((o) => !isWallItem(o) && o.group === it.group);
@@ -206,8 +199,9 @@ function num(v, fallback) {
 
 function cleanName(v) {
   if (typeof v !== 'string') return '';
-  const s = v
-    .replace(/[\u0000-\u001f]/g, ' ')
+  const s = [...v]
+    .map((ch) => (ch.codePointAt(0) <= 31 ? ' ' : ch))
+    .join('')
     .trim()
     .slice(0, 60);
   return s;
@@ -238,7 +232,6 @@ export function normalizeRoom(raw) {
   return buildRoom(raw && typeof raw === 'object' ? raw : {});
 }
 
-/** A door's wall/offset/width/swing/hinge record, clamped to the room. */
 function normalizeDoor(d, width, depth) {
   const wall = WALLS.has(d.wall) ? d.wall : 'south';
   const wallLen = wall === 'north' || wall === 'south' ? width : depth;
@@ -314,11 +307,11 @@ function buildRoom(src) {
     try {
       items.push(normalizeItem({ ...raw, id }, { width, depth, height }));
     } catch {
-      /* skip invalid item */
+
     }
   }
   while (seen.has(`i${nextId}`)) nextId++;
-  // Derive the door list from the door items when the caller did not pass a non-empty list.
+
   if (!doors.length) {
     for (const it of items.filter((i) => i.type === 'door')) {
       const wall = it.wall || 'north';
@@ -341,11 +334,6 @@ function buildRoom(src) {
   return { width, depth, height, door, doors, ...finishes, shape, items, nextId };
 }
 
-/**
- * Room shape: `{ kind: 'cut', corner, size }` (a corner cut off at 45°), `{ kind: 'l', corner, notchWidth, notchDepth }`
- * (a rectangle taken out of one corner) or `{ kind: 'round' }`. Sizes in cm. Anything else is a plain
- * rectangle, which normalizeRoom records as `shape: null`.
- */
 export function normalizeShape(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const kind = SHAPE_KINDS.has(raw.kind) ? raw.kind : null;
@@ -368,7 +356,6 @@ export function normalizeShape(raw) {
   return { kind: 'round' };
 }
 
-/** Polygon outline of the room, in cm from the back-left corner, clockwise. Rectangles get 4 points. */
 export function roomOutline(room) {
   const W = room.width / 2,
     L = room.depth / 2,
@@ -453,7 +440,7 @@ export function roomOutline(room) {
       };
     return p[s.corner] || p.fr;
   }
-  // Round: straight sections of about 90 cm, same idea as the planner.
+
   const per = Math.PI * (3 * (W + L) - Math.sqrt((3 * W + L) * (W + 3 * L)));
   const n = Math.min(40, Math.max(12, Math.round(per / 90 / 2) * 2));
   const out = [];
@@ -563,14 +550,14 @@ export function normalizeItem(raw, room) {
     if (raw.swing === 'out') it.swing = 'out';
     if (raw.hinge === 'high') it.hinge = 'high';
   }
-  // Styling the planner inspector offers. Optional; kept only when the value is one the planner understands.
+
   if (isHex(raw.color)) it.color = raw.color.toLowerCase();
   if (raw.type === 'window' || raw.type === 'door') {
     if (raw.curtain === 'open' || raw.curtain === 'closed') it.curtain = raw.curtain;
     if (isHex(raw.curtain_color)) it.curtain_color = raw.curtain_color.toLowerCase();
   }
   if (raw.type === 'tv' && (raw.mount === 'stand' || raw.mount === 'wall')) it.mount = raw.mount;
-  // A wall-mounted TV hangs on the named wall like a window: keep it flat on that wall at the requested height.
+
   if (raw.type === 'tv' && it.mount === 'wall') {
     const ceil = Number.isFinite(room.height) ? room.height : 400;
     it.elev = r1(Math.min(Math.max(0, ceil - it.h), Math.max(0, num(raw.elev, 110 - it.h / 2))));
@@ -653,7 +640,7 @@ function gapBetween(a, b) {
 }
 
 const sectorCache = new Map();
-/** Door swing records for every door item in the room (the room door is separate). */
+
 function doorItemRecords(room) {
   const out = [];
   for (const it of room.items) {
@@ -690,7 +677,6 @@ function doorItemRecords(room) {
   return out;
 }
 
-/** Grid points (5 cm) inside the door's interior swing sector, or null when the door opens outward. */
 export function doorCells(room, door = room.door) {
   const d = door;
   if (!d || d.swing === 'out') return null;
@@ -741,7 +727,6 @@ export function doorCells(room, door = room.door) {
   return cells;
 }
 
-/** Every error and warning for the room as it stands. */
 export function roomIssues(room) {
   const issues = [];
   const items = room.items;
@@ -781,7 +766,6 @@ export function roomIssues(room) {
       issues.push(err('door_swing', [it.id], `The ${itemLabel(it)} blocks the door swing`));
   }
 
-  // Wall pieces: nothing may hang where a door, window or opening already is on the same wall.
   const wallItems = items.filter(isWallItem);
   for (let a = 0; a < wallItems.length; a++) {
     for (let b = a + 1; b < wallItems.length; b++) {
@@ -834,7 +818,6 @@ export function roomIssues(room) {
     }
   }
 
-  // A wall opening needs 60 cm of clear floor on its room side so you can walk through.
   for (const o of items.filter((i) => i.type === 'opening')) {
     const fp = fps.get(o.id),
       zone = { x0: fp.x0, x1: fp.x1, y0: fp.y0, y1: fp.y1 };
@@ -926,11 +909,6 @@ export function roomIssues(room) {
   };
 }
 
-/**
- * O(1) test for "does any 5 cm door-swing cell fall strictly inside this footprint?".
- * Builds a prefix sum over the door's cell grid once, so a candidate checks one rectangle
- * instead of scanning every cell (228 cells for an 85 cm door).
- */
 function doorIndex(room, door = room.door) {
   const d = door;
   const cells = doorCells(room, d);
@@ -1021,12 +999,6 @@ function doorIndex(room, door = room.door) {
   };
 }
 
-/**
- * Nearest spot (5 cm grid, four rotations) where the item causes no errors.
- * Returns `{ found, item, moved }`; `item` is the placement, unchanged when no spot exists.
- * Same grid order, scoring and tie-breaking as the original scan: footprints, pair lookups
- * and the door-swing test are precomputed per call instead of per candidate.
- */
 export function findSpot(room, id, { step = 5 } = {}) {
   const target = room.items.find((i) => i.id === id);
   if (!target) throw new Error(`There is no item with id "${id}".`);

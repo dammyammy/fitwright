@@ -1,5 +1,4 @@
-// Item actions (add, change type, rotate, duplicate, remove), inspector and room-panel controls, keyboard shortcuts and menus.
-import { T, shade } from './mesh-util.js';
+import { shade } from './mesh-util.js';
 import {
   clamp,
   isWall,
@@ -17,15 +16,15 @@ import {
   turnTogether,
   findFloorSpot,
   findWallSpot,
-  clampToRoom,
+  fp,
   sentenceLabel as lbl,
 } from '../../src/plan-core.js';
-import { FIT_TO_DEC, uid, makeFitItem, mk, fromFit } from './bridge.js';
-import { normalizeRoom } from '../../src/geometry.js';
+import { FIT_TO_DEC, uid, makeFitItem, mk } from './bridge.js';
+import { normalizeSpace, isFitRoom } from '../../src/space.js';
 import { floorPattern } from './palettes.js';
-import { CATALOG, TV_SIZES } from './builders.js';
+import { CATALOG } from './builders.js';
 import { FIT_CATALOGUE } from './bridge.js';
-import { $, esc } from './dom.js';
+import { $ } from './dom.js';
 import {
   room,
   S,
@@ -40,10 +39,13 @@ import {
   fmt,
   toUnit,
   fromUnit,
-  toFit,
+  switchRoom,
+  removeRoom,
+  setSpace,
+  spaceToFile,
+  setSpaceName,
   UNDO,
 } from './state.js';
-import { wallName } from './room-geo.js';
 import {
   members,
   isLocked,
@@ -57,7 +59,7 @@ import {
   computeDims,
   refreshSelColor,
 } from './selection.js';
-import { buildRoom, buildWalls, invalidate, resize } from './stage.js';
+import { buildRoom, buildWalls, resize } from './stage.js';
 import { placeMesh, syncItems, clampItem } from './items.js';
 import {
   renderTabs,
@@ -81,8 +83,8 @@ import {
 } from './ui.js';
 import { goView, showHint } from './views.js';
 import { wrightSaved, openMessenger, closeMessenger } from './wright.js';
+import { openWizard } from './wizard.js';
 
-/* ---------- actions ---------- */
 export function afterItemChange() {
   syncItems();
   computeDims();
@@ -161,17 +163,14 @@ export function addItem(fitType, extra) {
     UNDO,
   );
 }
-// A free spot for a new piece: the clear floor nearest the middle of the room, so it never lands inside other furniture,
-// keeping door swings and openings clear (findFloorSpot in plan-core.js). If the floor is full, it goes where it overlaps
-// least. A door, window or wall piece gets a free stretch of wall instead (findWallSpot).
+
 function freeSpot(it) {
   return findFloorSpot(room(), it);
 }
 function wallSpot(it) {
   findWallSpot(room(), it);
 }
-// Swap a piece for another of the same group (an ottoman for a coffee table, a door for a window). It keeps its place
-// and turn, and takes the new piece's usual size and finish; settings that only made sense for the old piece go.
+
 function changeType(it, fitType) {
   if (isLocked(it)) {
     lockedHint(it);
@@ -367,6 +366,10 @@ $('#roomPanel').addEventListener('change', (e) => {
     save();
     return;
   }
+  if (t.id === 'space-name') {
+    setSpaceName(t.value);
+    return;
+  }
   if (t.id === 'paintSel') {
     S.paintTarget = t.value;
     renderRoomPanel();
@@ -454,7 +457,7 @@ $('#catalog').addEventListener('click', (e) => {
     S.catCollapsed.has(g) ? S.catCollapsed.delete(g) : S.catCollapsed.add(g);
     try {
       localStorage.setItem(CAT_COLLAPSED_KEY, JSON.stringify([...S.catCollapsed]));
-    } catch (e) {}
+    } catch {}
     filterCatalog();
     return;
   }
@@ -791,8 +794,6 @@ $('#inspector').addEventListener('change', (e) => {
   if (it.type === 'rug' && (k === 'w' || k === 'd')) delete it.roomRug;
   it[k] = Math.min(fromUnit(v), k === 'elev' ? room().h : Math.max(room().w, room().l, room().h));
   clampItem(it);
-  // Every piece placed from the same list item is that one product, so it takes the same size.
-  // A piece in another room keeps its place; only pieces in this room are kept inside its walls here.
 
   afterItemChange();
   t.value = toUnit(it[k] || 0);
@@ -831,8 +832,6 @@ $('#snapBtn').addEventListener('click', () => {
   toast(S.snapOn ? 'Snapping on' : 'Snapping off. Pieces move freely');
 });
 
-/* Preview mode: fill the window with the room. Only a class on <body> and inert siblings change, so closing preview
-   restores the header, panels, selection and camera exactly as they were. */
 export function setPreview(on) {
   const active = !!on,
     btn = $('#previewBtn');
@@ -926,20 +925,19 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-/* ---------- room file save / load ---------- */
 $('#saveFileBtn').addEventListener('click', () => {
   closeMenus();
-  const fit = toFit();
-  const blob = new Blob([JSON.stringify(fit, null, 2)], { type: 'application/json' });
+  const space = spaceToFile();
+  const blob = new Blob([JSON.stringify(space, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'fitwright-room.json';
+  a.download = 'fitwright-space.json';
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   wrightSaved();
-  toast('Saved the room to a file');
+  toast('Saved the space to a file');
 });
 $('#loadFileBtn').addEventListener('click', () => {
   closeMenus();
@@ -951,20 +949,55 @@ $('#loadFileInput').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const raw = JSON.parse(await file.text());
-    if (!raw || typeof raw !== 'object') throw new Error('That file is not a room');
+    if (!raw || typeof raw !== 'object') throw new Error('That file is not a space or room');
+    const space = isFitRoom(raw)
+      ? normalizeSpace({
+          name: file.name.replace(/\.json$/i, '') || 'My space',
+          current: 0,
+          rooms: [{ name: 'My room', fit: raw }],
+        })
+      : normalizeSpace(raw);
     checkpoint();
     S.selectedId = null;
-    store.rooms = [fromFit(normalizeRoom(raw))];
-    store.current = 0;
+    setSpace(space);
     hooks.rebuildAll();
     save();
-    toast('Opened the room file', UNDO);
+    toast(`Opened ${store.spaceName} (${store.rooms.length} room${store.rooms.length === 1 ? '' : 's'})`, UNDO);
   } catch (err) {
     toast(`Could not open that file: ${err.message}`);
   }
 });
+$('#roomMenu').addEventListener('click', (e) => {
+  const remove = e.target.closest('[data-room-remove]');
+  if (remove) {
+    e.stopPropagation();
+    const i = Number(remove.dataset.roomRemove);
+    const name = store.rooms[i] ? store.rooms[i].name : 'room';
+    if (removeRoom(i)) {
+      goView(S.view, 0);
+      closeMenus();
+      toast(`Removed ${name}`, UNDO);
+    }
+    return;
+  }
+  const item = e.target.closest('[data-room-index]');
+  if (item) {
+    const i = Number(item.dataset.roomIndex);
+    if (switchRoom(i)) goView(S.view, 0);
+    closeMenus();
+    return;
+  }
+  if (e.target.closest('#addRoomBtn')) {
+    closeMenus();
+    openWizard('add');
+    return;
+  }
+  if (e.target.closest('#newSpaceBtn')) {
+    closeMenus();
+    openWizard('new');
+  }
+});
 
-// Drop-down menus: the walls and room menus. One open at a time; a click outside, Escape or choosing an item closes it.
 const MENUS = [
   ['#wallsBtn', '#wallsMenu'],
   ['#roomBtn', '#roomMenu'],

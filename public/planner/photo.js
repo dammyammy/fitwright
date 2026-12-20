@@ -1,17 +1,13 @@
-// Photo mode: path-traced renders of the current view (three-gpu-pathtracer, loaded on first use).
 import { mat } from './mesh-util.js';
 import { insideRoom } from '../../src/plan-core.js';
 import { $ } from './dom.js';
-import { room, S, hooks } from './state.js';
+import { room, S } from './state.js';
 import { grownOutline, outlineSlab } from './room-geo.js';
 import { select } from './selection.js';
 import { scene, renderer, canvas, activeCam, shellGroup, invalidate } from './stage.js';
 import { busyStart, busyEnd } from './busy.js';
 import { toast } from './ui.js';
 
-/* ---------- photo mode ----------
-   Renders the current view with a path tracer (three-gpu-pathtracer, loaded on first use): real bounced light, soft
-   shadows and reflections. It refines with every pass; moving the camera restarts it, and editing the room ends it. */
 export function onSceneChange() {
   if (S.photo && !S.photo.starting) exitPhoto();
 }
@@ -76,7 +72,7 @@ export async function enterPhoto() {
     pt.minSamples = 1;
     pt.renderDelay = 0;
     pt.fadeDuration = 300;
-    // Photo mode traces whatever the view shows: the perspective camera, or the flat plan camera from the floor plan.
+
     pt.setScene(scene, activeCam());
     Object.assign(S.photo, { pt, starting: false });
     busyEnd('photo');
@@ -158,8 +154,6 @@ $('#photoSave').addEventListener('click', () => {
   if (S.photo) S.photo.save = true;
 });
 
-/* Render a photo on request (from chat): enter photo mode, wait for the target samples, then save the PNG.
-   Resolves { ok: true, samples } or { ok: false, error } — never throws. */
 export async function renderPhoto({ samples = 64, timeoutMs = 120000 } = {}) {
   try {
     if (S.photo) exitPhoto();

@@ -206,7 +206,7 @@ test('object-shaped tool arguments and a failed summary call still work', async 
 });
 
 test('the model cannot corrupt the room through tool output', async () => {
-  // add_item with an unknown catalogue type is refused
+
   const { fetchImpl } = scripted([
     reply({
       content: null,

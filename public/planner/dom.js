@@ -1,4 +1,3 @@
-// Small DOM helpers shared by the planner modules.
 export const $ = (s) => document.querySelector(s);
 export const esc = (s) =>
   String(s).replace(

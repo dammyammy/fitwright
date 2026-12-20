@@ -2,11 +2,11 @@
 
 **Will it fit? Ask, and check.**
 
-Fitwright is a chat-driven floor-plan fit checker. You describe your room and what you want in it in plain words; a Nexus-routed model places the furniture through tool calls, and a deterministic geometry engine returns every verdict — overlaps, out-of-room pieces, door swings, walkways, TV viewing distance and ceiling height. The model proposes; the rules decide.
+Fitwright is a chat-driven floor-plan fit checker. You plan a space made of rooms — starting from a template or a description — then describe what you want in the active room in plain words; a Nexus-routed model places the furniture through tool calls, and a deterministic geometry engine returns every verdict — overlaps, out-of-room pieces, door swings, walkways, TV viewing distance and ceiling height. The model proposes; the rules decide.
 
 Built for the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026).
 
-![Fitwright planner: a 420 × 360 cm living room in 3D with a sofa, rug, coffee table, TV on a stand and a plant, geometry verdict, and the Wright chat with its tool trace](screenshot.png)
+![Fitwright planner: a 420 × 360 cm living room in 3D with a sofa, rug, coffee table, TV on a stand and a plant, geometry verdict, and the Wright chat with its tool trace](media/screenshot.png)
 
 ## Why it is different
 
@@ -16,11 +16,12 @@ Built for the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026).
 - **Per-piece styling through chat.** Furniture, rug and clothing colours, window and door curtains, TV stand vs wall mount, sectional chaise and recline, Christmas tree lights and decorations, person pose/skin/walk, bed size and room-sized rugs are part of the shared item format. Chat can set them on `add_item` and change them on `move_item`, and styling the AI did not mention survives an AI edit instead of resetting.
 - **Per-step undo and photo on request.** Each mutating chat tool call is its own planner checkpoint, so Undo steps back through an AI turn one change at a time. Asking for a photo makes the browser render the current view with the path tracer and save a PNG; it needs WebGL 2 with float textures.
 - **Two geometry engines, kept in sync.** The 3D planner (`src/plan-core.js`) computes detailed clearance, paint, floor and shape rules in the browser; Fitwright's `src/geometry.js` computes the chat/tool verdicts, and the browser converts between the two room formats. The verdict panel shows the shared `src/geometry.js` result; the 3D planner shows its own check panel.
-- **3D room, real furniture.** The planner is a full three.js room — drag, rotate, resize, wall paint, floors, room shapes, path-traced photo mode, and a preview mode that expands the room to fill the window and brings the side panels back unchanged on exit (button or Esc) — with 51 catalogue types grouped into Seating, Tables, Storage, Kitchen, Bedroom, TV & sound, Decor, Doors & windows and People. Save the room to a JSON file and open it again later; chat changes keep the planner's paint, trim, decor and planner-only pieces.
-- **Wright, in the messenger.** Wright is the room-planning companion you talk to in the messenger, speaking in the first person and placing pieces through the tools; the orb beside the hint line shows what the planner is doing by glow and motion alone — a breathing halo when ready, corner brackets when a piece is picked, a traced room outline while the model or the renderer works, crossing rings on a view change, a gold “?” while the geometry engine has something to fix, and a check when the room saves. Clicking the orb opens the messenger (with the checks list when something needs fixing). Drawn in the same paper-and-terracotta tokens as the rest of the UI, with a dark-mode palette; a six-state persona sheet lives at `screenshots/15-wright-persona-fitwright.png`.
+- **Spaces with multiple rooms.** A space holds up to 12 rooms. A first-run wizard starts it from one of six room templates (living room, bedroom, dining room, home office, kitchen, empty) or from a plain-language description (`POST /api/space` picks templates and room names; the browser builds the rooms from local templates). The room menu switches, adds and removes rooms, and names both the space and each room. Wright always edits the active room. Save the space to a JSON file and open it again later; legacy single-room files open as a one-room space.
+- **3D room, real furniture.** The planner is a full three.js room — drag, rotate, resize, wall paint, floors, room shapes, path-traced photo mode, and a preview mode that expands the room to fill the window and brings the side panels back unchanged on exit (button or Esc) — with 51 catalogue types grouped into Seating, Tables, Storage, Kitchen, Bedroom, TV & sound, Decor, Doors & windows and People. Chat changes keep the planner's paint, trim, decor and planner-only pieces.
+- **Wright, in the messenger.** Wright is the room-planning companion you talk to in the messenger, speaking in the first person and placing pieces through the tools; the orb beside the hint line shows what the planner is doing by glow and motion alone — a breathing halo when ready, corner brackets when a piece is picked, a traced room outline while the model or the renderer works, crossing rings on a view change, a gold “?” while the geometry engine has something to fix, and a check when the room saves. Clicking the orb opens the messenger (with the checks list when something needs fixing). Drawn in the same paper-and-terracotta tokens as the rest of the UI, with a dark-mode palette; a six-state persona sheet lives at `media/screenshots/15-wright-persona-fitwright.png`.
 - **The model router is swappable.** Chat calls go to Nexus (`model: auto`), which routes to the right model per request. Nothing in the geometry or UI depends on which model served the turn.
 - **Attach a photo, plan or screenshot.** Drop an image into the messenger and ask Wright to recreate the room; the browser downscales it (1568 px longest side, JPEG) before sending it as context, and Wright says which sizes are estimates. Images are not persisted and history stays text-only.
-- **No build step, no framework, no npm dependencies.** Node 20+ server, vanilla ES modules, and three.js loaded from jsDelivr through an exact-version import map.
+- **No build step, no framework, no runtime npm dependencies.** Node 20+ server, vanilla ES modules, and three.js loaded from jsDelivr through an exact-version import map.
 
 ## Run it
 
@@ -33,14 +34,15 @@ node src/server.mjs
 
 `NEXUS_BASE_URL` is the OpenAI-compatible base URL (ending in `/v1`); `NEXUS_MODEL` defaults to `auto`. If `NEXUS_BASE_URL` is unset and `CLIPROXY_URL` is set, the server uses `$CLIPROXY_URL/v1` with model `nexus-auto` and `CLIPROXY_API_KEY` — that is how this build was developed and tested against Nexus Auto.
 
-Without a provider configured the planner still works fully (drag, rotate, fit checks); only the messenger reports that Nexus is not configured.
+Without a provider configured the planner and template wizard still work fully (drag, rotate, fit checks, templates); only the messenger and the wizard's describe path report that Nexus is not configured.
 
 ```sh
-npm run check   # node --check over every JS file, then the test suite
-node --test tests/*.test.mjs   # 72 tests: geometry, tools, bridge, agent loop, routes, chat helpers
+npm run lint    # ESLint over JS/MJS, CSS and HTML; comments are errors
+npm run check   # lint, node --check over every JS file, then the test suite
+node --test tests/*.test.mjs   # 87 tests: geometry, tools, bridge, agent loop, routes, chat helpers, space/templates, repo invariants
 ```
 
-The chat endpoint (`POST /api/ask`) only accepts loopback clients in this build. It takes
+The chat endpoint (`POST /api/ask`) and the space planner (`POST /api/space`, `{ description }`) only accept loopback clients in this build. `/api/ask` takes
 `{ room, message, history }` plus an optional `image` — a photo, plan or screenshot attached in the
 messenger. Images are downscaled in the browser to a 1568 px longest side (JPEG, stepping quality down
 to fit), accepted as PNG, JPEG, WebP or GIF, capped at 25 MB before downscale and a 6 MB / 8 MB body
@@ -83,16 +85,18 @@ Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wa
 
 - `src/geometry.js` — catalogue, normalization, footprints, door sector, fit checks, spot finder. Pure ES module, no DOM.
 - `src/tools.js` — tool schemas and `runTool()`; the only way room state changes on the server.
-- `src/agent.js` — tool-calling loop, prompt, turn budget, summary fallback.
-- `src/server.mjs` — dependency-free HTTP server: static UI, `/api/config`, `/api/ask`, `/api/spot`, `/api/health`.
+- `src/agent.js` — tool-calling loop, prompt, turn budget, summary fallback, `planSpace()` for the wizard's describe path.
+- `src/templates.js` — six room templates shared by the wizard and the space prompt.
+- `src/space.js` — space model: normalization, plan validation, template instantiation, legacy-room detection.
+- `src/server.mjs` — dependency-free HTTP server: static UI, `/api/config`, `/api/ask`, `/api/space`, `/api/spot`, `/api/health`.
 - `src/routes.js` — API route handlers and JSON/body helpers used by `src/server.mjs`.
 - `public/index.html`, `public/app.js`, `public/styles.css` — planner shell: Fitwright header, messenger/verdict panels, three.js stage DOM.
 - `public/planner3d.js` — planner entry: wires the modules below, installs the shell UI and boots the page.
-- `public/planner/` — planner modules: `palettes` (finishes), `bridge` (Fitwright ↔ planner room conversion), `dom`, `mesh-util`, `room-geo`, `state`, `builders` (furniture), `stage` (three.js scene), `items`, `selection`, `views`, `busy`, `interact` (pointer + render loop), `ui`, `actions`, `photo` (path-traced renders), `wright` (orb and messenger open/close).
+- `public/planner/` — planner modules: `palettes` (finishes), `bridge` (Fitwright ↔ planner room conversion), `dom`, `mesh-util`, `room-geo`, `state` (space state and persistence), `builders` (furniture), `stage` (three.js scene), `items`, `selection`, `views`, `busy`, `interact` (pointer + render loop), `ui`, `actions`, `photo` (path-traced renders), `wright` (orb and messenger open/close), `wizard` (first-run and new-space wizard).
 - `src/plan-core.js` — room geometry, builders' dimensions, fit checks and placement rules shared by the 3D planner; converted to/from Fitwright's `geometry.js` room format at the planner boundary.
 - `src/chat-core.js` — pure messenger helpers (attachment encode plan, verdict copy) shared by the browser and tests.
-- `tests/` — `node:test` suites for geometry, tools, the room bridge, the agent loop (scripted provider, no network), API routes (mock req/res) and the chat helpers.
-- `planner-board.html` — standalone visual board of the planner, the Wright tool loop, the catalogue and the fit rules.
+- `tests/` — `node:test` suites for geometry, tools, the room bridge, the agent loop (scripted provider, no network), API routes (mock req/res), the chat helpers, spaces/templates and repo invariants.
+- `media/` — screenshots, videos and the visual board: `media/screenshot.png`, `media/screenshots/` (feature captures and persona sheet), `media/videos/` (four demo recordings), `media/planner-board.html` (standalone board of the planner, spaces, the Wright tool loop, the catalogue and the fit rules).
 - `AGENTS.md` — notes for agents working in the repo: layout, architecture invariants and boundaries.
 
 ## Buildathon notes
@@ -100,4 +104,4 @@ Wall pieces (`window`, `opening`, `wall_cabinet`, `wall_art`, `wreath`) take `wa
 - Nexus use: chat turns are routed through the Nexus Auto router (`nexus-auto` / `auto`); the served model name and token usage are returned by `/api/ask`.
 - Fit rules (`src/geometry.js`) section: verdicts are measured, and every reply's numbers come from the engine; arrangement suggestions and any sizes estimated from an attached image are estimates.
 - All geometry is local and deterministic; no room data leaves the machine except the model conversation.
-- Known limits: photo rendering runs in the browser and needs WebGL 2 with float textures (it cannot render on the server or on devices without that support); no persistence beyond `localStorage` and room-file save/open; chat endpoint is loopback-only; no multi-user accounts or collaboration.
+- Known limits: photo rendering runs in the browser and needs WebGL 2 with float textures (it cannot render on the server or on devices without that support); no persistence beyond `localStorage` and space-file save/open; chat and space endpoints are loopback-only; no multi-user accounts or collaboration.

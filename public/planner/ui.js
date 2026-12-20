@@ -1,4 +1,3 @@
-// DOM rendering: room panel, catalogue, item list, fit verdict, checks, inspector and units.
 import { T, lin } from './mesh-util.js';
 import {
   clamp,
@@ -16,13 +15,11 @@ import {
   sectSide,
   sectMain,
   sectAngled,
-  sectOutline,
-  sectReclineZones,
+  sectChaise,
   fp,
   sideOf,
   assessItem,
   fitSpotText,
-  measureGaps,
   localRect,
   parts,
   refitRoomRugs,
@@ -40,7 +37,6 @@ import {
   FINISHES,
   FLOORS,
   floorPatterns,
-  floorPattern,
   RUG_BORDERS,
   CURTAINS,
   TRIMS,
@@ -53,19 +49,16 @@ import {
   room,
   S,
   store,
-  hooks,
   getItem,
   checkpoint,
   save,
   isIn,
   fmt,
   toUnit,
-  fromUnit,
   unitLabel,
-  UNDO,
   updateUndo,
 } from './state.js';
-import { wallName, roomArea, paintOf, paintSplit } from './room-geo.js';
+import { wallName, roomArea, paintOf } from './room-geo.js';
 import { dimLines, dims, LOCK_ICON, members, isLocked, computeDims, refreshSelColor } from './selection.js';
 import {
   scene,
@@ -76,14 +69,12 @@ import {
   controls,
   buildRoom,
   invalidate,
-  resize,
   framePlan,
 } from './stage.js';
 import { tweenTo, goView } from './views.js';
 import { syncItems } from './items.js';
 import { wrightRoom } from './wright.js';
 
-/* ---------- theme ---------- */
 export function applyTheme() {
   scene.background = new T.Color(cssVar('--scene'));
   if (slabMat) slabMat.color.copy(lin(cssVar('--slab')));
@@ -99,20 +90,32 @@ new MutationObserver(applyTheme).observe(document.documentElement, {
   attributeFilter: ['data-theme'],
 });
 
-/* ---------- UI rendering ---------- */
 const num = (id, label, val, u) =>
   `<label class="field" for="${id}"><span>${label}</span><span class="inp"><input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${val}"><em>${u}</em></span></label>`;
-// Room name in the top bar.
+
 export function renderTabs() {
   const b = $('#roomBtnName');
   if (b) b.textContent = room().name;
+  renderRoomMenu();
+}
+export function renderRoomMenu() {
+  const list = $('#roomList');
+  if (!list) return;
+  const label = $('#spaceNameLabel');
+  if (label) label.textContent = store.spaceName;
+  const only = store.rooms.length <= 1;
+  list.innerHTML = store.rooms
+    .map(
+      (r, i) =>
+        `<div class="room-row"><button class="room-item" type="button" role="menuitemradio" aria-checked="${i === store.current}" data-room-index="${i}"><span>${esc(r.name)}</span><small class="mono">${fmt(r.w)} × ${fmt(r.l)}</small></button><button class="room-del" type="button" data-room-remove="${i}" aria-label="Remove ${esc(r.name)}" title="${only ? 'A space keeps at least one room' : 'Remove room'}"${only ? ' disabled' : ''}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>`,
+    )
+    .join('');
 }
 function areaText(r) {
   const a = roomArea(r);
   return isIn() ? `${Math.round(a * 10.7639)} ft²` : `${a.toFixed(1)} m²`;
 }
-/* Wall paint: one colour or two (top and bottom), for all walls or for one wall on its own.
-   A wall's own paint lives in r.paints[side] = {wall, lower}; lower null means one colour. */
+
 export function paintNow(r) {
   return S.paintTarget === 'all' ? { wall: r.wall, lower: r.lower || null } : paintOf(r, S.paintTarget);
 }
@@ -134,7 +137,7 @@ export function setPaint(patch) {
 function paintSwatches(attr, cur, inputId, label) {
   return `<div class="swatches">${WALL_PAINTS.map(([n, c]) => `<button class="sw" style="background:${c}" ${attr}="${c}" aria-label="${n}" title="${n}" aria-pressed="${!!cur && c.toLowerCase() === cur.toLowerCase()}"></button>`).join('')}<label class="sw custom" title="Any colour"><input type="color" id="${inputId}" value="${cur || '#efede7'}" aria-label="${label}"></label></div>`;
 }
-// The room's shape: rectangle, a corner cut off at an angle, an L (a rectangle taken out of one corner), or round.
+
 const SHAPE_NAMES = [
     ['rect', 'Rectangle'],
     ['cut', 'Cut corner'],
@@ -226,7 +229,8 @@ export function renderRoomPanel() {
     u = unitLabel();
   $('#roomPanel').innerHTML =
     `<div class="panel-head"><div><div class="eyebrow">The room</div><h3>${esc(r.name)}</h3></div><span class="chip">${areaText(r)}</span></div><p class="muted small" style="margin:0">Tap a piece to edit it, or a wall to paint it.</p>
-  <label class="field wide" for="r-name"><span>Name</span><input id="r-name" value="${esc(r.name)}" maxlength="40"></label>
+  <label class="field wide" for="space-name"><span>Space</span><input id="space-name" value="${esc(store.spaceName)}" maxlength="60"></label>
+  <label class="field wide" for="r-name"><span>Room name</span><input id="r-name" value="${esc(r.name)}" maxlength="40"></label>
   <div class="fields three">${num('r-w', 'Width', toUnit(r.w), u)}${num('r-l', 'Length', toUnit(r.l), u)}${num('r-h', 'Ceiling', toUnit(r.h), u)}</div>
   ${shapePanelHtml(r, u)}
   <div class="block-title">Wall paint</div>
@@ -261,7 +265,7 @@ export const CAT_COLLAPSED_KEY = 'fitwright-catalog-collapsed';
 try {
   const saved = JSON.parse(localStorage.getItem(CAT_COLLAPSED_KEY) || '[]');
   if (Array.isArray(saved)) S.catCollapsed = new Set(saved.filter((g) => typeof g === 'string'));
-} catch (e) {}
+} catch {}
 export function filterCatalog() {
   const q = $('#catSearch').value.trim().toLowerCase();
   document.querySelectorAll('#catalog .cat-group').forEach((g) => {
@@ -320,18 +324,6 @@ export function renderCatalog() {
   renderCatalogDims();
   filterCatalog();
 }
-function rugCatalogHtml() {
-  return `<div class="rug-sizes" role="group" aria-label="Add a rug sized to the room"><button class="tv-size" data-add="rug" data-roomrug="0.3" title="A rug that fills the room, leaving 30 cm of floor around it"><b>Room-size rug</b><small>30 cm border</small></button><button class="tv-size" data-add="rug" data-roomrug="0" title="A rug that covers the whole floor"><b>Wall to wall</b><small>whole floor</small></button></div>`;
-}
-function bedCatalogHtml() {
-  return `<div class="bed-sizes" role="group" aria-label="Add a bed by mattress size">${BED_SIZES.map(
-    ([k, l]) => {
-      const b = bedSpec(k);
-      return `<button class="tv-size" data-add="${b.type}" data-bedsize="${k}" title="Add a ${l} bed" aria-label="${l}"><b>${b.short}</b><small data-bedw="${k}"></small></button>`;
-    },
-  ).join('')}</div>
-  <small class="muted">Mattress sizes (US). The bed frame is set a little bigger.</small>`;
-}
 function tvCatalogHtml() {
   return `<div class="seg sm" role="group" aria-label="Where new TVs go"><button data-tvmount="stand" aria-pressed="${S.tvMountPref === 'stand'}">On a stand</button><button data-tvmount="wall" aria-pressed="${S.tvMountPref === 'wall'}">On the wall</button></div>
   <div class="tv-sizes">${TV_SIZES.map((s) => `<button class="tv-size" data-add="tv" data-size="${s}" title="Add a ${s}″ TV"><b>${s}″</b><small data-tvw="${s}"></small></button>`).join('')}</div>
@@ -352,7 +344,7 @@ export function renderCatalogDims() {
     el.textContent = isIn() ? `${toUnit(c.w / 100)}×${toUnit(c.d / 100)} in` : `${c.w}×${c.d} cm`;
   });
 }
-// List names: a wall piece says which wall it's on; two of the same furniture are numbered.
+
 function listLabel(i, items) {
   const base = itemLabel(i);
   if (isWall(i)) return `${base} · ${wallName(i.side)} wall`;
@@ -389,19 +381,14 @@ export function updateChip() {
   wrightRoom();
   if (n && !$('#checks').hidden) renderChecks();
 }
-/* The "to check" list: every piece with a problem, and what the problem is. Picking one selects it and turns the camera to it. */
-/* ---------- "Will it fit?" ----------
-   One verdict for the selected piece, from the same checks as everything else: it doesn't fit if anything is at the
-   'no' level; it fits with trade-offs if anything is a 'trade' (including walkways under 90 cm or a near-ceiling
-   height); otherwise it fits. Each reason says what and how much.
-   The rules are assessItem in plan-core.js; this passes it the checks and gaps the page already has. */
+
 function fitCtx() {
   return { warnings: S.warnings, levels: S.levels, dims, unit: store.unit };
 }
 function assess(it) {
   return assessItem(room(), it, fitCtx());
 }
-// What Find a spot where it fits says after moving a piece (fitSpotText in plan-core.js).
+
 export function fitSpotMessage(it, turned) {
   return fitSpotText(room(), it, turned, fitCtx());
 }
@@ -435,8 +422,7 @@ export function focusItem(it) {
       Math.max(...boxes.map((b) => b.z1)) - Math.min(...boxes.map((b) => b.z0)),
     ),
     c = new T.Vector3((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, (f.z0 + f.z1) / 2);
-  // In the plan, centring on the piece and zooming in frames it: height changes nothing orthographic, so the zoom does
-  // the work, leaving the piece about half the height of the view, as the 3D view's distance does.
+
   if (S.view === 'plan') {
     planCam.zoom = clamp(planCam.top / size, 1, 12);
     planCam.updateProjectionMatrix();
@@ -458,8 +444,7 @@ export function focusItem(it) {
   dir.normalize();
   tweenTo(c.clone().add(dir.multiplyScalar(Math.max(2.4, size * 2.6))), c, 650);
 }
-const sideName = { n: 'back', s: 'front', w: 'left', e: 'right' };
-// One panel on the right for whatever is being edited: the selected piece, or the room itself when nothing is selected.
+
 export function renderInspector() {
   const el = $('#inspector'),
     found = S.selectedId && getItem(S.selectedId),
@@ -695,7 +680,7 @@ export function updateClearance() {
           f = s.rot * DEG;
         if (d < 0.01 || (Math.sin(f) * vx + Math.cos(f) * vz) / d < 0.7) return;
         if (!near || d < near.d) near = { s, d };
-      }); // only seats that face the TV
+      });
     let h = `<span class="muted">Best watched from ${fmt(a)} to ${fmt(b)} away.</span>`;
     if (near) {
       const fit = TV_SIZES.filter((s) => {
@@ -741,7 +726,7 @@ export function rebuildAll() {
   applyTheme();
   save();
 }
-// A short message at the bottom of the room. With an action (usually Undo) it stays longer and carries a button.
+
 let toastT;
 export function toast(m, action, ms) {
   const t = $('#toast');

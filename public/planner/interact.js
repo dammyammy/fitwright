@@ -1,4 +1,3 @@
-// Pointer picking and dragging, wall tapping, and the render loop.
 import { T } from './mesh-util.js';
 import { isWall, moveTogether } from '../../src/plan-core.js';
 import { $ } from './dom.js';
@@ -33,11 +32,10 @@ import {
 } from './selection.js';
 import { computeWarnings, placeMesh } from './items.js';
 import { renderItemList, renderRoomPanel, updateChip, updateClearance, toast } from './ui.js';
-import { reduceMotion, showHint } from './views.js';
+import { reduceMotion } from './views.js';
 import { busyEnd } from './busy.js';
 import { animatePeople } from './builders.js';
 
-/* ---------- pointer interaction ---------- */
 const ray = new T.Raycaster(),
   ndc = new T.Vector2(),
   floorPlane = new T.Plane(new T.Vector3(0, 1, 0), 0);
@@ -90,7 +88,7 @@ export function onDown(e) {
       S.drag = { id, moved: false, locked: true };
       try {
         canvas.setPointerCapture(e.pointerId);
-      } catch (_) {}
+      } catch {}
       return;
     }
     if (p && it) {
@@ -98,7 +96,7 @@ export function onDown(e) {
       controls.enabled = false;
       try {
         canvas.setPointerCapture(e.pointerId);
-      } catch (_) {}
+      } catch {}
       canvas.style.cursor = 'grabbing';
     }
   }
@@ -139,7 +137,7 @@ canvas.addEventListener('pointermove', (e) => {
     canvas.style.cursor = id ? (isLocked(getItem(id)) ? 'pointer' : 'grab') : '';
   }
 });
-// A tap on a wall (not on furniture) picks that wall in the paint controls.
+
 function pickWall() {
   if (!wallsGroup) return null;
   const hits = ray.intersectObjects(wallsGroup.children, true);
@@ -190,7 +188,6 @@ function endDrag(e) {
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 
-/* ---------- render loop ---------- */
 export function updateWalls() {
   const cp = activeCam().position,
     vis = {},

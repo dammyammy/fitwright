@@ -1,12 +1,9 @@
-// Placing items in the scene and keeping them in sync with the room: mesh rebuild, walls, AO and fit checks.
 import { DEG, along, wallByKey, clampToRoom, checkRoom } from '../../src/plan-core.js';
 import { T } from './mesh-util.js';
 import { CATALOG } from './builders.js';
 import { room, S, hooks, store } from './state.js';
 import { itemsGroup, meshes, buildWalls, drawAO, dispose, invalidate, rugUV } from './stage.js';
 
-/* ---------- item placement ----------
-   The floor a piece covers (fp, localRect, parts) and keeping it in the room are in plan-core.js. */
 export function clampItem(it) {
   clampToRoom(room(), it);
 }
@@ -100,10 +97,6 @@ export function syncItems() {
   invalidate(true);
 }
 
-/* ---------- checks ---------- */
-// Each problem is recorded on every piece involved (warnings, for the inspector), and once in `problems` for the list of
-// things to fix, with the piece to move first. Each message also has a level ('no' or 'trade', in levels). The checks
-// themselves are checkRoom in plan-core.js.
 export function computeWarnings() {
   const w = checkRoom(room(), store.unit);
   S.warnings = w.warnings;

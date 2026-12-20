@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { fromFit, fromFitPreserving, toFit, fitTypeOf, FIT_TO_DEC } from '../public/planner/bridge.js';
 import { defaultRoom, normalizeRoom, CATALOGUE } from '../src/geometry.js';
 
-// A room large enough that no piece is clamped by settleRoom, so positions survive the round trip.
 const room = () => ({ ...defaultRoom(), width: 1200, depth: 1200 });
 const add = (base, type, x, y, extra = {}) => ({
   ...base,
@@ -126,7 +125,7 @@ test('extra doors and finishes survive the round trip', () => {
   assert.equal(dec.floor, 'walnut');
   assert.equal(dec.floorPattern, 'herringbone');
   assert.deepEqual(dec.paints, { w: { wall: '#c99c84', lower: null } });
-  // The main door plus the two extra door items.
+
   assert.equal(dec.items.filter((i) => i.type === 'door').length, 3);
   const back = toFit(dec);
   assert.equal(back.wall, '#bcc5aa');
@@ -392,7 +391,7 @@ test('fromFitPreserving keeps planner styling the AI did not change', () => {
   current.items[0].reclineDepth = 0.8;
   current.items[0].wallGap = 0.25;
   current.items[0].color = '#556677';
-  // An AI edit that adds another piece and leaves the sectional as it was in the fit room.
+
   const nextFit = normalizeRoom({
     ...fit,
     items: [...fit.items, { id: 'i9', type: 'armchair', x: 200, y: 200, w: 85, d: 85, h: 85 }],

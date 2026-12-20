@@ -1,4 +1,3 @@
-// Room-derived geometry and wall-paint helpers. Pure functions of a room plus three.js; no scene state.
 import { T } from './mesh-util.js';
 import { isHex, clamp, outline, wallsOf, wallByKey, insideRoom } from '../../src/plan-core.js';
 import { room } from './state.js';
@@ -17,7 +16,7 @@ export function roomArea(r) {
   }
   return Math.abs(a) / 2;
 }
-// The outline grown outwards by d, with mitred corners: for the base slab and the ceiling.
+
 export function grownOutline(r, d) {
   const p = outline(r),
     ws = wallsOf(r),
@@ -30,7 +29,7 @@ export function grownOutline(r, d) {
     return [pt[0] - (w1.nx + w2.nx) * k, pt[1] - (w1.nz + w2.nz) * k];
   });
 }
-// A flat horizontal slab in the shape of a list of points (x, z), from height y to y + depth.
+
 export function outlineSlab(pts, depth, m, y, round = 0) {
   const sh = new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z)));
   const g = new T.ExtrudeGeometry(sh, {
@@ -46,7 +45,7 @@ export function outlineSlab(pts, depth, m, y, round = 0) {
   me.receiveShadow = true;
   return me;
 }
-// A point inside the room near its front-left, for standing inside.
+
 export function insidePoint(r, inset) {
   const p = outline(r),
     cx = p.reduce((a, q) => a + q[0], 0) / p.length,
@@ -60,8 +59,6 @@ export function insidePoint(r, inset) {
   return insideRoom(r, x, z) ? [x, z, cx, cz] : [cx, cz, cx, cz];
 }
 
-/* Wall paint: one colour or two (top and bottom), for all walls or for one wall on its own.
-   A wall's own paint lives in r.paints[side] = {wall, lower}; lower null means one colour. */
 export const paintOf = (r, side) => {
   const o = r.paints && r.paints[side];
   return o && isHex(o.wall)

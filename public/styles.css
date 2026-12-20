@@ -1,5 +1,3 @@
-
-/* Layout: three-pane workbench (catalog | dollhouse stage | inspector) that stacks to stage-first on phones */
 :root{
   --bg:#f4f1ea; --panel:#fffdf8; --sunken:#ece7dc; --ink:#1d2733; --muted:#6b6a63; --line:#ddd5c7;
   --accent:#c9552c; --accent-soft:#f6e4dc; --accent-ink:#ffffff; --warn:#8a5a00; --warn-soft:#f7ead2; --ok:#2f7d4f;
@@ -7,7 +5,7 @@
   --font-display:"Bricolage Grotesque","Avenir Next",system-ui,sans-serif;
   --font-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
-  /* Wright: warm-paper glow instead of the reference orb's cool blue */
+
   --wright-b1:#fffdf8; --wright-b2:#f4ddd2; --wright-b3:#e89b73; --wright-b4:#c9552c; --wright-b5:#a3421e;
   --wright-halo:color-mix(in srgb,var(--accent) 24%,transparent);
   --wright-ring:#a24424; --wright-node:#c9552c; --wright-eye:#1d2733; --wright-stroke:#fffdf8; --wright-line:#1d2733;
@@ -41,13 +39,11 @@ button{cursor:pointer}
 .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)} .small{font-size:12.5px}
 
-/* header */
 .top{display:flex;align-items:center;gap:10px;padding-block:12px;flex-wrap:wrap}
 .top .room-switch{flex:1;min-width:0}
 .brand{display:flex;align-items:baseline;gap:8px;font-family:var(--font-display);font-weight:700;font-size:19px;letter-spacing:-.01em;white-space:nowrap}
 .brand svg{align-self:center}
 .mark{color:var(--ink)}.mark rect{fill:var(--ink)}.mark .room,.mark .leaf{fill:none;stroke:var(--paper,#f4f1ea);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.mark .leaf{stroke-width:1.8}.mark .arc{fill:none;stroke:var(--accent);stroke-width:1.8;stroke-dasharray:2.2 2}
-
 
 .actions-top{display:flex;gap:8px;align-items:center}
 .btn{height:32px;padding:0 12px;border:1px solid var(--line);background:var(--panel);border-radius:8px;font-weight:500;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -61,7 +57,6 @@ button{cursor:pointer}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
 
-/* app grid */
 .app{flex:1;min-height:0;display:grid;grid-template-columns:268px minmax(0,1fr) 340px;grid-template-areas:"left stage right";gap:12px;padding-block:0 16px}
 .left{grid-area:left}.right{grid-area:right}.stage{grid-area:stage}
 .left,.right{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
@@ -129,7 +124,6 @@ button{cursor:pointer}
 .floor span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .floor[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
 
-/* catalog */
 .cat-group{display:flex;flex-direction:column;gap:6px}
 .cat-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:4px 0;border:0;border-radius:5px;background:transparent;text-align:left;color:var(--muted)}
 .cat-toggle:hover{color:var(--accent)}
@@ -170,7 +164,7 @@ button{cursor:pointer}
 .tv-size small{font-family:var(--font-mono);font-size:10px;color:var(--muted);white-space:nowrap}
 .seg.sm button{height:24px;font-size:11.5px;padding:0 8px}
 .seg.full{display:flex}.seg.full button{flex:1}
-/* Full-width choices can wrap onto two lines in a narrow panel: let them grow instead of clipping the second line. */
+
 .seg.full button{height:auto;min-height:30px;padding:5px 8px;line-height:1.2}
 .view-note{font-size:12.5px;display:flex;flex-direction:column;gap:4px}
 .pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
@@ -188,10 +182,9 @@ button{cursor:pointer}
 .tips b{color:var(--ink);font-weight:600}
 .tips summary{font-family:var(--font-display);font-weight:600;font-size:15px;cursor:pointer}
 
-/* stage */
 .stage{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--scene);min-height:0}
 #canvasHost{position:absolute;inset:0}
-/* Loading: a pill over the 3D view with a spinning arc and a status word that changes while the planner works */
+
 .busy{position:absolute;inset:0;display:grid;place-items:center;z-index:30;pointer-events:none;opacity:0;transition:opacity .2s ease}
 .busy.on{opacity:1}
 .busy.on .busy-pill{pointer-events:none}
@@ -223,13 +216,7 @@ button{cursor:pointer}
 .status-pill.bad:hover{background:var(--warn-soft)}
 .status-pill:not(.bad){cursor:default}
 .hint{transition:opacity .6s}.hint.faded{opacity:0;pointer-events:none}
-/* ---------- Wright ----------
-   An orb that shows the planner's state in glow and motion and opens the messenger, in the paper-and-terracotta palette rather than the
-   reference sheet's cool blue. It sits beside the hint line in the bottom-left corner of the room and
-   mirrors what the planner is doing: a breathing halo when ready, corner brackets when a piece is
-   picked, a traced room outline while the model or the renderer works, crossing rings on a view
-   change, a gold ? while the geometry engine has something to fix, a check when the room saves.
-   The orb never judges; clicking it opens the messenger, and the geometry engine stays the only judge. */
+
 .hud.bl{pointer-events:none}
 .wright{pointer-events:auto;width:64px;height:46px;flex:none;display:grid;place-items:center;border-radius:12px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .wright:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -284,8 +271,7 @@ button{cursor:pointer}
 .door-styles button{height:36px;white-space:normal;line-height:1.2}.door-glass button{height:auto;min-height:42px;white-space:normal;line-height:1.2}
 .selbar .sb-del{color:var(--warn)}
 .toast .t-act{margin-left:12px;background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0}
-/* Messenger: a floating popup anchored above Wright in the bottom-left of the room. It carries the checks list
-   (when the geometry engine has something to fix), the conversation, and the composer. */
+
 .messenger{position:absolute;left:10px;bottom:64px;width:min(380px,calc(100% - 20px));max-height:min(72%,560px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 42px rgba(10,14,20,.24);z-index:24;overflow:hidden}
 .messenger[hidden]{display:none}
 .msg-head{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-bottom:1px solid var(--line);flex:none}
@@ -319,7 +305,6 @@ button{cursor:pointer}
 #photoBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .toast{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 14px;border-radius:8px;font-size:13px;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
 
-/* inspector */
 .insp-head h2{font-family:var(--font-display);font-size:21px;font-weight:700;margin:2px 0 0;letter-spacing:-.015em;text-wrap:balance}
 .eyebrow{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}
 .rot{display:flex;gap:4px;align-items:center}
@@ -371,15 +356,12 @@ button{cursor:pointer}
 @media (max-width: 520px){
   .floors{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-/* Phones: the room fills the screen under a slim top bar; Add, Room and the selected piece open as a sheet over the
-   lower part of the room, switched by a tab bar along the bottom. */
+
 .tabbar,.grabber,.sheet-close,.seg .short{display:none}
-/* Phones held either way: narrow screens, and short landscape ones (a phone turned sideways), get the full-screen
-   room, sheets and tab bar. The landscape block further down then moves the tab bar to a rail on the right. */
+
 @media (max-width: 700px), (orientation: landscape) and (max-height: 500px){
   body{padding-left:0;padding-right:0}
-  /* The planner is a full-screen app on a phone: the page itself never scrolls, so a drag can't pull the browser's
-     refresh or bounce the page, and scrolling inside a sheet stays inside it. */
+
   html,body{overflow:hidden;overscroll-behavior:none}
   body{position:fixed;inset:0}
   .top{padding:max(6px,env(safe-area-inset-top)) 10px 6px;gap:4px;flex-wrap:nowrap}
@@ -391,7 +373,7 @@ button{cursor:pointer}
   .stage{position:fixed;left:0;right:0;top:var(--top-h,52px);bottom:calc(58px + env(safe-area-inset-bottom,0px));height:auto;min-height:0;border-radius:0;border-left:0;border-right:0}
   .left,.right{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));height:var(--sheet,44vh);max-height:calc(100dvh - var(--top-h,52px) - 70px);background:var(--bg);border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgba(10,14,20,.18);padding:0 10px 12px;overflow-y:auto;z-index:25;transform:translateY(calc(100% + 80px));transition:transform .25s ease,height .25s ease;visibility:hidden}
   body[data-sheet="add"] .left,body[data-sheet="list"] .left,body[data-sheet="room"] .right,body[data-sheet="piece"] .right{transform:none;visibility:visible}
-  /* The left sheet holds both: Add shows the catalogue and the room's pieces, List only the pieces in the room. */
+
   body[data-detent="full"]{--sheet:86dvh}
   .left,.right{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
   .left.dragging,.right.dragging{transition:none}
@@ -422,8 +404,7 @@ button{cursor:pointer}
   .menu button{min-height:44px}
   .selbar button{width:42px;height:40px}.selbar .sb-name{max-width:85px}
 }
-/* Phones turned sideways: the height is precious, so the tab bar becomes a rail down the right-hand side and the sheets
-   open beside the room instead of over its lower half. */
+
 @media (orientation: landscape) and (max-height: 500px){
   .top{padding-top:max(4px,env(safe-area-inset-top));padding-bottom:4px;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
   .stage{bottom:0;left:0;right:calc(76px + env(safe-area-inset-right,0px))}
@@ -434,9 +415,8 @@ button{cursor:pointer}
   .grabber{display:none}
   .messenger{left:max(8px,env(safe-area-inset-left,0px));right:calc(84px + env(safe-area-inset-right,0px));width:auto;bottom:calc(52px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - var(--top-h,52px) - 60px)}
 }
-@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important}}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto}}
 
-/* ---------- Fitwright additions: branding, chat, geometry verdict ---------- */
 .brand .tagline{font-family:var(--font-body);font-weight:500;font-size:12px;color:var(--muted);letter-spacing:0;margin-left:2px}
 .messages{display:flex;flex-direction:column;gap:8px;flex:1;min-height:90px;overflow:auto;padding:10px 10px 4px;scrollbar-width:thin}
 .msg{font-size:12.5px;line-height:1.45;padding:8px 10px;border-radius:9px;max-width:96%}
@@ -481,7 +461,6 @@ button{cursor:pointer}
   .brand .tagline{display:none}
 }
 
-/* Fitwright header actions */
 .actions-top{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
 .actions-top .seg{height:32px}
 .actions-top .seg button{height:30px}
@@ -493,13 +472,10 @@ button{cursor:pointer}
   .actions-top{gap:4px}
 }
 
-/* Preview: the room fills the window above the header, panels and tab bar. Those stay exactly as they were and come
-   back unchanged when preview closes, so nothing in the planner state is rebuilt or reset. */
 body.preview{overflow:hidden}
 body.preview .stage{position:fixed;inset:0;z-index:60;width:auto;height:auto;min-height:0;border:0;border-radius:0}
 body.preview .stage .hud.tr #previewBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 
-/* Fitwright phone sheets: Room opens the room panel, a selected piece opens the inspector. Wright is a floating popup. */
 @media (max-width: 700px){
   .left,.right{visibility:hidden;transform:translateY(105%);transition:transform .2s ease,visibility .2s}
   body[data-sheet="add"] .left,body[data-sheet="list"] .left{transform:none;visibility:visible}
@@ -508,4 +484,38 @@ body.preview .stage .hud.tr #previewBtn[aria-pressed="true"]{background:var(--ac
   body[data-sheet="piece"] .right>.panel:not(#inspector){display:none}
   body[data-sheet="list"] .left>.panel:not(:nth-child(2)){display:none}
   body[data-sheet="add"] .left>.panel:not(:first-child){display:none}
+}
+
+.menu-label{padding:6px 10px 4px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+#roomList{display:flex;flex-direction:column;gap:2px;max-height:min(45vh,300px);overflow:auto}
+.room-row{display:flex;align-items:center;gap:2px}
+.room-item{flex:1;min-width:0}
+.room-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-item small{color:var(--muted);font-size:11px;flex:none}
+.room-del{width:28px;height:28px;padding:0;flex:none;justify-content:center;color:var(--muted)}
+.room-del:hover:not(:disabled){color:var(--warn)}
+.room-del:disabled{opacity:.3;cursor:default}
+.room-item[aria-checked="true"]{color:var(--accent);font-weight:600}
+
+dialog.wizard{border:0;padding:0;background:transparent;max-width:min(680px,calc(100vw - 24px));width:100%;color:var(--ink);max-height:calc(100dvh - 24px)}
+dialog.wizard::backdrop{background:rgba(14,18,24,.48);backdrop-filter:blur(2px)}
+.wizard-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 70px rgba(10,14,20,.32);max-height:calc(100dvh - 24px);overflow:auto}
+.wizard-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.wizard-head h2{margin:2px 0 0;font-family:var(--font-display);font-size:23px;line-height:1.15}
+.wizard-lede{margin:0;color:var(--muted);font-size:13.5px;max-width:58ch}
+.wizard-mode{align-self:flex-start}
+.tpl-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tpl-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:1px solid var(--line);background:var(--sunken);border-radius:10px;padding:10px 11px;min-width:0}
+.tpl-card:hover{border-color:var(--accent)}
+.tpl-card[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.tpl-card b{font-size:13.5px}
+.tpl-card small{font-size:11.5px;color:var(--muted);line-height:1.3}
+.tpl-card em{font-style:normal;font-size:11px;color:var(--muted)}
+.wizard-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wizard-error{margin:0;background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:8px 10px;font-size:12.5px}
+.wizard-foot{display:flex;justify-content:flex-end;gap:8px}
+@media (max-width: 600px){
+  .tpl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wizard-fields{grid-template-columns:1fr}
+  .wizard-card{padding:16px}
 }

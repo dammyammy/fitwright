@@ -1,4 +1,3 @@
-// Selection outline, footprint, dimension lines, lock/group state and the floating action bar.
 import {
   DEG,
   clamp,
@@ -16,9 +15,6 @@ import { room, S, hooks, getItem, checkpoint, fmt, UNDO } from './state.js';
 import { meshes, scene, overlay, canvasHost, activeCam, invalidate } from './stage.js';
 import { wrightSelected } from './wright.js';
 
-/* ---------- selection, outline, dimension lines ---------- */
-// The selection shows as a faint box around the piece's solid parts and an outline of its footprint on the floor.
-// Both are depth-tested, so walls and other furniture hide them like anything else.
 export let selHelper = null,
   selFoot = null;
 const groupFeet = [];
@@ -41,8 +37,7 @@ export function updateSelHelper() {
     it = S.selectedId && getItem(S.selectedId);
   if (!o || !it) return;
   const c = selColor();
-  // Helper materials are created once and reused: disposing them here made every select and turn recompile the
-  // shader programs, which stalled the next frame for hundreds of milliseconds.
+
   if (!selHelper) {
     selHelper = new T.Box3Helper(selBox, c.clone());
     selHelper.material.transparent = true;
@@ -177,7 +172,7 @@ export function computeDims() {
   invalidate();
 }
 const pv = new T.Vector3();
-// The action bar floats just above the selected piece, following it as the camera moves.
+
 const sbv = new T.Vector3();
 export function updateSelBar() {
   const bar = $('#selbar'),
@@ -315,7 +310,7 @@ export function select(id) {
     else if (document.body.dataset.sheet === 'piece') setSheet('');
   }
 }
-// Phones: one sheet at a time (Add, Room, or the selected piece), at a short or tall height.
+
 export const phone = matchMedia('(max-width: 700px), (orientation: landscape) and (max-height: 500px)');
 export function setSheet(name, detent) {
   document.body.dataset.sheet = name || '';

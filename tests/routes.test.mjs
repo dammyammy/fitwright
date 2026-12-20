@@ -40,7 +40,6 @@ function mockRes() {
   };
 }
 
-// Mirrors server.mjs: AgentError becomes a JSON error response.
 async function callApi(options) {
   const req = mockReq(options);
   const res = mockRes();
@@ -176,4 +175,57 @@ test('unknown API paths fall through to the caller', async () => {
   assert.equal(handled, false);
   const wrongMethod = await callApi({ method: 'GET', url: '/api/ask' });
   assert.equal(wrongMethod.handled, false);
+});
+
+test('POST /api/space refuses non-loopback clients and rejects bad input', async () => {
+  const remote = await callApi({
+    method: 'POST',
+    url: '/api/space',
+    body: '{"description":"A flat"}',
+    remoteAddress: '10.0.0.9',
+  });
+  assert.equal(remote.res.status, 403);
+  assert.match(remote.res.json.error, /localhost/);
+
+  const bad = await callApi({ method: 'POST', url: '/api/space', body: '{oops' });
+  assert.equal(bad.res.status, 400);
+
+  const missing = await callApi({ method: 'POST', url: '/api/space', body: '{}' });
+  assert.equal(missing.res.status, 400);
+  assert.match(missing.res.json.error, /Describe/);
+
+  const tooLong = await callApi({
+    method: 'POST',
+    url: '/api/space',
+    body: JSON.stringify({ description: 'x'.repeat(700) }),
+  });
+  assert.equal(tooLong.res.status, 400);
+  assert.match(tooLong.res.json.error, /too long/);
+});
+
+test('POST /api/space returns 503 when no provider is configured', async () => {
+  const saved = {
+    NEXUS_BASE_URL: process.env.NEXUS_BASE_URL,
+    NEXUS_API_KEY: process.env.NEXUS_API_KEY,
+    CLIPROXY_URL: process.env.CLIPROXY_URL,
+    CLIPROXY_API_KEY: process.env.CLIPROXY_API_KEY,
+  };
+  delete process.env.NEXUS_BASE_URL;
+  delete process.env.NEXUS_API_KEY;
+  delete process.env.CLIPROXY_URL;
+  delete process.env.CLIPROXY_API_KEY;
+  try {
+    const { res } = await callApi({
+      method: 'POST',
+      url: '/api/space',
+      body: JSON.stringify({ description: 'A small flat' }),
+    });
+    assert.equal(res.status, 503);
+    assert.match(res.json.error, /not configured/);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });

@@ -1,6 +1,7 @@
-// agent.js — the tool-calling loop. The model proposes tool calls; tools.js + geometry.js decide the outcome.
 import { TOOL_DEFINITIONS, runTool } from './tools.js';
 import { normalizeRoom, defaultRoom, roomIssues, itemLabel, formatCm } from './geometry.js';
+import { normalizePlan, MAX_ROOMS } from './space.js';
+import { templatePromptLines } from './templates.js';
 
 const SYSTEM_PROMPT = `You are Wright, the room-planning companion in Fitwright, chatting with the user in the messenger. Reply in the first person as Wright ("I placed the sofa…", "I found 1 thing to fix…"). Never say "Fitwright allows you to…" — attribute every measurement or verdict to the geometry engine, since you plan rooms by calling tools and the geometry engine computes every position, gap and verdict, so never do geometry in your head.
 
@@ -27,6 +28,19 @@ Rules:
 
 const MAX_TURNS = 8;
 
+const SPACE_PROMPT = `You plan a home space as a small set of rooms for Fitwright's 3D planner. Reply with a single JSON object only — no prose, no code fences.
+
+Shape:
+{"name": "<space name>", "rooms": [{"template": "<template id>", "name": "<room name>", "width": <cm, optional>, "depth": <cm, optional>}]}
+
+Rules:
+- Choose between 1 and ${MAX_ROOMS} rooms. Every room must use one of these template ids:
+${templatePromptLines()}
+- Use the room names the user gives; otherwise name each room after its template.
+- Add width or depth (centimetres, 150–1200) only when the user gave dimensions for that room.
+- The first room is the initial room the user lands in.
+- Never invent template ids or extra keys.`;
+
 export class AgentError extends Error {
   constructor(message, status = 502) {
     super(message);
@@ -45,7 +59,6 @@ function sanitizeHistory(history) {
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const IMAGE_DATA_URL = /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-/* The browser downscales attachments before sending; the server only accepts a bounded image data URL. */
 function normalizeImage(image) {
   if (image === undefined || image === null || image === '') return null;
   if (typeof image !== 'string' || !IMAGE_DATA_URL.test(image))
@@ -59,7 +72,7 @@ function apiConfig(env = process.env) {
   const rawBase = env.NEXUS_BASE_URL || (viaProxy ? `${env.CLIPROXY_URL.replace(/\/+$/, '')}/v1` : '');
   const baseUrl = rawBase.replace(/\/+$/, '');
   const apiKey = env.NEXUS_API_KEY || env.CLIPROXY_API_KEY || '';
-  // Direct Nexus serves the router as model "auto"; the local CLIProxy alias is "nexus-auto".
+
   const model = env.NEXUS_MODEL || (viaProxy ? 'nexus-auto' : 'auto');
   return { baseUrl, apiKey, model };
 }
@@ -92,10 +105,6 @@ function traceSummary(result) {
   return `${errs.length} error${errs.length === 1 ? '' : 's'}, ${warns.length} warning${warns.length === 1 ? '' : 's'}`;
 }
 
-/**
- * Ask the model to act on the room.
- * @returns {{ room: object, reply: string, trace: object[], model: string, usage: object, turns: number }}
- */
 export async function ask({
   room,
   message,
@@ -168,7 +177,7 @@ export async function ask({
       try {
         detail = JSON.parse(text).message || detail;
       } catch {
-        /* keep raw */
+
       }
       throw new AgentError(`The model request failed (${res.status}): ${detail}`, 502);
     }
@@ -196,7 +205,7 @@ export async function ask({
       let parseError = null;
       try {
         const raw = call.function && call.function.arguments;
-        // Some OpenAI-compatible providers return already-parsed arguments objects.
+
         if (raw && typeof raw === 'object') args = raw;
         else if (typeof raw === 'string' && raw.trim()) args = JSON.parse(raw);
       } catch {
@@ -222,7 +231,7 @@ export async function ask({
   }
 
   if (!reply) {
-    // Turn budget spent mid-tool-loop: ask once more with no tools for a plain-language summary.
+
     try {
       const remaining = Math.max(1000, deadline - Date.now());
       const res = await fetchImpl(`${baseUrl}/chat/completions`, {
@@ -250,7 +259,7 @@ export async function ask({
         if (data.model) servedModel = data.model;
       }
     } catch {
-      /* fall back to the deterministic summary below */
+
     }
   }
   if (!reply) {
@@ -273,6 +282,76 @@ export async function ask({
     usage,
     turns: turns + 1,
   };
+}
+
+export async function planSpace({
+  description,
+  env = process.env,
+  fetchImpl = fetch,
+  timeoutMs = 30_000,
+}) {
+  const text = typeof description === 'string' ? description.trim() : '';
+  if (!text) throw new AgentError('Describe the space you want to plan.', 400);
+  if (text.length > 600) throw new AgentError('Description is too long (600 characters max).', 400);
+  const { baseUrl, apiKey, model } = apiConfig(env);
+  if (!baseUrl || !apiKey)
+    throw new AgentError(
+      'Space planning is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).',
+      503,
+    );
+  const fallback = normalizePlan({ rooms: [{ template: 'living', name: 'Living room' }] });
+  let res;
+  try {
+    res = await fetchImpl(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: SPACE_PROMPT },
+          { role: 'user', content: text },
+        ],
+        max_tokens: 500,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    throw new AgentError(`Wright could not reach the model endpoint: ${e.message}`, 502);
+  }
+  const raw = await res.text();
+  if (!res.ok) {
+    let detail = raw.slice(0, 300);
+    try {
+      detail = JSON.parse(raw).message || detail;
+    } catch {
+
+    }
+    throw new AgentError(`The model request failed (${res.status}): ${detail}`, 502);
+  }
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return { ...fallback, fallback: true };
+  }
+  const content =
+    data && data.choices && data.choices[0] && data.choices[0].message
+      ? data.choices[0].message.content
+      : '';
+  if (typeof content !== 'string' || !content.trim()) return { ...fallback, fallback: true };
+  let parsed = null;
+  const start = content.indexOf('{');
+  const end = content.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    try {
+      parsed = JSON.parse(content.slice(start, end + 1));
+    } catch {
+
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.rooms) || !parsed.rooms.length)
+    return { ...fallback, fallback: true };
+  return normalizePlan(parsed);
 }
 
 export { formatCm };

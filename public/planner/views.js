@@ -1,4 +1,3 @@
-// Camera views, the smooth camera move between them, and the hint line over the 3D view.
 import { T } from './mesh-util.js';
 import { $ } from './dom.js';
 import { room, S } from './state.js';
@@ -6,7 +5,6 @@ import { insidePoint } from './room-geo.js';
 import { activeCam, controls, planCam, framePlan, grid } from './stage.js';
 import { wrightView } from './wright.js';
 
-/* ---------- camera views ---------- */
 export const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function tweenTo(pos, tgt, ms) {
   const cam = activeCam();
@@ -30,7 +28,7 @@ export function goView(v, ms) {
   const r = room(),
     size = Math.max(r.w, r.l);
   let pos, tgt;
-  // The floor plan uses its own camera, so the controls follow whichever camera the view uses.
+
   if (controls.object !== activeCam()) controls.object = activeCam();
   if (v === 'plan') {
     pos = new T.Vector3(0, Math.max(r.h, 2.2) + 1.6, 0);

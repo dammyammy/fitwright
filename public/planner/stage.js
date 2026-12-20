@@ -1,5 +1,3 @@
-// three.js stage: renderer, cameras, lights, walls, floor and the ambient-occlusion map.
-import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { T, lin, ENV_I, mat, shade, B, corners, mulberry, hashStr } from './mesh-util.js';
@@ -22,9 +20,8 @@ import { $, cssVar } from './dom.js';
 import { room, S, hooks, isIn } from './state.js';
 import { grownOutline, outlineSlab, paintOf, paintSplit } from './room-geo.js';
 
-/* ---------- three setup ---------- */
 export let controls = null;
-// OrbitControls is created after pointerdown is registered, so a drag on furniture can switch the camera off.
+
 export function initControls(onDown) {
   canvas.addEventListener('pointerdown', onDown);
   controls = new OrbitControls(camera, canvas);
@@ -33,8 +30,7 @@ export function initControls(onDown) {
   controls.minDistance = 0.4;
   controls.maxDistance = 40;
   controls.maxPolarAngle = Math.PI / 2 - 0.03;
-  // Zooming changes the projection without moving either camera, so the loop's own controls.update() has nothing left to
-  // report and would skip the frame. The controls' change signal asks for the frame that shows it.
+
   controls.addEventListener('change', () => invalidate());
   return controls;
 }
@@ -44,26 +40,23 @@ export const canvasHost = $('#canvasHost'),
 export const renderer = new T.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFShadowMap; // soft edges come from shadow.radius
-// Shadows are only recomputed when something in the room changes, not when the camera moves.
+renderer.shadowMap.type = T.PCFShadowMap;
+
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
-// Neutral tone mapping leaves colours below about 76% brightness unchanged (so swatches read true) and rolls off highlights.
+
 renderer.toneMapping = T.NeutralToneMapping;
 renderer.toneMappingExposure = 1;
 canvasHost.appendChild(renderer.domElement);
 export const canvas = renderer.domElement;
 export const scene = new T.Scene();
 export const camera = new T.PerspectiveCamera(42, 1, 0.1, 60);
-// The floor plan gets its own orthographic camera: with no perspective, a wall's top lines up with the floor under it
-// and a piece's top sits over its footprint. The perspective camera stays for the 3D view and standing inside.
+
 export const planCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
 export const activeCam = () => (S.view === 'plan' ? planCam : camera);
-// The plan camera looks straight down with -z as its up, which puts the back of the room at the top of the screen and
-// keeps the view exactly flat. OrbitControls is built on the perspective camera, whose up is +y, so its internal up
-// basis stays right for both: the offset it works in is (0, height, 0) for the plan, where +y is up anyway.
+
 planCam.up.set(0, 0, -1);
-planCam.position.set(0, 5, 0); // a real starting point, so the first frame into the plan is never a degenerate lookAt
+planCam.position.set(0, 5, 0);
 const hemi = new T.HemisphereLight(lin('#ffffff'), lin('#8d8578'), 0.65);
 scene.add(hemi);
 export const sun = new T.DirectionalLight(lin('#fff4e6'), 2);
@@ -79,8 +72,7 @@ scene.add(sun.target);
   pm.dispose();
   scene.environmentIntensity = ENV_I;
 }
-// Render on demand: the loop only draws when something changed. invalidate(true) also refreshes the shadows.
-// invalidate(true, {shadows:false}) moves geometry without rebuilding the shadow map; call flushShadows() once the motion ends.
+
 export function invalidate(sceneChanged, opts) {
   S.dirty = true;
   if (sceneChanged) {
@@ -92,13 +84,12 @@ export function flushShadows() {
   renderer.shadowMap.needsUpdate = true;
   S.dirty = true;
 }
-// Floor contact shading: one canvas, drawn top-down in room space, used as the floor's (and rugs') ambient-occlusion
-// map. AO only dims indirect light, so it never doubles up with the sun's shadows.
+
 export const AO = { cv: document.createElement('canvas') };
 AO.cv.width = AO.cv.height = 8;
 AO.tex = new T.CanvasTexture(AO.cv);
 AO.tex.shared = true;
-// The floor reads the map through its own uv (channel 0); rugs read the same canvas through a floor-space uv1.
+
 AO.rug = AO.tex.clone();
 AO.rug.channel = 1;
 AO.rug.shared = true;
@@ -158,8 +149,7 @@ export function drawAO() {
     ppm = Math.min(110, 1024 / Math.max(W, L)),
     cw = Math.max(8, Math.round(W * ppm)),
     ch = Math.max(8, Math.round(L * ppm));
-  // A new size needs fresh textures on the GPU: three.js allocates texture storage once, so a resized canvas would
-  // otherwise only overwrite part of the old one, leaving the previous room's shading on the floor.
+
   if (AO.cv.width !== cw || AO.cv.height !== ch) {
     AO.cv.width = cw;
     AO.cv.height = ch;
@@ -171,14 +161,7 @@ export function drawAO() {
   x.fillStyle = '#fff';
   x.fillRect(0, 0, cw, ch);
   x.setTransform(ppm, 0, 0, ppm, cw / 2, ch / 2);
-  const band = 0.4,
-    edge = (x0, y0, x1, y1, w, h) => {
-      const g = x.createLinearGradient(x0, y0, x1, y1);
-      g.addColorStop(0, 'rgba(0,0,0,.42)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = g;
-      x.fillRect(Math.min(x0, x1) - (w ? 0 : W), Math.min(y0, y1) - (h ? 0 : L), w || 2 * W, h || 2 * L);
-    };
+  const band = 0.4;
   wallsOf(r).forEach((w) => {
     const g = x.createLinearGradient(w.cx, w.cz, w.cx + w.nx * band, w.cz + w.nz * band);
     g.addColorStop(0, 'rgba(0,0,0,.42)');
@@ -237,7 +220,7 @@ export function drawAO() {
   AO.rug.needsUpdate = true;
   invalidate();
 }
-// Rugs sample the same contact map, so each rug's uv1 is its position on the floor.
+
 export function rugUV(o) {
   const r = room();
   o.g.updateMatrixWorld(true);
@@ -257,27 +240,16 @@ export function rugUV(o) {
 export const itemsGroup = new T.Group();
 scene.add(itemsGroup);
 export const meshes = new Map();
-/* Real lights are the expensive part of the room: every one adds work to every shaded pixel, and changing how many
-   there are recompiles every material. So the scene owns a fixed budget of four point lights and lends them to the
-   glowing pieces nearest the view (by camera and by what the view is centred on); the rest of the glow comes from the
-   emissive shades, flames and LED strips on the pieces themselves. Adding a lamp past the budget adds no light. */
+
 const LIGHT_BUDGET = 4;
 const budgetLights = Array.from({ length: LIGHT_BUDGET }, () => {
   const L = new T.PointLight(0xffffff, 0, 0, 2);
   scene.add(L);
   return L;
 });
-const glowPool = []; // reused entries, one per glowing piece, so ranking the budget allocates nothing per frame
+const glowPool = [];
 const byScore = (a, b) => a.score - b.score;
-function glowCount() {
-  let n = 0;
-  meshes.forEach((o) => {
-    if (o.g.userData.glow) n++;
-  });
-  return n;
-}
-// Hands the budget to the glowing pieces nearest the camera and nearest what the view is centred on; the rest keep
-// their own emissive glow. Only positions, colours and intensities change, never the number of lights.
+
 export function updateLightBudget() {
   let n = 0;
   const cam = activeCam().position,
@@ -314,8 +286,7 @@ export let roomGroup = null,
   walls = [],
   grid = null,
   slabMat = null;
-// Walls are rebuilt when the room or anything on a wall changes: openings cut gaps, and the trim (baseboard,
-// chair rail, panels, crown) is laid out in the stretches of wall that doors, windows and openings leave free.
+
 let beadTex = null;
 function beadTexture() {
   if (beadTex) return beadTex;
@@ -340,9 +311,7 @@ function beadTexture() {
   beadTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return beadTex;
 }
-// The shell: an invisible copy of the walls (slightly thinner, so it never coincides with a visible face) plus a
-// ceiling when the room has windows. It draws nothing but casts shadows, so sunlight only enters through windows
-// and openings, even when the cutaway hides the walls nearest the camera.
+
 const GHOST = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 GHOST.userData.shared = true;
 export let shellGroup = null;
@@ -403,9 +372,8 @@ export function buildWalls() {
     top = daylit ? H + 0.08 : H;
   if (daylit) ghostBox(W + 2 * t, 0.06, L + 2 * t, 0, H + 0.02, 0);
   hemi.intensity = daylit ? 0.9 : 0.65;
-  scene.environmentIntensity = daylit ? ENV_I * 1.5 : ENV_I; // a ceiling keeps the sun out, so lift the fill a little
-  // Each wall is built in its own frame: x along the wall (0 at its middle), z into the room, with the wall's centre
-  // line at z = 0 and its inner face at z = t/2. Convex corners are closed by running each wall on by a mitre.
+  scene.environmentIntensity = daylit ? ENV_I * 1.5 : ENV_I;
+
   const ws = wallsOf(r),
     nW = ws.length,
     mitre = (u, v) => {
@@ -452,7 +420,7 @@ export function buildWalls() {
         return null;
       })
       .filter(Boolean);
-    // the wall itself, with a hole through it for every opening, door and window
+
     const holes = onWalls
       .filter((o) => o.side === d.side && (o.type === 'opening' || o.type === 'door' || o.type === 'window'))
       .map((o) => {
@@ -490,7 +458,7 @@ export function buildWalls() {
         const hh = (q >= H - 0.001 ? top : q) - p;
         ghostBox(b - a, hh, t - 0.04, (a + b) / 2, p, 0, gg);
       });
-      // the top edge is lit as paint, never shaded by the invisible ceiling resting on it
+
       if (spans.length && spans[spans.length - 1][1] >= H - 0.001) {
         const cap = seg(a, b, H - 0.002, 0.004, wm, t + 0.002, 0);
         if (cap) cap.receiveShadow = false;
@@ -516,7 +484,7 @@ export function buildWalls() {
           pane(c + cw / 2 - pw, c + cw / 2);
         }
       });
-    // stretches of the inner face left free between heights y0 and y1
+
     const free = (y0, y1) => {
       let sp = [[-d.len / 2, d.len / 2]];
       blocks.forEach((o) => {
@@ -596,8 +564,6 @@ export function buildWalls() {
   });
   invalidate(true);
 }
-// Zooming changes the projection without moving either camera, so the loop's own controls.update() has nothing left to
-// report and would skip the frame. The controls' change signal asks for the frame that shows it.
 
 export function resize() {
   const w = canvasHost.clientWidth,
@@ -609,8 +575,7 @@ export function resize() {
   framePlan();
   invalidate();
 }
-// The plan camera frames the room's footprint plus a margin, widened to the shape of the viewport, so the whole room
-// fits at any window shape. Zooming and panning then work on top of that frame; resizing the room reframes it.
+
 export function framePlan() {
   const r = room(),
     m = Math.max(0.3, Math.max(r.w, r.l) * 0.06),
@@ -644,7 +609,7 @@ function floorTexture(kind, pattern) {
   const jit = (a) => '#' + shade(F.base, (rnd() - 0.5) * a).getHexString();
   x.fillStyle = F.base;
   x.fillRect(0, 0, 512, 512);
-  // The texture covers 2 × 2 m (512 units), so every pattern repeats a whole number of times across it and tiles seamlessly.
+
   const plank = (pts) => {
     x.fillStyle = jit(0.08);
     x.beginPath();
@@ -657,7 +622,7 @@ function floorTexture(kind, pattern) {
   };
   if (F.style === 'plank' && (pattern === 'herringbone' || pattern === 'chevron')) {
     if (pattern === 'herringbone') {
-      // Blocks about 9 × 35 cm at 45° to the walls: each block and its partner repeat every 32 units down and 128 across.
+
       const Wd = 32 / Math.SQRT2,
         Ln = 128 / Math.SQRT2,
         rot = ([u, v]) => [(u - v) / Math.SQRT2, (u + v) / Math.SQRT2];
@@ -691,7 +656,7 @@ function floorTexture(kind, pattern) {
           });
         }
     } else {
-      // Chevron: planks cut at 45° meeting in straight seams, in columns 25 cm wide.
+
       const cw = 64,
         sp = 32;
       for (let c = 0; c < 512 / cw; c++) {
@@ -745,7 +710,7 @@ function floorTexture(kind, pattern) {
       x.fillRect(0, y, 512, 1.5);
     }
   } else if (F.style === 'tile' && pattern === 'diagonal') {
-    // Square tiles turned 45°, about 35 cm a side.
+
     const d = 128;
     for (let i = -1; i <= 512 / d + 1; i++)
       for (let j = -1; j <= 512 / d + 1; j++)
@@ -766,7 +731,7 @@ function floorTexture(kind, pattern) {
           x.stroke();
         }
   } else if (F.style === 'tile' && pattern === 'offset') {
-    // Rows of 50 cm tiles, each row shifted by half a tile.
+
     const ts = 128;
     for (let j = 0; j < 512 / ts; j++)
       for (let i = -1; i <= 512 / ts; i++) {
@@ -841,7 +806,7 @@ export function buildRoom() {
   slabMat = mat(cssVar('--slab'), { roughness: 1 });
   roomGroup.add(outlineSlab(grownOutline(r, t + 0.15), 0.14, slabMat, -0.142));
   buildWalls();
-  // grid lines clipped to the room: each line keeps the stretches between its crossings with the outline
+
   const pts = [],
     step = isIn() ? 0.3048 : 0.5,
     poly = outline(r),

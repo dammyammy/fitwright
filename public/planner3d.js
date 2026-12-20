@@ -1,11 +1,24 @@
-// Planner entry: wires the modules, installs the shell UI and boots the page.
-// The room rules live in plan-core.js; furniture builders in planner/builders.js; rendering in planner/stage.js.
-// Dependency direction: state.js (data + hooks) -> stage/items/selection -> ui/actions/wright -> this entry.
-// Modules never import planner3d.js; callbacks that point upward go through hooks in state.js, wired here.
 import { normalizeRoom } from '/src/geometry.js';
 import { $ } from './planner/dom.js';
-import { fromFit, toFit as toFitRoom } from './planner/bridge.js';
-import { S, store, hooks, toFit, room, getItem, checkpoint, save, setRoomChange } from './planner/state.js';
+import { fromFit } from './planner/bridge.js';
+import {
+  S,
+  store,
+  hooks,
+  toFit,
+  room,
+  getItem,
+  checkpoint,
+  save,
+  setRoomChange,
+  switchRoom,
+  addRoom,
+  removeRoom,
+  applyPlan,
+  spaceToFile,
+  setSpace,
+  roomCount,
+} from './planner/state.js';
 import { AO, initControls, resize } from './planner/stage.js';
 import { setRugAO } from './planner/builders.js';
 import { select, phone, setSheet, updateSelHelper } from './planner/selection.js';
@@ -19,12 +32,13 @@ import {
   toast,
   renderInspector,
   renderItemList,
+  renderRoomMenu,
 } from './planner/ui.js';
 import { addItem, closeMenus, rotate, duplicate, removeSel, afterItemChange } from './planner/actions.js';
-import { onSceneChange, enterPhoto, exitPhoto, photoFrame, renderPhoto } from './planner/photo.js';
-import { wrightSaved, openMessenger, closeMessenger, toggleMessenger } from './planner/wright.js';
+import { onSceneChange, exitPhoto, photoFrame, renderPhoto } from './planner/photo.js';
+import { wrightSaved, openMessenger, toggleMessenger } from './planner/wright.js';
+import { openWizard } from './planner/wizard.js';
 
-// Wire the callbacks higher layers need, then create the camera controls (pointerdown before OrbitControls).
 Object.assign(hooks, {
   rebuildAll,
   toast,
@@ -36,6 +50,7 @@ Object.assign(hooks, {
   afterItemChange,
   renderInspector,
   renderItemList,
+  renderRoomMenu,
   renderChecks,
   showHint,
   exitPhoto,
@@ -72,8 +87,6 @@ window.addEventListener('wright:open', () => {
   if (document.body.dataset.sheet) setSheet('');
 });
 
-// Phones: the grabber follows the finger. Let go above the middle for the tall sheet, below it for the short one, or
-// near the bottom to close it. A tap (or Enter on the keyboard) switches between short and tall; × closes.
 function closeSheet() {
   if (document.body.dataset.sheet === 'piece' && S.selectedId) select(null);
   else setSheet('');
@@ -87,7 +100,7 @@ document.addEventListener('pointerdown', (e) => {
   grab = { sh, id: e.pointerId, y: e.clientY, h: sh.getBoundingClientRect().height, moved: false };
   try {
     g.setPointerCapture(e.pointerId);
-  } catch (_) {}
+  } catch {}
 });
 document.addEventListener(
   'pointermove',
@@ -121,7 +134,7 @@ function endGrab(e) {
 }
 document.addEventListener('pointerup', endGrab);
 document.addEventListener('pointercancel', endGrab);
-// Keyboard (and anything without pointer events) still switches heights with a click; a pointer tap was handled above.
+
 document.addEventListener('click', (e) => {
   const c = e.target.closest('[data-sheet-close]');
   if (c) {
@@ -130,7 +143,7 @@ document.addEventListener('click', (e) => {
   }
   const g = e.target.closest('[data-grab]');
   if (!g) return;
-  if (performance.now() - grabUp < 600) return; // the click that follows a handled tap or drag
+  if (performance.now() - grabUp < 600) return;
   document.body.dataset.detent = document.body.dataset.detent === 'full' ? 'peek' : 'full';
 });
 document.addEventListener('focusin', (e) => {
@@ -143,19 +156,49 @@ const topBar = document.querySelector('header.top');
 new ResizeObserver(() =>
   document.documentElement.style.setProperty('--top-h', topBar.offsetHeight + 'px'),
 ).observe(topBar);
-/* ---------- boot ---------- */
+
 renderCatalog();
 renderWalls();
 rebuildAll();
 resize();
 goView('overview', 0);
 requestAnimationFrame(loop);
+if (store.fresh) openWizard('new');
 window.__fitwrightPlanner = {
   getRoom: () => toFit(),
+  getSpace: () => spaceToFile(),
+  setSpace(space) {
+    checkpoint();
+    setSpace(space);
+    rebuildAll();
+    goView(S.view, 0);
+  },
+  applyPlan(plan) {
+    checkpoint();
+    applyPlan(plan);
+    rebuildAll();
+    goView(S.view, 0);
+  },
+  switchRoom(index) {
+    const ok = switchRoom(index);
+    if (ok) goView(S.view, 0);
+    return ok;
+  },
+  addRoom(templateId, name, size) {
+    const i = addRoom(templateId, name, size);
+    if (i >= 0) goView(S.view, 0);
+    return i;
+  },
+  removeRoom(index) {
+    return removeRoom(index);
+  },
+  roomCount,
   setRoom(fit) {
     checkpoint();
-    store.rooms[0] = fromFit(normalizeRoom(fit));
-    store.current = 0;
+    const name = room().name;
+    const next = fromFit(normalizeRoom(fit));
+    next.name = name || 'My room';
+    store.rooms[store.current] = next;
     S.selectedId = null;
     rebuildAll();
     goView(S.view, 0);
@@ -163,8 +206,9 @@ window.__fitwrightPlanner = {
   },
   setDecRoom(r) {
     checkpoint();
-    store.rooms[0] = r;
-    store.current = 0;
+    const name = r && r.name ? r.name : room().name;
+    store.rooms[store.current] = r;
+    store.rooms[store.current].name = name;
     S.selectedId = null;
     rebuildAll();
     goView(S.view, 0);
