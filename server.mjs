@@ -42,7 +42,11 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && publicFiles[url.pathname]) {
       const [file, type] = publicFiles[url.pathname];
       const body = await readFile(join(here, file));
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+      });
       res.end(body);
       return;
     }
@@ -57,7 +61,9 @@ const server = createServer(async (req, res) => {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`Fitwright on http://127.0.0.1:${PORT} (provider: ${providerConfigured() ? providerModel() + ' via Nexus' : 'not configured'})`);
+    console.log(
+      `Fitwright on http://127.0.0.1:${PORT} (provider: ${providerConfigured() ? providerModel() + ' via Nexus' : 'not configured'})`,
+    );
   });
 }
 export { server };

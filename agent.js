@@ -28,13 +28,18 @@ Rules:
 const MAX_TURNS = 8;
 
 export class AgentError extends Error {
-  constructor(message, status = 502) { super(message); this.status = status; }
+  constructor(message, status = 502) {
+    super(message);
+    this.status = status;
+  }
 }
 
 function sanitizeHistory(history) {
   if (!Array.isArray(history)) return [];
-  return history.slice(-8).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-    .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+  return history
+    .slice(-8)
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
 }
 
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
@@ -43,7 +48,8 @@ const IMAGE_DATA_URL = /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]
 /* The browser downscales attachments before sending; the server only accepts a bounded image data URL. */
 function normalizeImage(image) {
   if (image === undefined || image === null || image === '') return null;
-  if (typeof image !== 'string' || !IMAGE_DATA_URL.test(image)) throw new AgentError('Attached image must be a PNG, JPEG, WebP or GIF data URL.', 400);
+  if (typeof image !== 'string' || !IMAGE_DATA_URL.test(image))
+    throw new AgentError('Attached image must be a PNG, JPEG, WebP or GIF data URL.', 400);
   if (image.length > MAX_IMAGE_BYTES) throw new AgentError('Attached image is too large.', 413);
   return image;
 }
@@ -69,17 +75,20 @@ export function providerModel(env = process.env) {
 function traceSummary(result) {
   if (result.error) return result.error;
   if (result.photo) return `photo requested (${result.photo.samples} samples)`;
-  if (result.moved === true) return `moved ${result.placed ? result.placed.label : 'item'} to (${result.placed.x}, ${result.placed.y})`;
+  if (result.moved === true)
+    return `moved ${result.placed ? result.placed.label : 'item'} to (${result.placed.x}, ${result.placed.y})`;
   if (result.added) return `added ${result.added.label} at (${result.added.x}, ${result.added.y})`;
-  if (result.removed) return `removed ${Array.isArray(result.removed) ? result.removed.join(', ') : result.removed}`;
+  if (result.removed)
+    return `removed ${Array.isArray(result.removed) ? result.removed.join(', ') : result.removed}`;
   if (result.door) return `updated ${result.door.label} on the ${result.door.wall} wall`;
   if (result.finishes) return `finishes: ${result.finishes.floor} floor, ${result.finishes.wall} walls`;
   if (result.group && result.members) return `grouped ${result.members.join(', ')} as ${result.group}`;
   if (result.group && result.moved) return `moved group (${result.moved.label})`;
   if (result.ungrouped) return `ungrouped ${result.ungrouped.join(', ') || 'pieces'}`;
-  if (Array.isArray(result.items) && result.locked !== undefined) return `${result.locked ? 'locked' : 'unlocked'} ${result.items.join(', ')}`;
-  const errs = (result.issues || []).filter(i => i.level === 'error');
-  const warns = (result.issues || []).filter(i => i.level === 'warning');
+  if (Array.isArray(result.items) && result.locked !== undefined)
+    return `${result.locked ? 'locked' : 'unlocked'} ${result.items.join(', ')}`;
+  const errs = (result.issues || []).filter((i) => i.level === 'error');
+  const warns = (result.issues || []).filter((i) => i.level === 'warning');
   return `${errs.length} error${errs.length === 1 ? '' : 's'}, ${warns.length} warning${warns.length === 1 ? '' : 's'}`;
 }
 
@@ -88,20 +97,35 @@ function traceSummary(result) {
  * @returns {{ room: object, reply: string, trace: object[], model: string, usage: object, turns: number }}
  */
 export async function ask({
-  room, message, history = [], image = null, env = process.env, fetchImpl = fetch,
-  onEvent = () => {}, maxTurns = MAX_TURNS, timeoutMs = 90_000,
+  room,
+  message,
+  history = [],
+  image = null,
+  env = process.env,
+  fetchImpl = fetch,
+  onEvent = () => {},
+  maxTurns = MAX_TURNS,
+  timeoutMs = 90_000,
 }) {
   const attached = normalizeImage(image);
   const text = typeof message === 'string' ? message.trim() : '';
-  if (!text && !attached) throw new AgentError('Say what you want to do with the room, or attach an image.', 400);
+  if (!text && !attached)
+    throw new AgentError('Say what you want to do with the room, or attach an image.', 400);
   if (text.length > 2000) throw new AgentError('Message is too long (2000 characters max).', 400);
   const userText = text || 'Use the attached image as context.';
   const { baseUrl, apiKey, model } = apiConfig(env);
-  if (!baseUrl || !apiKey) throw new AgentError('Wright’s chat is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).', 503);
+  if (!baseUrl || !apiKey)
+    throw new AgentError(
+      'Wright’s chat is not configured on this server (set NEXUS_BASE_URL and NEXUS_API_KEY).',
+      503,
+    );
 
   let state = normalizeRoom(room && typeof room === 'object' ? room : defaultRoom());
   const userContent = attached
-    ? [{ type: 'text', text: userText }, { type: 'image_url', image_url: { url: attached } }]
+    ? [
+        { type: 'text', text: userText },
+        { type: 'image_url', image_url: { url: attached } },
+      ]
     : userText;
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
@@ -119,13 +143,20 @@ export async function ask({
 
   for (; turns < maxTurns; turns++) {
     const remaining = deadline - Date.now();
-    if (remaining <= 1000) throw new AgentError('The model took too long to respond. Try a smaller request.', 504);
+    if (remaining <= 1000)
+      throw new AgentError('The model took too long to respond. Try a smaller request.', 504);
     let res;
     try {
       res = await fetchImpl(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model, messages, tools: TOOL_DEFINITIONS, tool_choice: 'auto', max_tokens: 1200 }),
+        body: JSON.stringify({
+          model,
+          messages,
+          tools: TOOL_DEFINITIONS,
+          tool_choice: 'auto',
+          max_tokens: 1200,
+        }),
         signal: AbortSignal.timeout(remaining),
       });
     } catch (e) {
@@ -134,11 +165,19 @@ export async function ask({
     const text = await res.text();
     if (!res.ok) {
       let detail = text.slice(0, 300);
-      try { detail = JSON.parse(text).message || detail; } catch { /* keep raw */ }
+      try {
+        detail = JSON.parse(text).message || detail;
+      } catch {
+        /* keep raw */
+      }
       throw new AgentError(`The model request failed (${res.status}): ${detail}`, 502);
     }
     let data;
-    try { data = JSON.parse(text); } catch { throw new AgentError('The model returned a non-JSON response.', 502); }
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new AgentError('The model returned a non-JSON response.', 502);
+    }
     if (data.usage) for (const k of Object.keys(usage)) usage[k] += Number(data.usage[k]) || 0;
     if (data.model) servedModel = data.model;
     const choice = data.choices && data.choices[0];
@@ -160,9 +199,13 @@ export async function ask({
         // Some OpenAI-compatible providers return already-parsed arguments objects.
         if (raw && typeof raw === 'object') args = raw;
         else if (typeof raw === 'string' && raw.trim()) args = JSON.parse(raw);
-      } catch { parseError = 'Tool arguments were not valid JSON.'; }
+      } catch {
+        parseError = 'Tool arguments were not valid JSON.';
+      }
       const before = state;
-      const out = parseError ? { room: state, result: { ok: false, error: parseError } } : runTool(state, name, args);
+      const out = parseError
+        ? { room: state, result: { ok: false, error: parseError } }
+        : runTool(state, name, args);
       state = out.room;
       const changed = out.room !== before;
       if (changed) steps.push({ name, room: state });
@@ -170,7 +213,11 @@ export async function ask({
       const event = { type: 'tool', name, args, ok: !out.result.error, summary: traceSummary(out.result) };
       trace.push(event);
       onEvent(event);
-      messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(out.result).slice(0, 6000) });
+      messages.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: JSON.stringify(out.result).slice(0, 6000),
+      });
     }
   }
 
@@ -181,28 +228,51 @@ export async function ask({
       const res = await fetchImpl(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model, messages: [...messages, { role: 'user', content: 'Summarise what you changed in the room in two short sentences, using the tool results above. Do not call tools.' }], max_tokens: 300 }),
+        body: JSON.stringify({
+          model,
+          messages: [
+            ...messages,
+            {
+              role: 'user',
+              content:
+                'Summarise what you changed in the room in two short sentences, using the tool results above. Do not call tools.',
+            },
+          ],
+          max_tokens: 300,
+        }),
         signal: AbortSignal.timeout(remaining),
       });
       if (res.ok) {
         const data = await res.json();
-        const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        const text =
+          data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
         if (typeof text === 'string' && text.trim()) reply = text.trim();
         if (data.model) servedModel = data.model;
       }
-    } catch { /* fall back to the deterministic summary below */ }
+    } catch {
+      /* fall back to the deterministic summary below */
+    }
   }
   if (!reply) {
     const { issues } = roomIssues(state);
-    const errs = issues.filter(i => i.level === 'error');
+    const errs = issues.filter((i) => i.level === 'error');
     reply = errs.length
-      ? `The room still has ${errs.length} error${errs.length === 1 ? '' : 's'}: ${errs.map(e => e.message).join('; ')}.`
+      ? `The room still has ${errs.length} error${errs.length === 1 ? '' : 's'}: ${errs.map((e) => e.message).join('; ')}.`
       : `Done. The room has no errors.${state.items.length ? ` It has ${state.items.map(itemLabel).join(', ')}.` : ''}`;
   }
   const final = { type: 'final', text: reply };
   trace.push(final);
   onEvent(final);
-  return { room: state, reply, trace, steps, ...(photo ? { photo } : {}), model: servedModel, usage, turns: turns + 1 };
+  return {
+    room: state,
+    reply,
+    trace,
+    steps,
+    ...(photo ? { photo } : {}),
+    model: servedModel,
+    usage,
+    turns: turns + 1,
+  };
 }
 
 export { formatCm };

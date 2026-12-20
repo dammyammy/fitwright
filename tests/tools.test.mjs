@@ -12,7 +12,15 @@ const add = (room, type, x, y, extra = {}) => {
 
 test('set_finishes validates and edits paints, trim, floor and per-wall paints', () => {
   const room = base();
-  let out = runTool(room, 'set_finishes', { wall: '#bcc5aa', floor: 'walnut', floor_pattern: 'herringbone', trim: '#2b2b2c', decor: 'board-batten', rail: 95, crown: true });
+  let out = runTool(room, 'set_finishes', {
+    wall: '#bcc5aa',
+    floor: 'walnut',
+    floor_pattern: 'herringbone',
+    trim: '#2b2b2c',
+    decor: 'board-batten',
+    rail: 95,
+    crown: true,
+  });
   assert.equal(out.result.ok, true);
   assert.equal(out.room.wall, '#bcc5aa');
   assert.equal(out.room.floor, 'walnut');
@@ -23,7 +31,12 @@ test('set_finishes validates and edits paints, trim, floor and per-wall paints',
   assert.equal(out.room.crown, true);
   assert.equal(out.result.finishes.wall, '#bcc5aa');
 
-  out = runTool(out.room, 'set_finishes', { wall_side: 'west', wall: '#c99c84', lower: '#3f4c66', split: 110 });
+  out = runTool(out.room, 'set_finishes', {
+    wall_side: 'west',
+    wall: '#c99c84',
+    lower: '#3f4c66',
+    split: 110,
+  });
   assert.equal(out.result.ok, true);
   assert.deepEqual(out.room.paints.west, { wall: '#c99c84', lower: '#3f4c66' });
   assert.equal(out.room.split, 110);
@@ -46,10 +59,18 @@ test('set_finishes validates and edits paints, trim, floor and per-wall paints',
 
 test('add_door, set_door and remove_door manage extra doors and the main door', () => {
   const room = base();
-  let out = runTool(room, 'add_door', { wall: 'north', offset: 100, width: 90, style: 'double', glass: 'full', swing: 'out', hinge: 'high' });
+  let out = runTool(room, 'add_door', {
+    wall: 'north',
+    offset: 100,
+    width: 90,
+    style: 'double',
+    glass: 'full',
+    swing: 'out',
+    hinge: 'high',
+  });
   assert.equal(out.result.ok, true);
   const id = out.result.added.id;
-  const door = out.room.items.find(i => i.id === id);
+  const door = out.room.items.find((i) => i.id === id);
   assert.equal(door.type, 'door');
   assert.equal(door.wall, 'north');
   assert.equal(door.style, 'double');
@@ -77,7 +98,10 @@ test('add_door, set_door and remove_door manage extra doors and the main door', 
 
   const removed = runTool(out.room, 'remove_door', { id });
   assert.equal(removed.result.ok, true);
-  assert.equal(removed.room.items.some(i => i.id === id), false);
+  assert.equal(
+    removed.room.items.some((i) => i.id === id),
+    false,
+  );
 });
 
 test('a door item must sit on its wall and not overlap another door on the same wall', () => {
@@ -91,7 +115,10 @@ test('a door item must sit on its wall and not overlap another door on the same 
   assert.equal(mainOverlap.result.ok, false);
   assert.match(mainOverlap.result.error, /main room door/i);
   const issues = roomIssues(out.room).issues;
-  assert.equal(issues.some(i => i.code === 'door_off_wall' || i.code === 'door_overlap'), false);
+  assert.equal(
+    issues.some((i) => i.code === 'door_off_wall' || i.code === 'door_overlap'),
+    false,
+  );
 });
 
 test('group_items, ungroup_items and set_lock move, rotate, remove and lock together', () => {
@@ -101,15 +128,20 @@ test('group_items, ungroup_items and set_lock move, rotate, remove and lock toge
   assert.equal(out.result.ok, true);
   assert.equal(out.result.group, 'living');
   assert.deepEqual(out.result.members.sort(), [a.id, b.id].sort());
-  assert.deepEqual(groupMembers(out.room, out.room.items[0]).map(i => i.id).sort(), [a.id, b.id].sort());
+  assert.deepEqual(
+    groupMembers(out.room, out.room.items[0])
+      .map((i) => i.id)
+      .sort(),
+    [a.id, b.id].sort(),
+  );
 
   const single = runTool(out.room, 'group_items', { ids: [a.id] });
   assert.equal(single.result.ok, false);
 
   const moved = runTool(out.room, 'move_item', { id: a.id, x: 230, y: 220 });
   assert.equal(moved.result.ok, true);
-  const sofa = moved.room.items.find(i => i.id === a.id);
-  const coffee = moved.room.items.find(i => i.id === b.id);
+  const sofa = moved.room.items.find((i) => i.id === a.id);
+  const coffee = moved.room.items.find((i) => i.id === b.id);
   assert.equal(sofa.x, 230);
   assert.equal(sofa.y, 220);
   assert.equal(coffee.x, 230);
@@ -117,11 +149,17 @@ test('group_items, ungroup_items and set_lock move, rotate, remove and lock toge
 
   const rotated = runTool(moved.room, 'move_item', { id: a.id, rotation: 90 });
   assert.equal(rotated.result.ok, true);
-  assert.notEqual(rotated.room.items.find(i => i.id === a.id).rotation, sofa.rotation);
+  assert.notEqual(rotated.room.items.find((i) => i.id === a.id).rotation, sofa.rotation);
 
   const locked = runTool(rotated.room, 'set_lock', { ids: [a.id], locked: true });
   assert.equal(locked.result.ok, true);
-  assert.equal(groupLocked(locked.room, locked.room.items.find(i => i.id === b.id)), true);
+  assert.equal(
+    groupLocked(
+      locked.room,
+      locked.room.items.find((i) => i.id === b.id),
+    ),
+    true,
+  );
 
   const refuseMove = runTool(locked.room, 'move_item', { id: b.id, x: 100, y: 100 });
   assert.equal(refuseMove.result.ok, false);
@@ -134,7 +172,10 @@ test('group_items, ungroup_items and set_lock move, rotate, remove and lock toge
   assert.equal(unlocked.result.ok, true);
   const removed = runTool(unlocked.room, 'remove_item', { id: b.id });
   assert.equal(removed.result.ok, true);
-  assert.equal(removed.room.items.some(i => i.id === a.id), false);
+  assert.equal(
+    removed.room.items.some((i) => i.id === a.id),
+    false,
+  );
 
   const c = add(base(), 'sofa', 200, 200);
   const d = add(c.room, 'coffee', 200, 300);
@@ -142,7 +183,10 @@ test('group_items, ungroup_items and set_lock move, rotate, remove and lock toge
   const ungrouped = runTool(grouped.room, 'ungroup_items', { ids: [c.id] });
   assert.equal(ungrouped.result.ok, true);
   assert.ok(ungrouped.result.ungrouped.length === 1);
-  assert.equal(ungrouped.room.items.every(i => i.group === undefined), true);
+  assert.equal(
+    ungrouped.room.items.every((i) => i.group === undefined),
+    true,
+  );
 });
 
 test('request_photo asks the browser for a render without changing the room', () => {
@@ -164,19 +208,33 @@ test('roomSummary exposes doors, finishes and group fields', () => {
   assert.equal(summary.room.finishes.wall, '#bcc5aa');
   assert.equal(summary.room.finishes.floor, 'walnut');
   assert.equal(summary.room.doors.length, 1);
-  assert.equal(summary.items.find(i => i.type === 'door').style, 'sliding');
-  assert.equal(summary.items.find(i => i.type === 'door').wall, 'north');
+  assert.equal(summary.items.find((i) => i.type === 'door').style, 'sliding');
+  assert.equal(summary.items.find((i) => i.type === 'door').wall, 'north');
 });
 
 test('styling fields on add_item and move_item are stored, type-gated and exposed in roomSummary', () => {
-  let out = runTool(base(), 'add_item', { type: 'sofa', x: 150, y: 150, color: '#3F4C66', curtain: 'closed', bed_size: 'king' });
+  let out = runTool(base(), 'add_item', {
+    type: 'sofa',
+    x: 150,
+    y: 150,
+    color: '#3F4C66',
+    curtain: 'closed',
+    bed_size: 'king',
+  });
   assert.equal(out.result.added.color, '#3f4c66');
   assert.equal(out.result.added.curtain, undefined, 'curtain is not a sofa field');
   assert.equal(out.result.added.bed_size, undefined, 'bed_size is not a sofa field');
   let room = out.room;
 
   // Invalid values are dropped rather than stored.
-  out = runTool(room, 'add_item', { type: 'window', wall: 'north', x: 150, y: 0, curtain: 'ajar', curtain_color: 'blue' });
+  out = runTool(room, 'add_item', {
+    type: 'window',
+    wall: 'north',
+    x: 150,
+    y: 0,
+    curtain: 'ajar',
+    curtain_color: 'blue',
+  });
   assert.equal(out.result.added.curtain, undefined);
   assert.equal(out.result.added.curtain_color, undefined);
   room = out.room;
@@ -195,15 +253,26 @@ test('styling fields on add_item and move_item are stored, type-gated and expose
   // A wall-mounted TV does not need a TV stand.
   out = runTool(room, 'add_item', { type: 'tv', x: 300, y: 300, screen_inches: 65, mount: 'wall' });
   assert.equal(out.result.added.mount, 'wall');
-  assert.equal(out.result.issues.some(i => i.code === 'tv_off_stand'), false);
+  assert.equal(
+    out.result.issues.some((i) => i.code === 'tv_off_stand'),
+    false,
+  );
   room = out.room;
   out = runTool(room, 'move_item', { id: out.result.added.id, mount: 'stand' });
   assert.equal(out.result.moved.mount, 'stand');
-  assert.ok(out.result.issues.some(i => i.code === 'tv_off_stand'));
+  assert.ok(out.result.issues.some((i) => i.code === 'tv_off_stand'));
   room = out.room;
 
   // Sectional chaise/recline, clamped to their ranges.
-  out = runTool(room, 'add_item', { type: 'sectional', x: 200, y: 200, chaise: 'right', recline: 'ends', recline_depth: 500, wall_gap: -10 });
+  out = runTool(room, 'add_item', {
+    type: 'sectional',
+    x: 200,
+    y: 200,
+    chaise: 'right',
+    recline: 'ends',
+    recline_depth: 500,
+    wall_gap: -10,
+  });
   assert.equal(out.result.added.chaise, 'right');
   assert.equal(out.result.added.recline, 'ends');
   assert.equal(out.result.added.recline_depth, 100);
@@ -211,7 +280,14 @@ test('styling fields on add_item and move_item are stored, type-gated and expose
   room = out.room;
 
   // Tree, person, bed and rug styling.
-  out = runTool(room, 'add_item', { type: 'christmas_tree', x: 80, y: 80, lights: false, tree_decor: 'garland', bauble_colors: 'gold' });
+  out = runTool(room, 'add_item', {
+    type: 'christmas_tree',
+    x: 80,
+    y: 80,
+    lights: false,
+    tree_decor: 'garland',
+    bauble_colors: 'gold',
+  });
   assert.equal(out.result.added.lights, false);
   assert.equal(out.result.added.tree_decor, 'garland');
   assert.equal(out.result.added.bauble_colors, 'gold');
@@ -236,30 +312,44 @@ test('styling fields on add_item and move_item are stored, type-gated and expose
   room = out.room;
 
   const summary = roomSummary(room);
-  assert.ok(summary.items.some(i => i.type === 'sofa' && i.color === '#3f4c66'));
-  assert.ok(summary.items.some(i => i.type === 'sectional' && i.chaise === 'right' && i.recline === 'ends'));
-  assert.ok(summary.items.some(i => i.type === 'man' && i.pose === 'walk' && i.walk === 200));
-  assert.ok(summary.items.some(i => i.type === 'bed_double' && i.bed_size === 'king'));
+  assert.ok(summary.items.some((i) => i.type === 'sofa' && i.color === '#3f4c66'));
+  assert.ok(
+    summary.items.some((i) => i.type === 'sectional' && i.chaise === 'right' && i.recline === 'ends'),
+  );
+  assert.ok(summary.items.some((i) => i.type === 'man' && i.pose === 'walk' && i.walk === 200));
+  assert.ok(summary.items.some((i) => i.type === 'bed_double' && i.bed_size === 'king'));
 });
 
 test('a wall-mounted TV with a wall snaps onto that wall and stays out of stand and door checks', () => {
   let out = runTool(base(), 'add_item', { type: 'tv_stand', x: 240, y: 25 });
-  out = runTool(out.room, 'add_item', { type: 'tv', x: 240, y: 12, screen_inches: 65, mount: 'wall', wall: 'north' });
+  out = runTool(out.room, 'add_item', {
+    type: 'tv',
+    x: 240,
+    y: 12,
+    screen_inches: 65,
+    mount: 'wall',
+    wall: 'north',
+  });
   const tv = out.result.added;
   assert.equal(tv.mount, 'wall');
   assert.equal(tv.wall, 'north');
   assert.equal(tv.y, 0);
   assert.equal(tv.rotation, 0);
   assert.equal(tv.elev, 69.5); // 110 cm screen centre minus half the 81 cm height
-  assert.equal(out.result.issues.some(i => i.level === 'error'), false);
+  assert.equal(
+    out.result.issues.some((i) => i.level === 'error'),
+    false,
+  );
 
   // Restyling onto a stand returns it to free positioning and it needs a stand again.
   out = runTool(out.room, 'move_item', { id: tv.id, mount: 'stand' });
   assert.equal(out.result.moved.mount, 'stand');
-  assert.ok(out.result.issues.some(i => i.code === 'tv_off_stand'));
+  assert.ok(out.result.issues.some((i) => i.code === 'tv_off_stand'));
   out = runTool(out.room, 'move_item', { id: tv.id, mount: 'wall', wall: 'north' });
   assert.equal(out.result.moved.wall, 'north');
   assert.equal(out.result.moved.y, 0);
-  assert.equal(out.result.issues.some(i => i.level === 'error'), false);
+  assert.equal(
+    out.result.issues.some((i) => i.level === 'error'),
+    false,
+  );
 });
-

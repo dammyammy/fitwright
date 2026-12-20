@@ -9,7 +9,11 @@ const MAX_ASK_BODY = 8 * 1024 * 1024;
 
 export function json(res, status, body) {
   const text = JSON.stringify(body);
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
   res.end(text);
 }
 
@@ -23,14 +27,17 @@ export async function readBody(req, limit = MAX_BODY) {
     if (size > limit) throw new AgentError('Request is too large.', 413);
     chunks.push(chunk);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); }
-  catch { throw new AgentError('Request body is not valid JSON.', 400); }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    throw new AgentError('Request body is not valid JSON.', 400);
+  }
 }
 
 export function localAddress(req) {
   return (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 }
-export const isLoopback = addr => addr === '127.0.0.1' || addr === '::1' || addr === 'localhost';
+export const isLoopback = (addr) => addr === '127.0.0.1' || addr === '::1' || addr === 'localhost';
 
 // Returns true when the request was handled as an API route; false lets the caller fall through.
 export async function handleApi(req, res, url) {
@@ -39,8 +46,15 @@ export async function handleApi(req, res, url) {
     json(res, 200, {
       provider: providerConfigured(env) ? 'nexus' : 'none',
       model: providerModel(env),
-      catalogue: Object.entries(CATALOGUE).map(([type, c]) => ({ type, label: c.label, w: c.w, d: c.d, h: c.h, ...(type === 'tv' ? { screen_inches: c.screen_inches } : {}) })),
-      tvSizes: [43, 55, 65, 75, 85].map(inches => ({ inches, ...tvSize(inches) })),
+      catalogue: Object.entries(CATALOGUE).map(([type, c]) => ({
+        type,
+        label: c.label,
+        w: c.w,
+        d: c.d,
+        h: c.h,
+        ...(type === 'tv' ? { screen_inches: c.screen_inches } : {}),
+      })),
+      tvSizes: [43, 55, 65, 75, 85].map((inches) => ({ inches, ...tvSize(inches) })),
     });
     return true;
   }
@@ -54,14 +68,27 @@ export async function handleApi(req, res, url) {
       return true;
     }
     const body = await readBody(req, MAX_ASK_BODY);
-    const result = await ask({ room: body.room, message: body.message, history: body.history, image: body.image });
-    json(res, 200, { room: result.room, reply: result.reply, trace: result.trace, steps: result.steps || [], ...(result.photo ? { photo: result.photo } : {}), model: result.model, usage: result.usage });
+    const result = await ask({
+      room: body.room,
+      message: body.message,
+      history: body.history,
+      image: body.image,
+    });
+    json(res, 200, {
+      room: result.room,
+      reply: result.reply,
+      trace: result.trace,
+      steps: result.steps || [],
+      ...(result.photo ? { photo: result.photo } : {}),
+      model: result.model,
+      usage: result.usage,
+    });
     return true;
   }
   if (req.method === 'POST' && url.pathname === '/api/spot') {
     const body = await readBody(req);
     const room = normalizeRoom(body.room && typeof body.room === 'object' ? body.room : defaultRoom());
-    if (!room.items.some(i => i.id === body.id)) {
+    if (!room.items.some((i) => i.id === body.id)) {
       json(res, 404, { error: 'No item with that id.' });
       return true;
     }
@@ -70,7 +97,7 @@ export async function handleApi(req, res, url) {
       json(res, 200, { found: false, room, message: 'No spot found where it fits without errors.' });
       return true;
     }
-    const items = room.items.map(i => i.id === body.id ? { ...i, ...spot.item, id: i.id } : i);
+    const items = room.items.map((i) => (i.id === body.id ? { ...i, ...spot.item, id: i.id } : i));
     json(res, 200, { found: true, moved: spot.moved, room: normalizeRoom({ ...room, items }) });
     return true;
   }

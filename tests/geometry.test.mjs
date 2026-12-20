@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  CATALOGUE, defaultRoom, normalizeRoom, normalizeItem, roomIssues, findSpot, footprint, tvSize, doorCells,
+  CATALOGUE,
+  defaultRoom,
+  normalizeRoom,
+  normalizeItem,
+  roomIssues,
+  findSpot,
+  footprint,
+  tvSize,
+  doorCells,
 } from '../geometry.js';
 
-const codes = room => roomIssues(room).issues.map(i => i.code);
+const codes = (room) => roomIssues(room).issues.map((i) => i.code);
 const add = (room, type, x, y, extra = {}) => {
   const it = normalizeRoom({ ...room, items: [...room.items, { type, x, y, ...extra }] });
   return { room: it, id: it.items.at(-1).id };
@@ -19,7 +27,9 @@ test('a default empty room has no issues', () => {
 
 test('normalizeRoom clamps room and door, drops unknown items, reissues duplicate ids', () => {
   const room = normalizeRoom({
-    width: 50, depth: 9999, height: 50,
+    width: 50,
+    depth: 9999,
+    height: 50,
     door: { wall: 'diagonal', offset: -10, width: 500 },
     items: [
       { id: 'a', type: 'sofa', x: 100, y: 100 },
@@ -35,13 +45,16 @@ test('normalizeRoom clamps room and door, drops unknown items, reissues duplicat
   assert.equal(room.door.width, 140);
   assert.equal(room.door.offset, 0);
   assert.equal(room.items.length, 3);
-  assert.equal(new Set(room.items.map(i => i.id)).size, 3);
+  assert.equal(new Set(room.items.map((i) => i.id)).size, 3);
   assert.equal(room.items[2].screen_inches, 100);
   assert.equal(room.items[2].w, tvSize(100).w);
 });
 
 test('normalizeItem rejects non-numeric positions and normalizeRoom skips the item', () => {
-  assert.throws(() => normalizeItem({ type: 'sofa', x: 'left', y: 0 }, { width: 400, depth: 400 }), /numbers/);
+  assert.throws(
+    () => normalizeItem({ type: 'sofa', x: 'left', y: 0 }, { width: 400, depth: 400 }),
+    /numbers/,
+  );
   assert.equal(normalizeRoom({ items: [{ type: 'sofa', x: 'left', y: 0 }] }).items.length, 0);
 });
 
@@ -49,7 +62,7 @@ test('overlap is an error and names both pieces', () => {
   let { room, id: a } = add(defaultRoom(), 'sofa', 200, 100);
   let b;
   ({ room, id: b } = add(room, 'coffee', 200, 100));
-  const issues = roomIssues(room).issues.filter(i => i.code === 'overlap');
+  const issues = roomIssues(room).issues.filter((i) => i.code === 'overlap');
   assert.equal(issues.length, 1);
   assert.equal(issues[0].level, 'error');
   assert.deepEqual(issues[0].items.sort(), [a, b].sort());
@@ -67,7 +80,11 @@ test('out of room is an error, and rotation swaps the footprint', () => {
 });
 
 test('door swing sector depends on wall, hinge and swing direction', () => {
-  const base = normalizeRoom({ width: 400, depth: 400, door: { wall: 'north', offset: 100, width: 90, swing: 'in', hinge: 'low' } });
+  const base = normalizeRoom({
+    width: 400,
+    depth: 400,
+    door: { wall: 'north', offset: 100, width: 90, swing: 'in', hinge: 'low' },
+  });
   const cells = doorCells(base);
   assert.ok(cells.length > 50);
   assert.ok(cells.every(([x, y]) => y > 0 && x >= 100 - 1e-9 && x <= 190 + 1e-9));
@@ -75,13 +92,24 @@ test('door swing sector depends on wall, hinge and swing direction', () => {
   const high = doorCells(normalizeRoom({ ...base, door: { ...base.door, hinge: 'high' } }));
   assert.ok(high.every(([x]) => x <= 190 + 1e-9 && x >= 100 - 1e-9));
   // Door at the west wall opens along +x from the hinge at y=offset.
-  const west = doorCells(normalizeRoom({ width: 400, depth: 400, door: { wall: 'west', offset: 50, width: 90, swing: 'in', hinge: 'low' } }));
+  const west = doorCells(
+    normalizeRoom({
+      width: 400,
+      depth: 400,
+      door: { wall: 'west', offset: 50, width: 90, swing: 'in', hinge: 'low' },
+    }),
+  );
   assert.ok(west.every(([x, y]) => x > 0 && x <= 90 + 1e-9 && y >= 50 - 1e-9 && y <= 140 + 1e-9));
 });
 
 test('a piece in the door swing is an error', () => {
-  const room = normalizeRoom({ width: 400, depth: 400, door: { wall: 'south', offset: 100, width: 90, swing: 'in', hinge: 'low' }, items: [{ type: 'sofa', x: 145, y: 350 }] });
-  const issue = roomIssues(room).issues.find(i => i.code === 'door_swing');
+  const room = normalizeRoom({
+    width: 400,
+    depth: 400,
+    door: { wall: 'south', offset: 100, width: 90, swing: 'in', hinge: 'low' },
+    items: [{ type: 'sofa', x: 145, y: 350 }],
+  });
+  const issue = roomIssues(room).issues.find((i) => i.code === 'door_swing');
   assert.ok(issue);
   assert.equal(issue.level, 'error');
 });
@@ -89,47 +117,66 @@ test('a piece in the door swing is an error', () => {
 test('walkway warning for unrelated pieces closer than 45 cm; close pairs have their own minimum', () => {
   let { room } = add(defaultRoom(600, 600), 'sofa', 100, 100);
   ({ room } = add(room, 'dining_table', 100, 230)); // 40 cm edge gap → walkway warning
-  assert.ok(roomIssues(room).issues.some(i => i.code === 'walkway'));
+  assert.ok(roomIssues(room).issues.some((i) => i.code === 'walkway'));
   let r2 = defaultRoom(600, 600);
   let sofaId;
   ({ room: r2, id: sofaId } = add(r2, 'sofa', 100, 100));
   ({ room: r2 } = add(r2, 'coffee', 100, 205)); // 30 cm gap: 25 minimum → ok
-  assert.ok(!roomIssues(r2).issues.some(i => i.code === 'walkway' || i.code === 'too_close'));
-  const r3 = normalizeRoom({ ...r2, items: r2.items.map((i, k) => k === 1 ? { ...i, y: 195 } : i) }); // 20 cm gap → too close
-  assert.ok(roomIssues(r3).issues.some(i => i.code === 'too_close'));
+  assert.ok(!roomIssues(r2).issues.some((i) => i.code === 'walkway' || i.code === 'too_close'));
+  const r3 = normalizeRoom({ ...r2, items: r2.items.map((i, k) => (k === 1 ? { ...i, y: 195 } : i)) }); // 20 cm gap → too close
+  assert.ok(roomIssues(r3).issues.some((i) => i.code === 'too_close'));
   assert.ok(sofaId);
 });
 
 test('TV must stand on a TV stand; viewing distance uses screen diagonal', () => {
   const tv = tvSize(55);
-  const r = normalizeRoom({ width: 600, depth: 600, items: [{ type: 'tv', x: 300, y: 10, screen_inches: 55 }] });
+  const r = normalizeRoom({
+    width: 600,
+    depth: 600,
+    items: [{ type: 'tv', x: 300, y: 10, screen_inches: 55 }],
+  });
   assert.ok(codes(r).includes('tv_off_stand'));
-  const onStand = normalizeRoom({ width: 600, depth: 600, items: [{ type: 'tv_stand', x: 300, y: 25 }, { type: 'tv', x: 300, y: 25, screen_inches: 55 }] });
+  const onStand = normalizeRoom({
+    width: 600,
+    depth: 600,
+    items: [
+      { type: 'tv_stand', x: 300, y: 25 },
+      { type: 'tv', x: 300, y: 25, screen_inches: 55 },
+    ],
+  });
   assert.ok(!codes(onStand).includes('tv_off_stand'));
   assert.ok(!codes(onStand).includes('overlap'));
   const far = normalizeRoom({ ...onStand, items: [...onStand.items, { type: 'sofa', x: 300, y: 560 }] });
-  assert.ok(roomIssues(far).issues.some(i => i.code === 'tv_too_far'));
+  assert.ok(roomIssues(far).issues.some((i) => i.code === 'tv_too_far'));
   const close = normalizeRoom({ ...onStand, items: [...onStand.items, { type: 'sofa', x: 300, y: 140 }] });
-  assert.ok(roomIssues(close).issues.some(i => i.code === 'tv_too_close'));
+  assert.ok(roomIssues(close).issues.some((i) => i.code === 'tv_too_close'));
   const good = normalizeRoom({ ...onStand, items: [...onStand.items, { type: 'sofa', x: 300, y: 300 }] });
-  assert.ok(!codes(good).some(c => c.startsWith('tv_too')));
+  assert.ok(!codes(good).some((c) => c.startsWith('tv_too')));
   assert.ok(tv.w > tv.h);
 });
 
 test('too tall is a warning', () => {
-  const room = normalizeRoom({ width: 400, depth: 400, height: 200, items: [{ type: 'wardrobe', x: 200, y: 200, h: 210 }] });
-  assert.ok(roomIssues(room).issues.some(i => i.code === 'too_tall' && i.level === 'warning'));
+  const room = normalizeRoom({
+    width: 400,
+    depth: 400,
+    height: 200,
+    items: [{ type: 'wardrobe', x: 200, y: 200, h: 210 }],
+  });
+  assert.ok(roomIssues(room).issues.some((i) => i.code === 'too_tall' && i.level === 'warning'));
 });
 
 test('findSpot moves an overlapping piece to the nearest error-free spot', () => {
   let { room, id } = add(defaultRoom(500, 500), 'sofa', 200, 100);
   ({ room, id } = add(room, 'armchair', 210, 110)); // overlaps sofa
-  assert.ok(roomIssues(room).errors.some(e => e.items.includes(id)));
+  assert.ok(roomIssues(room).errors.some((e) => e.items.includes(id)));
   const spot = findSpot(room, id);
   assert.equal(spot.found, true);
   assert.equal(spot.moved, true);
-  const moved = normalizeRoom({ ...room, items: room.items.map(i => i.id === id ? { ...i, ...spot.item } : i) });
-  const after = roomIssues(moved).errors.filter(e => e.items.includes(id));
+  const moved = normalizeRoom({
+    ...room,
+    items: room.items.map((i) => (i.id === id ? { ...i, ...spot.item } : i)),
+  });
+  const after = roomIssues(moved).errors.filter((e) => e.items.includes(id));
   assert.deepEqual(after, []);
 });
 
@@ -151,63 +198,118 @@ test('findSpot keeps a piece that already fits', () => {
 
 test('a person never overlaps or narrows a walkway, but must stand inside the room', () => {
   let { room } = add(defaultRoom(400, 400), 'sofa', 200, 200, { rotation: 0 });
-  room = normalizeRoom({ ...room, items: [...room.items, { id: 'p', type: 'man', x: 200, y: 200, rotation: 0 }] });
-  assert.deepEqual(roomIssues(room).issues.filter(i => i.items.includes('p')), []);
-  const outside = normalizeRoom({ ...room, items: room.items.map(i => i.id === 'p' ? { ...i, x: 5, y: 5 } : i) });
-  assert.ok(roomIssues(outside).issues.some(i => i.code === 'out_of_room' && i.items.includes('p')));
+  room = normalizeRoom({
+    ...room,
+    items: [...room.items, { id: 'p', type: 'man', x: 200, y: 200, rotation: 0 }],
+  });
+  assert.deepEqual(
+    roomIssues(room).issues.filter((i) => i.items.includes('p')),
+    [],
+  );
+  const outside = normalizeRoom({
+    ...room,
+    items: room.items.map((i) => (i.id === 'p' ? { ...i, x: 5, y: 5 } : i)),
+  });
+  assert.ok(roomIssues(outside).issues.some((i) => i.code === 'out_of_room' && i.items.includes('p')));
 });
 
 test('a wall piece snaps to its wall and rotates to face into the room', () => {
-  const room = normalizeRoom({ ...defaultRoom(400, 300), items: [
-    { id: 'w', type: 'window', wall: 'east', x: 10, y: 150, rotation: 0 },
-    { id: 'a', type: 'wall_art', wall: 'north', x: 200, y: 10, rotation: 90 },
-  ] });
-  const w = room.items.find(i => i.id === 'w'), a = room.items.find(i => i.id === 'a');
-  assert.equal(w.x, 400); assert.equal(w.y, 150); assert.equal(w.rotation, 270);
-  assert.equal(a.y, 0); assert.equal(a.rotation, 0);
-  const noWall = normalizeRoom({ ...defaultRoom(400, 300), items: [{ id: 'w', type: 'window', x: 100, y: 0 }] });
+  const room = normalizeRoom({
+    ...defaultRoom(400, 300),
+    items: [
+      { id: 'w', type: 'window', wall: 'east', x: 10, y: 150, rotation: 0 },
+      { id: 'a', type: 'wall_art', wall: 'north', x: 200, y: 10, rotation: 90 },
+    ],
+  });
+  const w = room.items.find((i) => i.id === 'w'),
+    a = room.items.find((i) => i.id === 'a');
+  assert.equal(w.x, 400);
+  assert.equal(w.y, 150);
+  assert.equal(w.rotation, 270);
+  assert.equal(a.y, 0);
+  assert.equal(a.rotation, 0);
+  const noWall = normalizeRoom({
+    ...defaultRoom(400, 300),
+    items: [{ id: 'w', type: 'window', x: 100, y: 0 }],
+  });
   assert.equal(noWall.items[0].wall, 'north', 'a wall piece without a wall goes on the north wall');
-  const badWall = normalizeRoom({ ...defaultRoom(400, 300), items: [{ id: 'w', type: 'window', wall: 'ceiling', x: 100, y: 0 }] });
+  const badWall = normalizeRoom({
+    ...defaultRoom(400, 300),
+    items: [{ id: 'w', type: 'window', wall: 'ceiling', x: 100, y: 0 }],
+  });
   assert.equal(badWall.items.length, 0, 'an unknown wall drops the item');
 });
 
 test('same-wall pieces overlap as an error, except a window sharing a door', () => {
-  const room = normalizeRoom({ ...defaultRoom(400, 300), items: [
-    { id: 'a', type: 'wall_art', wall: 'north', x: 200, y: 0 },
-    { id: 'b', type: 'wreath', wall: 'north', x: 200, y: 0 },
-  ] });
-  assert.ok(roomIssues(room).errors.some(i => i.code === 'wall_overlap' && i.items.includes('a') && i.items.includes('b')));
-  const win = normalizeRoom({ ...defaultRoom(400, 300), items: [{ id: 'w', type: 'window', wall: 'north', x: 200, y: 0 }] });
+  const room = normalizeRoom({
+    ...defaultRoom(400, 300),
+    items: [
+      { id: 'a', type: 'wall_art', wall: 'north', x: 200, y: 0 },
+      { id: 'b', type: 'wreath', wall: 'north', x: 200, y: 0 },
+    ],
+  });
+  assert.ok(
+    roomIssues(room).errors.some(
+      (i) => i.code === 'wall_overlap' && i.items.includes('a') && i.items.includes('b'),
+    ),
+  );
+  const win = normalizeRoom({
+    ...defaultRoom(400, 300),
+    items: [{ id: 'w', type: 'window', wall: 'north', x: 200, y: 0 }],
+  });
   assert.deepEqual(roomIssues(win).errors, []);
 });
 
 test('a raised piece does not overlap floor furniture; a wall opening blocks the floor in front of it', () => {
   let { room } = add(defaultRoom(400, 400), 'tv_stand', 200, 25);
-  room = normalizeRoom({ ...room, items: [...room.items, { id: 'sb', type: 'soundbar', x: 200, y: 25, elev: 55 }] });
-  assert.deepEqual(roomIssues(room).errors.filter(i => i.items.includes('sb')), []);
-  const blocked = normalizeRoom({ ...defaultRoom(400, 400), items: [
-    { id: 'o', type: 'opening', wall: 'north', x: 200, y: 0 },
-    { id: 'c', type: 'counter', x: 200, y: 50 },
-  ] });
-  assert.ok(roomIssues(blocked).errors.some(i => i.code === 'blocks_opening' && i.items.includes('o') && i.items.includes('c')));
+  room = normalizeRoom({
+    ...room,
+    items: [...room.items, { id: 'sb', type: 'soundbar', x: 200, y: 25, elev: 55 }],
+  });
+  assert.deepEqual(
+    roomIssues(room).errors.filter((i) => i.items.includes('sb')),
+    [],
+  );
+  const blocked = normalizeRoom({
+    ...defaultRoom(400, 400),
+    items: [
+      { id: 'o', type: 'opening', wall: 'north', x: 200, y: 0 },
+      { id: 'c', type: 'counter', x: 200, y: 50 },
+    ],
+  });
+  assert.ok(
+    roomIssues(blocked).errors.some(
+      (i) => i.code === 'blocks_opening' && i.items.includes('o') && i.items.includes('c'),
+    ),
+  );
 });
 
 test('a shaped room rejects pieces in the cut corner', () => {
-  const room = normalizeRoom({ ...defaultRoom(400, 400), shape: { kind: 'cut', corner: 'fr', size: 150 }, items: [{ id: 's', type: 'sofa', x: 360, y: 360, rotation: 0 }] });
-  assert.ok(roomIssues(room).errors.some(i => i.code === 'out_of_room' && i.items.includes('s')));
+  const room = normalizeRoom({
+    ...defaultRoom(400, 400),
+    shape: { kind: 'cut', corner: 'fr', size: 150 },
+    items: [{ id: 's', type: 'sofa', x: 360, y: 360, rotation: 0 }],
+  });
+  assert.ok(roomIssues(room).errors.some((i) => i.code === 'out_of_room' && i.items.includes('s')));
   const ok = normalizeRoom({ ...room, items: [{ id: 's', type: 'sofa', x: 100, y: 100, rotation: 0 }] });
   assert.deepEqual(roomIssues(ok).errors, []);
 });
 
 test('findSpot refuses a locked piece and finds a wall spot for a wall piece', () => {
-  const room = normalizeRoom({ ...defaultRoom(400, 400), items: [{ id: 's', type: 'sofa', x: 100, y: 100, locked: true }] });
+  const room = normalizeRoom({
+    ...defaultRoom(400, 400),
+    items: [{ id: 's', type: 'sofa', x: 100, y: 100, locked: true }],
+  });
   const locked = findSpot(room, 's');
   assert.equal(locked.found, false);
   assert.equal(locked.moved, false);
-  const wallRoom = normalizeRoom({ ...defaultRoom(400, 400), items: [
-    { id: 'a', type: 'wall_art', wall: 'north', x: 100, y: 0 },
-    { id: 'b', type: 'wall_art', wall: 'north', x: 100, y: 0 },
-  ] });
+  const wallRoom = normalizeRoom({
+    ...defaultRoom(400, 400),
+    items: [
+      { id: 'a', type: 'wall_art', wall: 'north', x: 100, y: 0 },
+      { id: 'b', type: 'wall_art', wall: 'north', x: 100, y: 0 },
+    ],
+  });
   const spot = findSpot(wallRoom, 'b');
   assert.equal(spot.found, true);
   assert.equal(spot.item.y, 0);

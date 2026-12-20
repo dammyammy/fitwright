@@ -5,10 +5,18 @@ import { defaultRoom, normalizeRoom, CATALOGUE } from '../geometry.js';
 
 // A room large enough that no piece is clamped by settleRoom, so positions survive the round trip.
 const room = () => ({ ...defaultRoom(), width: 1200, depth: 1200 });
-const add = (base, type, x, y, extra = {}) => ({ ...base, items: [...base.items, { id: 'i' + base.items.length, type, x, y, rotation: 0, ...extra }] });
+const add = (base, type, x, y, extra = {}) => ({
+  ...base,
+  items: [...base.items, { id: 'i' + base.items.length, type, x, y, rotation: 0, ...extra }],
+});
 
 test('empty room round trip keeps size and door', () => {
-  const fit = normalizeRoom({ ...defaultRoom(), width: 500, depth: 400, door: { wall: 'east', offset: 60, width: 90, swing: 'out', hinge: 'high' } });
+  const fit = normalizeRoom({
+    ...defaultRoom(),
+    width: 500,
+    depth: 400,
+    door: { wall: 'east', offset: 60, width: 90, swing: 'out', hinge: 'high' },
+  });
   const back = toFit(fromFit(fit));
   assert.equal(back.width, 500);
   assert.equal(back.depth, 400);
@@ -18,10 +26,16 @@ test('empty room round trip keeps size and door', () => {
 
 test('every catalogue type survives the round trip with its id and type', () => {
   let fit = room();
-  for (const type of Object.keys(CATALOGUE)) fit = add(fit, type, 100, 100, { w: CATALOGUE[type].w, d: CATALOGUE[type].d, h: CATALOGUE[type].h, ...(type === 'tv' ? { screen_inches: 65 } : {}) });
+  for (const type of Object.keys(CATALOGUE))
+    fit = add(fit, type, 100, 100, {
+      w: CATALOGUE[type].w,
+      d: CATALOGUE[type].d,
+      h: CATALOGUE[type].h,
+      ...(type === 'tv' ? { screen_inches: 65 } : {}),
+    });
   const back = toFit(fromFit(normalizeRoom(fit)));
   for (const it of fit.items) {
-    const got = back.items.find(x => x.id === it.id);
+    const got = back.items.find((x) => x.id === it.id);
     assert.ok(got, `missing ${it.type}`);
     assert.equal(got.type, it.type);
   }
@@ -31,7 +45,10 @@ test('every catalogue type survives the round trip with its id and type', () => 
 test('door on every wall survives the round trip', () => {
   for (const wall of ['north', 'south', 'west', 'east']) {
     for (const hinge of ['low', 'high']) {
-      const fit = normalizeRoom({ ...defaultRoom(), door: { wall, offset: 50, width: 80, swing: 'in', hinge } });
+      const fit = normalizeRoom({
+        ...defaultRoom(),
+        door: { wall, offset: 50, width: 80, swing: 'in', hinge },
+      });
       assert.deepEqual(toFit(fromFit(fit)).door, fit.door, `${wall}/${hinge}`);
     }
   }
@@ -47,18 +64,57 @@ test('a sofa in the middle of a large room keeps its position in cm', () => {
 test('planner-only items do not leak into Fitwright output', () => {
   const fit = normalizeRoom(add(room(), 'sofa', 500, 600, { w: 200, d: 90, h: 85 }));
   const dec = fromFit(fit);
-  dec.items.push({ id: 'extra', type: 'table', opaque: true, x: 0, z: 0, rot: 0, w: 1, d: 1, h: 0.75, color: '#888888' });
+  dec.items.push({
+    id: 'extra',
+    type: 'table',
+    opaque: true,
+    x: 0,
+    z: 0,
+    rot: 0,
+    w: 1,
+    d: 1,
+    h: 0.75,
+    color: '#888888',
+  });
   const back = toFit(dec);
-  assert.deepEqual(back.items.map(i => i.type), ['sofa']);
+  assert.deepEqual(
+    back.items.map((i) => i.type),
+    ['sofa'],
+  );
 });
 
 test('extra doors and finishes survive the round trip', () => {
-  const fit = normalizeRoom({ ...defaultRoom(), width: 600, depth: 500, wall: '#bcc5aa', lower: '#3f4c66', split: 110, trim: '#2b2b2c', decor: 'board-batten', rail: 95, crown: true, floor: 'walnut', floorPattern: 'herringbone',
+  const fit = normalizeRoom({
+    ...defaultRoom(),
+    width: 600,
+    depth: 500,
+    wall: '#bcc5aa',
+    lower: '#3f4c66',
+    split: 110,
+    trim: '#2b2b2c',
+    decor: 'board-batten',
+    rail: 95,
+    crown: true,
+    floor: 'walnut',
+    floorPattern: 'herringbone',
     paints: { west: { wall: '#c99c84', lower: null } },
     items: [
-      { id: 'd1', type: 'door', wall: 'north', x: 150, y: 0, w: 90, h: 205, style: 'double', glass: 'full', swing: 'out', hinge: 'high' },
+      {
+        id: 'd1',
+        type: 'door',
+        wall: 'north',
+        x: 150,
+        y: 0,
+        w: 90,
+        h: 205,
+        style: 'double',
+        glass: 'full',
+        swing: 'out',
+        hinge: 'high',
+      },
       { id: 'd2', type: 'door', wall: 'east', x: 600, y: 250, w: 85, h: 205, style: 'sliding' },
-    ] });
+    ],
+  });
   const dec = fromFit(fit);
   assert.equal(dec.wall, '#bcc5aa');
   assert.equal(dec.lower, '#3f4c66');
@@ -71,7 +127,7 @@ test('extra doors and finishes survive the round trip', () => {
   assert.equal(dec.floorPattern, 'herringbone');
   assert.deepEqual(dec.paints, { w: { wall: '#c99c84', lower: null } });
   // The main door plus the two extra door items.
-  assert.equal(dec.items.filter(i => i.type === 'door').length, 3);
+  assert.equal(dec.items.filter((i) => i.type === 'door').length, 3);
   const back = toFit(dec);
   assert.equal(back.wall, '#bcc5aa');
   assert.equal(back.lower, '#3f4c66');
@@ -81,13 +137,13 @@ test('extra doors and finishes survive the round trip', () => {
   assert.equal(back.floor, 'walnut');
   assert.equal(back.floorPattern, 'herringbone');
   assert.deepEqual(back.paints, fit.paints);
-  const d1 = back.items.find(i => i.id === 'd1');
+  const d1 = back.items.find((i) => i.id === 'd1');
   assert.equal(d1.wall, 'north');
   assert.equal(d1.style, 'double');
   assert.equal(d1.glass, 'full');
   assert.equal(d1.swing, 'out');
   assert.equal(d1.hinge, 'high');
-  const d2 = back.items.find(i => i.id === 'd2');
+  const d2 = back.items.find((i) => i.id === 'd2');
   assert.equal(d2.wall, 'east');
   assert.equal(d2.style, 'sliding');
   assert.deepEqual(back.door, fit.door);
@@ -107,12 +163,20 @@ test('every fit catalogue type maps to a planner catalogue type', () => {
 
 test('wall pieces keep their wall, position and height through the round trip', () => {
   for (const wall of ['north', 'south', 'west', 'east']) {
-    const fit = normalizeRoom(add(room(), 'wall_art', wall === 'north' || wall === 'south' ? 400 : 0, wall === 'west' || wall === 'east' ? 300 : 0, { wall, w: 80, d: 4, h: 60, elev: 150 }));
+    const fit = normalizeRoom(
+      add(
+        room(),
+        'wall_art',
+        wall === 'north' || wall === 'south' ? 400 : 0,
+        wall === 'west' || wall === 'east' ? 300 : 0,
+        { wall, w: 80, d: 4, h: 60, elev: 150 },
+      ),
+    );
     const dec = fromFit(fit);
-    const art = dec.items.find(i => i.type === 'art');
+    const art = dec.items.find((i) => i.type === 'art');
     assert.ok(art, `art on ${wall}`);
     assert.equal(art.side, { north: 'n', south: 's', west: 'w', east: 'e' }[wall]);
-    const back = toFit(dec).items.find(i => i.id === fit.items[0].id);
+    const back = toFit(dec).items.find((i) => i.id === fit.items[0].id);
     assert.equal(back.wall, wall);
     assert.equal(back.elev, 150);
     if (wall === 'north' || wall === 'south') assert.equal(back.x, 400);
@@ -121,11 +185,21 @@ test('wall pieces keep their wall, position and height through the round trip', 
 });
 
 test('shapes convert between centimetres and the planner format', () => {
-  const cut = normalizeRoom({ ...defaultRoom(), width: 400, depth: 400, shape: { kind: 'cut', corner: 'bl', size: 90 } });
+  const cut = normalizeRoom({
+    ...defaultRoom(),
+    width: 400,
+    depth: 400,
+    shape: { kind: 'cut', corner: 'bl', size: 90 },
+  });
   const decCut = fromFit(cut);
   assert.deepEqual(decCut.shape, { kind: 'cut', corner: 'bl', size: 0.9 });
   assert.deepEqual(toFit(decCut).shape, { kind: 'cut', corner: 'bl', size: 90 });
-  const l = normalizeRoom({ ...defaultRoom(), width: 400, depth: 400, shape: { kind: 'l', corner: 'fr', notchWidth: 150, notchDepth: 200 } });
+  const l = normalizeRoom({
+    ...defaultRoom(),
+    width: 400,
+    depth: 400,
+    shape: { kind: 'l', corner: 'fr', notchWidth: 150, notchDepth: 200 },
+  });
   const decL = fromFit(l);
   assert.deepEqual(decL.shape, { kind: 'l', corner: 'fr', w: 1.5, d: 2 });
   assert.deepEqual(toFit(decL).shape, { kind: 'l', corner: 'fr', notchWidth: 150, notchDepth: 200 });
@@ -135,7 +209,9 @@ test('shapes convert between centimetres and the planner format', () => {
 });
 
 test('locked and group survive the round trip', () => {
-  const fit = normalizeRoom(add(room(), 'sofa', 500, 600, { w: 200, d: 90, h: 85, locked: true, group: 'living' }));
+  const fit = normalizeRoom(
+    add(room(), 'sofa', 500, 600, { w: 200, d: 90, h: 85, locked: true, group: 'living' }),
+  );
   const dec = fromFit(fit);
   assert.equal(dec.items[0].locked, true);
   assert.equal(dec.items[0].group, 'living');
@@ -152,46 +228,117 @@ test('fromFitPreserving takes finishes from the fit room and keeps planner-only 
   current.trim = '#111111';
   current.decor = 'plant';
   current.name = 'Studio';
-  current.items.push({ id: 'p1', type: 'table', opaque: true, x: 1, z: 1, rot: 0, w: 1, d: 1, h: 0.75, color: '#888888' });
-  const nextFit = normalizeRoom({ ...add(fit, 'armchair', 300, 300, { w: 85, d: 85, h: 85 }), wall: '#bcc5aa', floor: 'stained-oak', trim: '#2b2b2c', decor: 'chair-rail', paints: { west: { wall: '#c99c84', lower: null } } });
+  current.items.push({
+    id: 'p1',
+    type: 'table',
+    opaque: true,
+    x: 1,
+    z: 1,
+    rot: 0,
+    w: 1,
+    d: 1,
+    h: 0.75,
+    color: '#888888',
+  });
+  const nextFit = normalizeRoom({
+    ...add(fit, 'armchair', 300, 300, { w: 85, d: 85, h: 85 }),
+    wall: '#bcc5aa',
+    floor: 'stained-oak',
+    trim: '#2b2b2c',
+    decor: 'chair-rail',
+    paints: { west: { wall: '#c99c84', lower: null } },
+  });
   const merged = fromFitPreserving(nextFit, current);
   assert.deepEqual(merged.paints, { w: { wall: '#c99c84', lower: null } });
   assert.equal(merged.floor, 'stained-oak');
   assert.equal(merged.trim, '#2b2b2c');
   assert.equal(merged.decor, 'chair-rail');
   assert.equal(merged.name, 'Studio');
-  assert.ok(merged.items.some(i => i.id === 'p1' && i.opaque));
-  assert.equal(merged.items.filter(i => i.type === 'door').length, 1);
-  assert.ok(merged.items.some(i => i.type === 'armchair'));
-  assert.ok(merged.items.some(i => i.id === fit.items[0].id && i.type === 'sofa'));
+  assert.ok(merged.items.some((i) => i.id === 'p1' && i.opaque));
+  assert.equal(merged.items.filter((i) => i.type === 'door').length, 1);
+  assert.ok(merged.items.some((i) => i.type === 'armchair'));
+  assert.ok(merged.items.some((i) => i.id === fit.items[0].id && i.type === 'sofa'));
 });
 
 test('wall pieces and the door on a shaped planner room map to their compass wall', () => {
-  const fit = normalizeRoom({ ...defaultRoom(), width: 500, depth: 400, shape: { kind: 'cut', corner: 'fr', size: 150 }, items: [
-    { type: 'wall_art', wall: 'west', x: 100, y: 200 },
-    { type: 'window', wall: 'north', x: 200, y: 0 },
-  ] });
+  const fit = normalizeRoom({
+    ...defaultRoom(),
+    width: 500,
+    depth: 400,
+    shape: { kind: 'cut', corner: 'fr', size: 150 },
+    items: [
+      { type: 'wall_art', wall: 'west', x: 100, y: 200 },
+      { type: 'window', wall: 'north', x: 200, y: 0 },
+    ],
+  });
   const dec = fromFit(fit);
   const back = toFit(dec);
-  assert.equal(back.items.find(i => i.type === 'wall_art').wall, 'west');
-  assert.equal(back.items.find(i => i.type === 'window').wall, 'north');
-  assert.ok(Math.abs(back.items.find(i => i.type === 'wall_art').y - 200) < 1);
+  assert.equal(back.items.find((i) => i.type === 'wall_art').wall, 'west');
+  assert.equal(back.items.find((i) => i.type === 'window').wall, 'north');
+  assert.ok(Math.abs(back.items.find((i) => i.type === 'wall_art').y - 200) < 1);
   assert.equal(back.door.wall, 'south');
 });
 
 test('per-item styling survives the round trip between planner and fit format', () => {
-  const fit = normalizeRoom({ ...room(), items: [
-    { id: 's1', type: 'sofa', x: 200, y: 200, w: 200, d: 90, h: 85, color: '#3f4c66' },
-    { id: 'w1', type: 'window', wall: 'north', x: 300, y: 0, w: 120, h: 120, curtain: 'closed', curtain_color: '#d9c7a7' },
-    { id: 't1', type: 'tv', x: 600, y: 50, w: 145, d: 10, h: 82, screen_inches: 65, mount: 'wall' },
-    { id: 'c1', type: 'sectional', x: 800, y: 200, w: 260, d: 170, h: 85, chaise: 'right', recline: 'ends', recline_depth: 72, wall_gap: 20 },
-    { id: 'x1', type: 'christmas_tree', x: 1000, y: 300, w: 130, d: 130, h: 213, lights: false, tree_decor: 'garland', bauble_colors: 'gold' },
-    { id: 'm1', type: 'man', x: 300, y: 800, w: 48, d: 28, h: 176, pose: 'walk', skin: '#b27a52', walk: 200 },
-    { id: 'b1', type: 'bed_double', x: 700, y: 800, w: 201, d: 218, h: 50, bed_size: 'king' },
-    { id: 'r1', type: 'rug', x: 600, y: 600, w: 1000, d: 1000, h: 1, room_border: 30 },
-  ] });
+  const fit = normalizeRoom({
+    ...room(),
+    items: [
+      { id: 's1', type: 'sofa', x: 200, y: 200, w: 200, d: 90, h: 85, color: '#3f4c66' },
+      {
+        id: 'w1',
+        type: 'window',
+        wall: 'north',
+        x: 300,
+        y: 0,
+        w: 120,
+        h: 120,
+        curtain: 'closed',
+        curtain_color: '#d9c7a7',
+      },
+      { id: 't1', type: 'tv', x: 600, y: 50, w: 145, d: 10, h: 82, screen_inches: 65, mount: 'wall' },
+      {
+        id: 'c1',
+        type: 'sectional',
+        x: 800,
+        y: 200,
+        w: 260,
+        d: 170,
+        h: 85,
+        chaise: 'right',
+        recline: 'ends',
+        recline_depth: 72,
+        wall_gap: 20,
+      },
+      {
+        id: 'x1',
+        type: 'christmas_tree',
+        x: 1000,
+        y: 300,
+        w: 130,
+        d: 130,
+        h: 213,
+        lights: false,
+        tree_decor: 'garland',
+        bauble_colors: 'gold',
+      },
+      {
+        id: 'm1',
+        type: 'man',
+        x: 300,
+        y: 800,
+        w: 48,
+        d: 28,
+        h: 176,
+        pose: 'walk',
+        skin: '#b27a52',
+        walk: 200,
+      },
+      { id: 'b1', type: 'bed_double', x: 700, y: 800, w: 201, d: 218, h: 50, bed_size: 'king' },
+      { id: 'r1', type: 'rug', x: 600, y: 600, w: 1000, d: 1000, h: 1, room_border: 30 },
+    ],
+  });
   const dec = fromFit(fit);
-  const got = id => dec.items.find(i => i.id === id);
+  const got = (id) => dec.items.find((i) => i.id === id);
   assert.equal(got('s1').color, '#3f4c66');
   assert.equal(got('w1').curtain, 'closed');
   assert.equal(got('w1').curtainColor, '#d9c7a7');
@@ -211,7 +358,7 @@ test('per-item styling survives the round trip between planner and fit format', 
   assert.equal(got('r1').roomRug, 0.3);
 
   const back = toFit(dec);
-  const b = id => back.items.find(i => i.id === id);
+  const b = (id) => back.items.find((i) => i.id === id);
   assert.equal(b('s1').color, '#3f4c66');
   assert.equal(b('w1').curtain, 'closed');
   assert.equal(b('w1').curtain_color, '#d9c7a7');
@@ -246,26 +393,29 @@ test('fromFitPreserving keeps planner styling the AI did not change', () => {
   current.items[0].wallGap = 0.25;
   current.items[0].color = '#556677';
   // An AI edit that adds another piece and leaves the sectional as it was in the fit room.
-  const nextFit = normalizeRoom({ ...fit, items: [...fit.items, { id: 'i9', type: 'armchair', x: 200, y: 200, w: 85, d: 85, h: 85 }] });
+  const nextFit = normalizeRoom({
+    ...fit,
+    items: [...fit.items, { id: 'i9', type: 'armchair', x: 200, y: 200, w: 85, d: 85, h: 85 }],
+  });
   const merged = fromFitPreserving(nextFit, current);
-  const s = merged.items.find(i => i.id === fit.items[0].id);
+  const s = merged.items.find((i) => i.id === fit.items[0].id);
   assert.equal(s.chaise, 'right');
   assert.equal(s.recline, 'ends');
   assert.equal(s.reclineDepth, 0.8);
   assert.equal(s.wallGap, 0.25);
   assert.equal(s.color, '#556677');
-  assert.ok(merged.items.some(i => i.type === 'armchair'));
+  assert.ok(merged.items.some((i) => i.type === 'armchair'));
 });
 
 test('a wall-mounted TV with a wall snaps to that wall and round-trips its wall, position and height', () => {
   const fit = normalizeRoom(add(room(), 'tv', 400, 0, { screen_inches: 65, mount: 'wall', wall: 'north' }));
   const dec = fromFit(fit);
-  const tv = dec.items.find(i => i.type === 'tv');
+  const tv = dec.items.find((i) => i.type === 'tv');
   assert.equal(tv.mount, 'wall');
   assert.equal(tv.side, 'n');
   assert.equal(tv.rot, 0);
   assert.equal(tv.elev, 0.695);
-  const back = toFit(dec).items.find(i => i.id === fit.items[0].id);
+  const back = toFit(dec).items.find((i) => i.id === fit.items[0].id);
   assert.equal(back.mount, 'wall');
   assert.equal(back.wall, 'north');
   assert.equal(back.x, 400);

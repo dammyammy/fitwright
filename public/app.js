@@ -1,9 +1,9 @@
-/* Fitwright chat + geometry verdict glue around the 3D planner (planner3d.js). */
+/* Messenger + geometry verdict glue around the 3D planner (planner3d.js): sends turns to /api/ask, shows tool traces. */
 import { normalizeRoom, roomIssues } from '/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
 
-const $ = id => document.getElementById(id);
+const $ = (id) => document.getElementById(id);
 let planner = null;
 let history = [];
 let sending = false;
@@ -21,23 +21,33 @@ function loadImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('decode failed'));
+    };
     img.src = url;
   });
 }
 
 async function encodeAttachment(file) {
-  if (!file || !/^image\//.test(file.type || '')) throw new Error('Choose an image file (PNG, JPEG, WebP or GIF).');
+  if (!file || !/^image\//.test(file.type || ''))
+    throw new Error('Choose an image file (PNG, JPEG, WebP or GIF).');
   if (file.size > 25 * 1024 * 1024) throw new Error('That image is over 25 MB. Use a smaller one.');
   const bitmap = await loadImage(file);
-  const w0 = bitmap.width || bitmap.naturalWidth, h0 = bitmap.height || bitmap.naturalHeight;
+  const w0 = bitmap.width || bitmap.naturalWidth,
+    h0 = bitmap.height || bitmap.naturalHeight;
   if (!w0 || !h0) throw new Error('That image could not be read.');
   let scale = Math.min(1, ATTACH_MAX_SIDE / Math.max(w0, h0));
   for (let attempt = 0; attempt < 4; attempt++) {
-    const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
+    const w = Math.max(1, Math.round(w0 * scale)),
+      h = Math.max(1, Math.round(h0 * scale));
     const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
@@ -55,10 +65,15 @@ async function encodeAttachment(file) {
 
 function setAttachment(next) {
   attachment = next;
-  const row = $('attachRow'), thumb = $('attachThumb'), name = $('attachName');
+  const row = $('attachRow'),
+    thumb = $('attachThumb'),
+    name = $('attachName');
   if (row) row.hidden = !next;
   if (next) {
-    if (thumb) { thumb.src = next.dataUrl; thumb.alt = `Attached image: ${next.name}`; }
+    if (thumb) {
+      thumb.src = next.dataUrl;
+      thumb.alt = `Attached image: ${next.name}`;
+    }
     if (name) name.textContent = next.name;
   } else {
     if (thumb) thumb.removeAttribute('src');
@@ -70,9 +85,12 @@ function setAttachment(next) {
 
 function waitForPlanner() {
   if (window.__fitwrightPlanner) return Promise.resolve(window.__fitwrightPlanner);
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     const t = setInterval(() => {
-      if (window.__fitwrightPlanner) { clearInterval(t); resolve(window.__fitwrightPlanner); }
+      if (window.__fitwrightPlanner) {
+        clearInterval(t);
+        resolve(window.__fitwrightPlanner);
+      }
     }, 30);
   });
 }
@@ -80,10 +98,20 @@ function waitForPlanner() {
 /* ---------- geometry verdict ---------- */
 
 function verdictCopy(issues) {
-  const errors = issues.filter(i => i.level === 'error');
-  const warnings = issues.filter(i => i.level === 'warning');
-  if (errors.length) return { cls: 'v-no', badge: 'Doesn’t fit', text: `${errors.length} problem${errors.length === 1 ? '' : 's'} blocks this layout.` };
-  if (warnings.length) return { cls: 'v-trade', badge: 'Fits, with trade-offs', text: `${warnings.length} thing${warnings.length === 1 ? '' : 's'} to watch.` };
+  const errors = issues.filter((i) => i.level === 'error');
+  const warnings = issues.filter((i) => i.level === 'warning');
+  if (errors.length)
+    return {
+      cls: 'v-no',
+      badge: 'Doesn’t fit',
+      text: `${errors.length} problem${errors.length === 1 ? '' : 's'} blocks this layout.`,
+    };
+  if (warnings.length)
+    return {
+      cls: 'v-trade',
+      badge: 'Fits, with trade-offs',
+      text: `${warnings.length} thing${warnings.length === 1 ? '' : 's'} to watch.`,
+    };
   return { cls: 'v-fits', badge: 'All clear', text: 'No overlaps, blocked doors or tight walkways.' };
 }
 
@@ -137,7 +165,10 @@ function renderVerdict() {
 
 function scrollMessages() {
   const box = $('messages');
-  if (box) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+  if (box)
+    requestAnimationFrame(() => {
+      box.scrollTop = box.scrollHeight;
+    });
 }
 
 function renderFormatted(el, text) {
@@ -184,7 +215,7 @@ function pushMessage(role, text, extra = null, image = null) {
 function traceDetails(trace) {
   const details = document.createElement('details');
   const summary = document.createElement('summary');
-  const tools = trace.filter(t => t.type === 'tool');
+  const tools = trace.filter((t) => t.type === 'tool');
   summary.textContent = `${tools.length} tool call${tools.length === 1 ? '' : 's'} — how the geometry engine decided`;
   details.append(summary);
   const ol = document.createElement('ol');
@@ -226,7 +257,11 @@ async function sendPrompt(text, image = null) {
       return;
     }
     const historyText = message || 'Use the attached image as context.';
-    history = [...history, { role: 'user', content: historyText }, { role: 'assistant', content: data.reply }].slice(-8);
+    history = [
+      ...history,
+      { role: 'user', content: historyText },
+      { role: 'assistant', content: data.reply },
+    ].slice(-8);
     lastAsk = data;
     if (Array.isArray(data.steps) && data.steps.length) {
       // One checkpoint per mutating tool call, so Undo steps back through the AI's changes.
@@ -243,9 +278,12 @@ async function sendPrompt(text, image = null) {
     if (data.photo && data.photo.requested) {
       const note = pushMessage('assistant', 'Rendering a photo of the room…');
       note.classList.add('thinking');
-      const result = planner.renderPhoto ? await planner.renderPhoto({ samples: data.photo.samples || 64 }) : { ok: false, error: 'Photo rendering is not available in this planner.' };
+      const result = planner.renderPhoto
+        ? await planner.renderPhoto({ samples: data.photo.samples || 64 })
+        : { ok: false, error: 'Photo rendering is not available in this planner.' };
       note.remove();
-      if (result.ok) pushMessage('assistant', `Photo rendered (${result.samples} passes) and saved as a PNG.`);
+      if (result.ok)
+        pushMessage('assistant', `Photo rendered (${result.samples} passes) and saved as a PNG.`);
       else pushMessage('error', result.error || 'Could not render the photo.');
     }
   } catch (e) {
@@ -269,46 +307,62 @@ async function init() {
   renderVerdict();
 
   const composer = $('composer');
-  if (composer) composer.addEventListener('submit', e => {
-    e.preventDefault();
-    const input = $('prompt');
-    if (!input) return;
-    const text = input.value;
-    if (!text.trim() && !attachment) return;
-    if (sending) return;
-    const image = attachment;
-    input.value = '';
-    setAttachment(null);
-    sendPrompt(text, image);
-  });
-  const attachBtn = $('attachBtn'), attachInput = $('attachInput');
-  if (attachBtn && attachInput) attachBtn.addEventListener('click', () => attachInput.click());
-  if (attachInput) attachInput.addEventListener('change', async () => {
-    const file = attachInput.files && attachInput.files[0];
-    attachInput.value = '';
-    if (!file) return;
-    try {
-      setAttachment(await encodeAttachment(file));
-      const prompt = $('prompt');
-      if (prompt) prompt.focus();
-    } catch (e) {
-      pushMessage('error', e.message || 'Could not attach that image.');
-    }
-  });
-  const attachRemove = $('attachRemove');
-  if (attachRemove) attachRemove.addEventListener('click', () => { setAttachment(null); const p = $('prompt'); if (p) p.focus(); });
-  const prompt = $('prompt');
-  if (prompt) prompt.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+  if (composer)
+    composer.addEventListener('submit', (e) => {
       e.preventDefault();
-      composer.requestSubmit();
-    }
-  });
+      const input = $('prompt');
+      if (!input) return;
+      const text = input.value;
+      if (!text.trim() && !attachment) return;
+      if (sending) return;
+      const image = attachment;
+      input.value = '';
+      setAttachment(null);
+      sendPrompt(text, image);
+    });
+  const attachBtn = $('attachBtn'),
+    attachInput = $('attachInput');
+  if (attachBtn && attachInput) attachBtn.addEventListener('click', () => attachInput.click());
+  if (attachInput)
+    attachInput.addEventListener('change', async () => {
+      const file = attachInput.files && attachInput.files[0];
+      attachInput.value = '';
+      if (!file) return;
+      try {
+        setAttachment(await encodeAttachment(file));
+        const prompt = $('prompt');
+        if (prompt) prompt.focus();
+      } catch (e) {
+        pushMessage('error', e.message || 'Could not attach that image.');
+      }
+    });
+  const attachRemove = $('attachRemove');
+  if (attachRemove)
+    attachRemove.addEventListener('click', () => {
+      setAttachment(null);
+      const p = $('prompt');
+      if (p) p.focus();
+    });
+  const prompt = $('prompt');
+  if (prompt)
+    prompt.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        composer.requestSubmit();
+      }
+    });
 
   window.__fitwright = {
-    get room() { return planner.getRoom(); },
-    get lastAsk() { return lastAsk; },
-    setRoom(r) { planner.setRoom(normalizeRoom(r)); renderVerdict(); },
+    get room() {
+      return planner.getRoom();
+    },
+    get lastAsk() {
+      return lastAsk;
+    },
+    setRoom(r) {
+      planner.setRoom(normalizeRoom(r));
+      renderVerdict();
+    },
     issues: () => roomIssues(planner.getRoom()),
   };
 }
