@@ -120,7 +120,7 @@
   .shot.tall { display: grid; place-items: center; background: var(--sunken); padding: 14px; }
   .shot.tall img { width: 100%; height: 100%; object-fit: contain; border-radius: 10px; }
   .crop { position: relative; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); background: var(--sunken); }
-  .crop img { position: absolute; width: 200%; left: -50%; top: 50%; transform: translateY(-50%); display: block; }
+  .crop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
   .row { display: flex; gap: 18px; min-height: 0; }
   .row > .shot { flex: 1; }
   .card {
@@ -540,30 +540,30 @@
       <div class="foot"><span><span class="dot"></span>Attachments</span><span>1568 px longest side · JPEG · 25 MB cap</span></div>
     </section>
 
-    <section class="slide" data-title="Power up Wright">
+    <section class="slide" data-title="Provider settings">
       <div class="head">
-        <div class="eyebrow">Power up Wright</div>
-        <h2>Bring your own key. It stays in the OS keyring.</h2>
-        <p class="lede">Any OpenAI-compatible provider — Fireworks, OpenAI, Nexus — configured in Settings. The browser never stores or receives the key.</p>
+        <div class="eyebrow">Provider settings</div>
+        <h2>Fireworks by default. Any endpoint on request. The key stays in the OS keyring.</h2>
+        <p class="lede">One dialog for header, messenger, offline notice and hosted quota. Fireworks with Nexus Auto by default, or switch to any OpenAI-compatible endpoint. The key never reaches the browser.</p>
       </div>
       <div class="cols two" style="margin-top: 4px;">
         <div class="crop">
-          <img src="screenshots/20-settings-saved.png" alt="Settings dialog: Powered up, saved in the OS keyring for this session, model mock-model, key placeholder">
+          <img src="screenshots/20-settings-saved.png" alt="Provider settings dialog: Powered up, saved in the OS keyring for this session, model mock-model, OpenAI-compatible switch on, key placeholder">
         </div>
         <div class="stack">
           <div class="card">
             <h3 style="margin-bottom: 10px;">Where the key lives</h3>
             <ul>
-              <li><b>OS credential store</b> <span>— macOS Keychain, Windows Credential Manager, Linux Secret Service (<code>secret-tool</code> or <code>python3-dbus</code>).</span></li>
-              <li><b>Server-side calls</b> <span>— the local Fitwright server runs the tool loop and calls your provider; the browser only gets a status summary.</span></li>
-              <li><b>Locked down</b> <span>— provider routes require a per-process <code>HttpOnly; SameSite=Strict</code> session cookie, loopback client and Host, same-origin and JSON.</span></li>
-              <li><b>Strict CSP</b> <span>— <code>script-src 'self' https://cdn.jsdelivr.net</code>, no inline scripts.</span></li>
-              <li><b>Works without a key</b> <span>— planner and templates run; the messenger and describe path point to Settings.</span></li>
+              <li><b>OS credential store</b> <span>— macOS Keychain, Windows Credential Manager or Secret Service.</span></li>
+              <li><b>Server-side calls</b> <span>— the local server runs the tool loop; the browser sees status only.</span></li>
+              <li><b>Locked down</b> <span>— session cookie, loopback Host, same-origin and JSON checks; strict CSP, no inline scripts.</span></li>
+              <li><b>Works without a key</b> <span>— planner and templates run; the messenger points to Settings.</span></li>
             </ul>
           </div>
-          <div class="code">GET  /api/config        status only — never the key
+          <div class="code" style="font-size: 11.5px; line-height: 1.5;">GET  /api/config        status only — never the key
 POST /api/config        save {baseUrl, apiKey, model}
-POST /api/config/test   probe → "Connection works · 15 ms"
+DELETE /api/config      remove the stored key
+POST /api/config/test   probe → "Connection works · 14 ms"
 POST /api/ask           chat turn + tool loop
 POST /api/space         describe → rooms</div>
         </div>
@@ -616,7 +616,7 @@ POST /api/space         describe → rooms</div>
         <div class="card"><span class="k">51</span><span class="v">catalogue types across 9 groups</span></div>
         <div class="card"><span class="k">48</span><span class="v">planner specs in <code>src/plan-core.js</code></span></div>
         <div class="card"><span class="k">15</span><span class="v">tool schemas — the only way Wright edits a room</span></div>
-        <div class="card"><span class="k">110</span><span class="v">tests in 10 <code>node:test</code> suites</span></div>
+        <div class="card"><span class="k">136</span><span class="v">tests in 11 <code>node:test</code> suites</span></div>
         <div class="card"><span class="k">12</span><span class="v">rooms per space maximum</span></div>
         <div class="card"><span class="k">6</span><span class="v">room templates plus the describe path</span></div>
         <div class="card"><span class="k">2</span><span class="v">geometry engines kept in sync by one bridge</span></div>
@@ -632,12 +632,15 @@ src/plan-core.js    planner rules, 48 specs, checkRoom()
 src/tools.js        15 tool schemas + runTool()
 src/agent.js        server-side tool loop, MAX_TURNS = 8
 src/routes.js       config, ask, space, spot, session, CSP
+src/worker.mjs      hosted Worker: shared key, visitor key, quota
+src/provider-store.js  keyring-backed provider config + status
+src/keychain.js     macOS, Windows and Secret Service backends
 src/space.js        12-room space model + plan conversion</div>
         </div>
         <div class="stack">
           <div class="card">
             <h3 style="margin-bottom: 10px;">Checks</h3>
-            <p class="mono" style="line-height: 1.8; font-size: 13px;">npm run lint    ESLint: JS/MJS, CSS, HTML, no comments<br>npm run check   lint + node --check + 110 tests<br>npm start       node src/server.mjs → 127.0.0.1:4321</p>
+            <p class="mono" style="line-height: 1.8; font-size: 13px;">npm run lint    ESLint: JS/MJS, CSS, HTML, no comments<br>npm run check   lint + node --check + 136 tests<br>npm start       node src/server.mjs → 127.0.0.1:4321</p>
           </div>
           <div class="card">
             <h3 style="margin-bottom: 10px;">Swappable model</h3>
@@ -668,7 +671,7 @@ src/space.js        12-room space model + plan conversion</div>
           <p class="lede">Built for the Fireworks Ultra-fast Buildathon, Dec 14–20, 2026.</p>
           <div class="code">node src/server.mjs
 open http://127.0.0.1:4321
-Settings → Power up Wright → provider URL, key, model</div>
+Settings → Provider settings → Fireworks key (default) or switch to an OpenAI-compatible endpoint</div>
         </div>
         <div class="stack" style="gap: 14px;">
           <div class="shot">

@@ -275,7 +275,7 @@
       <li><b>15</b><span>tools</span><small>src/tools.js</small></li>
       <li><b>9</b><span>catalogue groups</span><small>public/planner/bridge.js</small></li>
       <li><b>8</b><span>tool turns per ask</span><small>src/agent.js</small></li>
-      <li><b>110</b><span>tests passing</span><small>tests/*.test.mjs</small></li>
+      <li><b>136</b><span>tests passing</span><small>tests/*.test.mjs</small></li>
     </ul>
   </div>
 </header>
@@ -529,7 +529,7 @@
         <ul>
           <li><b>Single-user local build.</b> A space with up to 12 rooms in <code>localStorage</code> plus JSON space save/open; chat edits the active room; no accounts, sharing or collaboration.</li>
           <li><b>Server-proxied AI.</b> The browser talks only to the local Fitwright server. <code>POST /api/ask</code> and <code>POST /api/space</code> require a per-process <code>HttpOnly; SameSite=Strict</code> session cookie, a loopback client and <code>Host</code>, same-origin and JSON; the server calls the provider with the key from the OS credential store. Without a provider, the planner and template wizard work fully; the messenger and space description point to Settings.</li>
-          <li><b>Power up Wright.</b> Settings stores an OpenAI-compatible base URL, key and model in the OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service). The browser never receives the key back; <code>GET /api/config</code> returns only configured state, model and base URL. <b>Test connection</b> posts a minimal <code>/chat/completions</code> request from the server with key redaction in errors. No plaintext fallback: without a working keyring, saving fails with instructions.</li>
+          <li><b>Provider settings.</b> One dialog serves the header, messenger, offline notice and hosted quota. Fireworks with Nexus Auto is the default and asks only for a Fireworks key; <b>Use an OpenAI-compatible provider</b> adds base URL and model fields. Locally the server stores the settings in the OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service). The browser never receives the key back; <code>GET /api/config</code> returns only configured state, model and base URL. <b>Test connection</b> posts a minimal <code>/chat/completions</code> request with key redaction in errors. No plaintext fallback: without a working keyring, saving fails with instructions.</li>
           <li><b>8-turn budget, no streaming.</b> If the budget is spent mid-loop, one tool-free call produces the summary; a deterministic summary is the fallback.</li>
           <li><b>Photo rendering is client-side.</b> Needs WebGL 2 with float textures; it cannot run on the server or devices without that support.</li>
           <li><b>Image context is approximate.</b> Attachments are downscaled before upload, not persisted, and sizes read from an image are estimates; history stays text-only.</li>
@@ -545,8 +545,8 @@
         <div class="row"><span><b>src/agent.js</b> MAX_TURNS</span><span class="val">8</span></div>
         <div class="row"><span><b>src/templates.js</b> ROOM_TEMPLATES</span><span class="val">6</span></div>
         <div class="row"><span><b>src/space.js</b> MAX_ROOMS</span><span class="val">12</span></div>
-        <div class="row"><span><b>tests/</b> suites</span><span class="val">10</span></div>
-        <div class="row"><span><b>tests/</b> passing</span><span class="val">110</span></div>
+        <div class="row"><span><b>tests/</b> suites</span><span class="val">11</span></div>
+        <div class="row"><span><b>tests/</b> passing</span><span class="val">136</span></div>
         <div class="row"><span><b>README.md</b></span><span class="val">run + rules</span></div>
       </aside>
     </div>
