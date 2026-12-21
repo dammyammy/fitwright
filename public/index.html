@@ -271,6 +271,23 @@
     </form>
   </div>
 </dialog>
+<dialog class="wizard byok-dialog" id="byokDialog" aria-labelledby="byokTitle">
+  <div class="wizard-card">
+    <header class="wizard-head">
+      <div><div class="eyebrow">Hosted AI out of credits</div><h2 id="byokTitle">Use your own Fireworks key</h2></div>
+      <button class="msg-close" id="byokClose" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </header>
+    <p class="wizard-lede">The shared Fitwright AI budget is out of credits right now, so hosted chat is paused. You can keep going with your own Fireworks API key. It stays in this tab's memory only, is never saved to browser storage or logged, and is sent only to the fixed Fireworks endpoint through the Fitwright server for this session. Reload the page to clear it.</p>
+    <form id="byokForm" class="settings-form" novalidate>
+      <label class="field wide" for="byokKey"><span>Fireworks API key</span><input id="byokKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Fireworks API key"></label>
+      <p class="settings-status" id="byokStatus" role="status" aria-live="polite" hidden></p>
+      <footer class="wizard-foot">
+        <button class="btn" id="byokLater" type="button">Try later</button>
+        <button class="btn primary" id="byokSave" type="submit">Use my key</button>
+      </footer>
+    </form>
+  </div>
+</dialog>
 <script type="module" src="/planner3d.js"></script>
 <script type="module" src="/app.js"></script>
 </body>

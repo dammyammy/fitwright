@@ -3,6 +3,7 @@ import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
 import { loadConfig } from '/planner/config.js';
 import { initSettings } from '/planner/settings.js';
+import { byokHeaders, offerByok } from '/planner/byok.js';
 import {
   ATTACH_ATTEMPTS,
   ATTACH_MAX_CHARS,
@@ -288,6 +289,32 @@ function restorePrompt(message) {
   const input = $('prompt');
   if (input && message && !input.value) input.value = message;
 }
+
+function quotaActions(grant, message, image) {
+  const row = document.createElement('div');
+  row.className = 'msg-actions';
+  const use = document.createElement('button');
+  use.type = 'button';
+  use.className = 'btn';
+  use.textContent = 'Use your own Fireworks key';
+  use.addEventListener('click', () => {
+    offerByok(grant, () => {
+      restorePrompt(message);
+      if (image && !attachment) setAttachment(image);
+      const input = $('prompt');
+      if (input) input.focus();
+      pushMessage('assistant', 'Your key is ready for this chat session. Press Send to retry your message.');
+    });
+    row.remove();
+  });
+  const later = document.createElement('button');
+  later.type = 'button';
+  later.className = 'btn';
+  later.textContent = 'Try later';
+  later.addEventListener('click', () => row.remove());
+  row.append(use, later);
+  return row;
+}
 async function sendPrompt(text, image = null) {
   if (sending || !configured) return;
   const message = text.trim();
@@ -303,7 +330,7 @@ async function sendPrompt(text, image = null) {
   try {
     const res = await fetch('/api/ask', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...byokHeaders() },
       body: JSON.stringify({
         room: planner.getRoom(),
         message,
@@ -313,7 +340,11 @@ async function sendPrompt(text, image = null) {
       signal: ctl.signal,
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
+    if (!res.ok) {
+      const error = new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
+      error.payload = data;
+      throw error;
+    }
     if (!data) throw new Error('The server returned an unexpected response.');
     pending.remove();
     const historyText = message || 'Use the attached image as context.';
@@ -347,7 +378,11 @@ async function sendPrompt(text, image = null) {
     pending.remove();
     if (image && !attachment) setAttachment(image);
     restorePrompt(message);
-    pushMessage('error', e && e.message ? e.message : 'Wright could not reach the model service.');
+    const payload = e && e.payload;
+    const quota = payload && payload.code === 'provider_quota' && payload.byok && payload.byok.grant;
+    const text = e && e.message ? e.message : 'Wright could not reach the model service.';
+    if (quota) pushMessage('error', text, quotaActions(payload.byok.grant, message, image));
+    else pushMessage('error', text);
   } finally {
     if (askController === ctl) askController = null;
     sending = false;

@@ -137,6 +137,21 @@ function traceSummary(result) {
   return `${errs.length} error${errs.length === 1 ? '' : 's'}, ${warns.length} warning${warns.length === 1 ? '' : 's'}`;
 }
 
+function providerFailure(status, detail) {
+  const haystack = `${status} ${detail}`.toLowerCase();
+  const quota =
+    status === 402 || /quota|credit|billing|payment|insufficient|out of budget|exceeded your/.test(haystack);
+  if (quota)
+    return new AgentError('The AI provider is out of credits or over its usage quota.', 503, {
+      code: 'provider_quota',
+    });
+  if (status === 429 && /rate limit|too many requests/.test(haystack))
+    return new AgentError('The AI service is rate limiting requests. Wait a minute and try again.', 429, {
+      code: 'provider_rate_limited',
+    });
+  return new AgentError('The model request failed. Try again.', 502);
+}
+
 export async function ask({
   room,
   message,
@@ -233,7 +248,7 @@ export async function ask({
       }
       if (budget) await budget.settle(reservation, null);
       console.error('[agent] provider error', res.status, redactSecrets(detail, [apiKey]));
-      throw new AgentError('The model request failed. Try again.', 502);
+      throw providerFailure(res.status, detail);
     }
     let data;
     try {
@@ -420,7 +435,7 @@ export async function planSpace({
     }
     if (budget) await budget.settle(reservation, null);
     console.error('[agent] provider error', res.status, redactSecrets(detail, [apiKey]));
-    throw new AgentError('The model request failed. Try again.', 502);
+    throw providerFailure(res.status, detail);
   }
   let data;
   try {

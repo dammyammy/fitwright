@@ -3,6 +3,7 @@ import { S, store, hooks, checkpoint, applyPlan, addRoom, MAX_ROOMS, UNDO } from
 import { ROOM_TEMPLATES, templateById } from '/src/templates.js';
 import { goView } from './views.js';
 import { loadConfig } from './config.js';
+import { byokHeaders, offerByok } from './byok.js';
 
 let mode = 'new';
 let source = 'template';
@@ -122,12 +123,16 @@ async function describeSpace() {
   try {
     const res = await fetch('/api/space', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...byokHeaders() },
       body: JSON.stringify({ description }),
       signal: ctl.signal,
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
+    if (!res.ok) {
+      const error = new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
+      error.payload = data;
+      throw error;
+    }
     if (!data || !Array.isArray(data.rooms) || !data.rooms.length)
       throw new Error('Wright did not return any rooms. Pick a template instead.');
     if (typedName) data.name = typedName;
@@ -148,6 +153,9 @@ async function describeSpace() {
     }
     showError(err && err.message ? err.message : 'Something went wrong.');
     syncPanes();
+    const payload = err && err.payload;
+    if (payload && payload.code === 'provider_quota' && payload.byok && payload.byok.grant)
+      offerByok(payload.byok.grant, describeSpace);
   }
 }
 

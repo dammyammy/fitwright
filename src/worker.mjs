@@ -10,6 +10,14 @@ const MAX_SPACE_BODY = 64 * 1024;
 const MAX_RESPONSE_BODY = 4 * 1024 * 1024;
 const MAX_MODEL_TOKENS = 2000;
 const GUARD_TIMEOUT_MS = 5000;
+const BYOK_PREFIX = 'fitwright-byok-v1';
+const BYOK_TTL_SECONDS = 600;
+const BYOK_KEY_HEADER = 'x-fitwright-byok-key';
+const BYOK_GRANT_HEADER = 'x-fitwright-byok-grant';
+const HOSTED_QUOTA_MESSAGE =
+  'The shared Fitwright AI budget is out of credits right now, so hosted chat is paused. You can keep going with your own Fireworks key for this session, or try again later.';
+const VISITOR_QUOTA_MESSAGE =
+  'Your Fireworks key is out of credits or over its quota. Check your Fireworks account, or reload the page to go back to the hosted key.';
 
 const DEFAULT_LIMITS = {
   globalTokenLimit: 5_000_000,
@@ -109,6 +117,39 @@ export async function verifySessionToken(env, token, now = Date.now()) {
   return valid ? sid : '';
 }
 
+export async function createByokGrant(env, sid, now = Date.now()) {
+  const key = await sessionKey(env);
+  if (!key || !sid) return null;
+  const exp = Math.floor(now / 1000) + BYOK_TTL_SECONDS;
+  const data = `${BYOK_PREFIX}.${sid}.${exp}`;
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(data));
+  return `${data}.${base64url(new Uint8Array(signature))}`;
+}
+
+export async function verifyByokGrant(env, token, sid, now = Date.now()) {
+  if (typeof token !== 'string' || !token || !sid || token.length > 512) return false;
+  const parts = token.split('.');
+  if (parts.length !== 4 || parts[0] !== BYOK_PREFIX) return false;
+  const [, grantSid, expText, sigText] = parts;
+  if (grantSid !== sid) return false;
+  if (!/^\d{1,12}$/.test(expText)) return false;
+  if (Number(expText) <= Math.floor(now / 1000)) return false;
+  const key = await sessionKey(env);
+  if (!key) return false;
+  let signature;
+  try {
+    signature = fromBase64url(sigText);
+  } catch {
+    return false;
+  }
+  const data = `${parts[0]}.${grantSid}.${expText}`;
+  try {
+    return await crypto.subtle.verify('HMAC', key, signature, encoder.encode(data));
+  } catch {
+    return false;
+  }
+}
+
 function cookieValue(request, name) {
   const raw = request.headers.get('cookie') || '';
   for (const part of raw.split(';')) {
@@ -183,7 +224,10 @@ function errorResponse(error) {
       Number.isFinite(error.retryAfter) && error.retryAfter > 0
         ? { 'Retry-After': String(Math.ceil(error.retryAfter)) }
         : {};
-    return jsonResponse(error.status || 500, { error: error.message }, headers);
+    const body = { error: error.message };
+    if (error.code) body.code = error.code;
+    if (error.byok && typeof error.byok === 'object') body.byok = error.byok;
+    return jsonResponse(error.status || 500, body, headers);
   }
   console.error('[worker] unexpected error', error && error.name ? error.name : 'unknown');
   return jsonResponse(500, { error: 'Something went wrong on the server.' });
@@ -358,6 +402,34 @@ async function callGuard(stub, path, body) {
     throw error;
   }
   return data;
+}
+
+function createShapeGate(maxRequestTokens) {
+  let requestUsed = 0;
+  return {
+    async reserve(payload) {
+      let body = payload;
+      if (typeof payload === 'string') {
+        try {
+          body = JSON.parse(payload);
+        } catch {
+          throw new AgentError('Invalid model request.', 502);
+        }
+      }
+      if (!body || typeof body !== 'object') throw new AgentError('Invalid model request.', 502);
+      const maxTokens = Number(body.max_tokens);
+      if (!Number.isFinite(maxTokens) || maxTokens <= 0 || maxTokens > MAX_MODEL_TOKENS)
+        throw new AgentError('Model token limit exceeded.', 502);
+      const estimate = estimateTokens(body);
+      if (!Number.isFinite(estimate) || estimate <= 0)
+        throw new AgentError('Invalid model request.', 502);
+      if (requestUsed + estimate > maxRequestTokens)
+        throw new AgentError('This request exceeds the per-request AI usage limit.', 429);
+      requestUsed += estimate;
+      return { id: 'visitor', tokens: estimate };
+    },
+    async settle() {},
+  };
 }
 
 function usageTokens(usage, reserved) {
@@ -668,6 +740,42 @@ async function admitRequest(request, env, sid, maxBodyBytes) {
   return { stub, limits };
 }
 
+function byokFromRequest(request) {
+  const key = (request.headers.get(BYOK_KEY_HEADER) || '').trim();
+  if (!key) return { key: '', grant: '' };
+  return { key, grant: (request.headers.get(BYOK_GRANT_HEADER) || '').trim() };
+}
+
+async function resolveProvider(request, env, provider, sid) {
+  const byok = byokFromRequest(request);
+  if (!byok.key) return { provider, visitor: false };
+  if (!byok.grant || !(await verifyByokGrant(env, byok.grant, sid)))
+    throw new AgentError('Your own-key offer expired. Try the hosted service again to get a new one.', 403);
+  if (!validApiKey(byok.key))
+    throw new AgentError('That Fireworks key does not look valid. Check it and try again.', 400);
+  return {
+    provider: { baseUrl: provider.baseUrl, apiKey: byok.key, model: provider.model },
+    visitor: true,
+  };
+}
+
+async function withProviderError(env, sid, visitor, run) {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof AgentError && error.code === 'provider_quota') {
+      if (visitor) {
+        error.message = VISITOR_QUOTA_MESSAGE;
+      } else {
+        error.message = HOSTED_QUOTA_MESSAGE;
+        const grant = await createByokGrant(env, sid);
+        if (grant) error.byok = { grant, expiresInSeconds: BYOK_TTL_SECONDS };
+      }
+    }
+    throw error;
+  }
+}
+
 async function handleAsk(request, env, url) {
   if (!strictSameOrigin(request, url))
     return jsonResponse(403, { error: 'Cross-site requests are not allowed.' });
@@ -677,16 +785,21 @@ async function handleAsk(request, env, url) {
   if (!sid) return jsonResponse(401, { error: 'Session expired. Reload the page and try again.' });
   const { stub, limits } = await admitRequest(request, env, sid, MAX_ASK_BODY);
   const body = await readJsonBody(request, MAX_ASK_BODY);
+  const active = await resolveProvider(request, env, provider, sid);
   const requestId = randomToken();
-  const gate = createBudgetGate({ stub, sid, requestId, maxRequestTokens: limits.requestTokenLimit });
-  const out = await ask({
-    room: body.room,
-    message: body.message,
-    history: body.history,
-    image: body.image,
-    provider,
-    budget: gate,
-  });
+  const gate = active.visitor
+    ? createShapeGate(limits.requestTokenLimit)
+    : createBudgetGate({ stub, sid, requestId, maxRequestTokens: limits.requestTokenLimit });
+  const out = await withProviderError(env, sid, active.visitor, () =>
+    ask({
+      room: body.room,
+      message: body.message,
+      history: body.history,
+      image: body.image,
+      provider: active.provider,
+      budget: gate,
+    }),
+  );
   return jsonResponse(200, out, {}, MAX_RESPONSE_BODY);
 }
 
@@ -699,9 +812,14 @@ async function handleSpace(request, env, url) {
   if (!sid) return jsonResponse(401, { error: 'Session expired. Reload the page and try again.' });
   const { stub, limits } = await admitRequest(request, env, sid, MAX_SPACE_BODY);
   const body = await readJsonBody(request, MAX_SPACE_BODY);
+  const active = await resolveProvider(request, env, provider, sid);
   const requestId = randomToken();
-  const gate = createBudgetGate({ stub, sid, requestId, maxRequestTokens: limits.requestTokenLimit });
-  const out = await planSpace({ description: body.description, provider, budget: gate });
+  const gate = active.visitor
+    ? createShapeGate(limits.requestTokenLimit)
+    : createBudgetGate({ stub, sid, requestId, maxRequestTokens: limits.requestTokenLimit });
+  const out = await withProviderError(env, sid, active.visitor, () =>
+    planSpace({ description: body.description, provider: active.provider, budget: gate }),
+  );
   return jsonResponse(200, out, {}, MAX_RESPONSE_BODY);
 }
 

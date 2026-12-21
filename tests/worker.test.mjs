@@ -7,6 +7,7 @@ import worker, {
   UsageGuard,
   estimateTokens,
   readLimits,
+  verifyByokGrant,
   verifySessionToken,
 } from '../src/worker.mjs';
 import { ask, planSpace, AgentError } from '../src/agent.js';
@@ -818,6 +819,169 @@ test('agent budget settles a failed summary fallback', async () => {
     { id: 'r2', usage: null },
   ]);
   assert.match(out.reply, /Done|error/);
+});
+
+test('provider quota errors offer visitor BYOK while transient rate limits do not', async () => {
+  const { env } = makeHarness();
+  const cookie = await getSession(env);
+  await withFetch(
+    async () => new Response(JSON.stringify({ message: 'Insufficient credits on this account.' }), { status: 402 }),
+    async () => {
+      const res = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: { room: defaultRoom(), message: 'add a chair' },
+        }),
+        env,
+      );
+      assert.equal(res.status, 503);
+      const text = await res.text();
+      assert.ok(!text.includes(SECRET));
+      const body = JSON.parse(text);
+      assert.equal(body.code, 'provider_quota');
+      assert.match(body.error, /shared Fitwright AI budget is out of credits/i);
+      assert.match(body.error, /own Fireworks key|try again later/i);
+      assert.ok(body.byok && body.byok.grant);
+      assert.equal(body.byok.expiresInSeconds, 600);
+      const sid = await verifySessionToken(env, cookie.slice(cookie.indexOf('=') + 1));
+      assert.ok(await verifyByokGrant(env, body.byok.grant, sid));
+      assert.equal(await verifyByokGrant(env, body.byok.grant, 'other-session'), false);
+    },
+  );
+  await withFetch(
+    async () =>
+      new Response(JSON.stringify({ message: 'Rate limit exceeded for requests per minute.' }), { status: 429 }),
+    async () => {
+      const res = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: { room: defaultRoom(), message: 'add a chair' },
+        }),
+        env,
+      );
+      assert.equal(res.status, 429);
+      const body = await res.json();
+      assert.equal(body.code, 'provider_rate_limited');
+      assert.match(body.error, /rate limiting/i);
+      assert.equal(body.byok, undefined);
+    },
+  );
+});
+
+test('visitor BYOK retries only with a grant, uses the fixed endpoint and skips token budget', async () => {
+  const { env, guard } = makeHarness();
+  const cookie = await getSession(env);
+  const sid = await verifySessionToken(env, cookie.slice(cookie.indexOf('=') + 1));
+  const visitorKey = 'fw_visitor_secret_key';
+  let grant = '';
+  await withFetch(
+    async () => new Response(JSON.stringify({ message: 'Account quota exhausted.' }), { status: 402 }),
+    async () => {
+      const res = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: { room: defaultRoom(), message: 'add a chair' },
+        }),
+        env,
+      );
+      assert.equal(res.status, 503);
+      const body = await res.json();
+      grant = body.byok ? body.byok.grant : '';
+      assert.ok(grant);
+    },
+  );
+  assert.ok(grant);
+  const usedBefore = guard.guard.state.globalUsed;
+  assert.ok(usedBefore > 0);
+
+  const calls = [];
+  const handler = async (url, init, body) => {
+    calls.push({ url, auth: init.headers.Authorization, body });
+    return providerReply({ content: 'Placed the chair.' });
+  };
+
+  await withFetch(handler, async () => {
+    const missingGrant = await worker.fetch(
+      apiRequest('/api/ask', {
+        method: 'POST',
+        cookie,
+        body: { room: defaultRoom(), message: 'add a chair' },
+        headers: { 'X-Fitwright-Byok-Key': visitorKey },
+      }),
+      env,
+    );
+    assert.equal(missingGrant.status, 403);
+    assert.equal(calls.length, 0);
+
+    const invalidKey = await worker.fetch(
+      apiRequest('/api/ask', {
+        method: 'POST',
+        cookie,
+        body: { room: defaultRoom(), message: 'add a chair' },
+        headers: { 'X-Fitwright-Byok-Key': 'x'.repeat(5000), 'X-Fitwright-Byok-Grant': grant },
+      }),
+      env,
+    );
+    assert.equal(invalidKey.status, 400);
+    assert.equal(calls.length, 0);
+
+    const res = await worker.fetch(
+      apiRequest('/api/ask', {
+        method: 'POST',
+        cookie,
+        body: { room: defaultRoom(), message: 'add a chair' },
+        headers: { 'X-Fitwright-Byok-Key': visitorKey, 'X-Fitwright-Byok-Grant': grant },
+      }),
+      env,
+    );
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    assert.ok(!text.includes(visitorKey));
+    assert.ok(!text.includes(SECRET));
+    const out = JSON.parse(text);
+    assert.equal(out.reply, 'Placed the chair.');
+  });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.fireworks.ai/inference/v1/chat/completions');
+  assert.equal(calls[0].auth, `Bearer ${visitorKey}`);
+  assert.equal(calls[0].body.model, 'auto');
+  assert.equal(guard.guard.state.globalUsed, usedBefore);
+  assert.equal(guard.guard.state.sessions[sid].used, usedBefore);
+  assert.ok(guard.guard.state.sessions[sid].requests >= 2);
+});
+
+test('provider error classification separates quota, transient limits and generic failures', async () => {
+  const provider = { baseUrl: 'https://nexus.example.test/v1', apiKey: 'test-key', model: 'auto' };
+  const call = async (status, message) => {
+    try {
+      await ask({
+        room: defaultRoom(),
+        message: 'check',
+        provider,
+        maxTurns: 1,
+        fetchImpl: async () => new Response(JSON.stringify({ message }), { status }),
+      });
+      assert.fail('expected an error');
+    } catch (e) {
+      assert.ok(e instanceof AgentError);
+      return e;
+    }
+  };
+  const quota = await call(402, 'Payment required');
+  assert.equal(quota.status, 503);
+  assert.equal(quota.code, 'provider_quota');
+  assert.doesNotMatch(quota.message, /test-key/);
+  const rate = await call(429, 'Rate limit exceeded');
+  assert.equal(rate.status, 429);
+  assert.equal(rate.code, 'provider_rate_limited');
+  const generic = await call(403, 'Nexus Auto is only available on Nexus.');
+  assert.equal(generic.status, 502);
+  assert.equal(generic.code, undefined);
+  assert.equal(generic.message, 'The model request failed. Try again.');
 });
 
 test('limits parse overrides and reject invalid values', () => {
