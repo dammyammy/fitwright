@@ -17,7 +17,7 @@ const BYOK_GRANT_HEADER = 'x-fitwright-byok-grant';
 const HOSTED_QUOTA_MESSAGE =
   'The shared Fitwright AI budget is out of credits right now, so hosted chat is paused. You can keep going with your own Fireworks key for this session, or try again later.';
 const VISITOR_QUOTA_MESSAGE =
-  'Your Fireworks key is out of credits or over its quota. Check your Fireworks account, or reload the page to go back to the hosted key.';
+  'Your Fireworks key is out of credits or over its quota. Check your Fireworks account, or open Settings to forget it and go back to the shared key.';
 
 const DEFAULT_LIMITS = {
   globalTokenLimit: 5_000_000,
@@ -117,10 +117,10 @@ export async function verifySessionToken(env, token, now = Date.now()) {
   return valid ? sid : '';
 }
 
-export async function createByokGrant(env, sid, now = Date.now()) {
+export async function createByokGrant(env, sid, now = Date.now(), ttlSeconds = BYOK_TTL_SECONDS) {
   const key = await sessionKey(env);
   if (!key || !sid) return null;
-  const exp = Math.floor(now / 1000) + BYOK_TTL_SECONDS;
+  const exp = Math.floor(now / 1000) + ttlSeconds;
   const data = `${BYOK_PREFIX}.${sid}.${exp}`;
   const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(data));
   return `${data}.${base64url(new Uint8Array(signature))}`;
@@ -776,6 +776,21 @@ async function withProviderError(env, sid, visitor, run) {
   }
 }
 
+async function handleByokGrant(request, env, url) {
+  if (!strictSameOrigin(request, url))
+    return jsonResponse(403, { error: 'Cross-site requests are not allowed.' });
+  const provider = providerFromEnv(env);
+  if (!provider) return jsonResponse(503, { error: 'Hosted AI is not configured on this server.' });
+  const sid = await requireSession(request, env);
+  if (!sid) return jsonResponse(401, { error: 'Session expired. Reload the page and try again.' });
+  if (!isJson(request)) return jsonResponse(415, { error: 'Send JSON with Content-Type: application/json.' });
+  await readJsonBody(request, 1024);
+  const ttl = readLimits(env).sessionTtlSeconds;
+  const grant = await createByokGrant(env, sid, Date.now(), ttl);
+  if (!grant) return jsonResponse(503, { error: 'Own-key sessions are not available right now.' });
+  return jsonResponse(200, { grant, expiresInSeconds: ttl });
+}
+
 async function handleAsk(request, env, url) {
   if (!strictSameOrigin(request, url))
     return jsonResponse(403, { error: 'Cross-site requests are not allowed.' });
@@ -841,6 +856,10 @@ async function handleApi(request, env, url) {
   if (path === '/api/space') {
     if (request.method !== 'POST') return jsonResponse(405, { error: 'Method not allowed.' }, { Allow: 'POST' });
     return handleSpace(request, env, url);
+  }
+  if (path === '/api/byok/grant') {
+    if (request.method !== 'POST') return jsonResponse(405, { error: 'Method not allowed.' }, { Allow: 'POST' });
+    return handleByokGrant(request, env, url);
   }
   if (path === '/api/config/test')
     return jsonResponse(403, { error: 'Provider settings are managed by the server and are read-only.' });

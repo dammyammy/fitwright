@@ -1,9 +1,9 @@
 import { normalizeRoom, roomIssues } from '/src/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
-import { loadConfig } from '/planner/config.js';
-import { initSettings } from '/planner/settings.js';
-import { byokHeaders, offerByok } from '/planner/byok.js';
+import { cachedConfig, loadConfig } from '/planner/config.js';
+import { initSettings, openSettings } from '/planner/settings.js';
+import { byokHeaders, byokSource, offerByok, openByokSettings } from '/planner/byok.js';
 import {
   ATTACH_ATTEMPTS,
   ATTACH_MAX_CHARS,
@@ -186,6 +186,22 @@ function applyConfig(next) {
   const p = $('prompt');
   if (p) p.placeholder = configured ? 'Tell Wright what you want in the room…' : 'Power up Wright in Settings';
   syncComposer();
+}
+
+function syncMessengerSettings() {
+  const button = $('messengerSettings');
+  if (!button) return;
+  if (!cachedConfig().readOnly) {
+    button.title = 'Settings';
+    button.setAttribute('aria-label', 'Settings');
+    return;
+  }
+  const label =
+    byokSource() === 'personal'
+      ? 'Settings — using your Fireworks key'
+      : 'Settings — using shared key';
+  button.title = label;
+  button.setAttribute('aria-label', label);
 }
 
 function syncComposer() {
@@ -410,11 +426,23 @@ async function init() {
   window.addEventListener('fitwright:room-context', () => resetChat());
   window.addEventListener('wright:open', () => syncRoomLabel());
   initSettings();
+  const messengerSettings = $('messengerSettings');
+  if (messengerSettings)
+    messengerSettings.addEventListener('click', () => {
+      if (cachedConfig().readOnly) openByokSettings();
+      else openSettings();
+    });
+  window.addEventListener('fitwright:byok', syncMessengerSettings);
   window.addEventListener('fitwright:config', (e) => {
     const cfg = (e && e.detail) || {};
     applyConfig(Boolean(cfg.configured));
+    syncMessengerSettings();
   });
-  loadConfig().then((cfg) => applyConfig(Boolean(cfg.configured)));
+  loadConfig().then((cfg) => {
+    applyConfig(Boolean(cfg.configured));
+    syncMessengerSettings();
+  });
+  syncMessengerSettings();
   syncComposer();
 
   const composer = $('composer');

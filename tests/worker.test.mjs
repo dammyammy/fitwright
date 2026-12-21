@@ -954,6 +954,117 @@ test('visitor BYOK retries only with a grant, uses the fixed endpoint and skips 
   assert.ok(guard.guard.state.sessions[sid].requests >= 2);
 });
 
+test('manual BYOK grant is same-origin, session-bound and enables visitor key use', async () => {
+  const { env, guard } = makeHarness();
+  const cookie = await getSession(env);
+  const sid = await verifySessionToken(env, cookie.slice(cookie.indexOf('=') + 1));
+  const cross = await worker.fetch(
+    apiRequest('/api/byok/grant', {
+      method: 'POST',
+      cookie,
+      body: {},
+      origin: 'https://evil.example',
+    }),
+    env,
+  );
+  assert.equal(cross.status, 403);
+  const missingOrigin = await worker.fetch(
+    apiRequest('/api/byok/grant', { method: 'POST', cookie, body: {}, origin: '' }),
+    env,
+  );
+  assert.equal(missingOrigin.status, 403);
+  const noSession = await worker.fetch(
+    apiRequest('/api/byok/grant', { method: 'POST', body: {} }),
+    env,
+  );
+  assert.equal(noSession.status, 401);
+  const get = await worker.fetch(apiRequest('/api/byok/grant', { cookie }), env);
+  assert.equal(get.status, 405);
+  const nonJson = await worker.fetch(
+    apiRequest('/api/byok/grant', {
+      method: 'POST',
+      cookie,
+      body: '{}',
+      headers: { 'Content-Type': 'text/plain' },
+    }),
+    env,
+  );
+  assert.equal(nonJson.status, 415);
+
+  const res = await worker.fetch(
+    apiRequest('/api/byok/grant', { method: 'POST', cookie, body: {} }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(body.grant);
+  assert.equal(body.expiresInSeconds, 86400);
+  assert.ok(await verifyByokGrant(env, body.grant, sid));
+  assert.equal(await verifyByokGrant(env, body.grant, 'other-session'), false);
+
+  const otherCookie = await getSession(env);
+  const otherAsk = await worker.fetch(
+    apiRequest('/api/ask', {
+      method: 'POST',
+      cookie: otherCookie,
+      body: { room: defaultRoom(), message: 'hello' },
+      headers: { 'X-Fitwright-Byok-Key': 'fw_manual_key', 'X-Fitwright-Byok-Grant': body.grant },
+    }),
+    env,
+  );
+  assert.equal(otherAsk.status, 403);
+
+  const calls = [];
+  await withFetch(
+    async (url, init, requestBody) => {
+      calls.push({ url, auth: init.headers.Authorization, body: requestBody });
+      return providerReply({ content: 'Done with your key.' });
+    },
+    async () => {
+      const askRes = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: { room: defaultRoom(), message: 'hello' },
+          headers: { 'X-Fitwright-Byok-Key': 'fw_manual_key', 'X-Fitwright-Byok-Grant': body.grant },
+        }),
+        env,
+      );
+      assert.equal(askRes.status, 200);
+      const text = await askRes.text();
+      assert.ok(!text.includes('fw_manual_key'));
+      assert.ok(!text.includes(SECRET));
+      assert.equal(JSON.parse(text).reply, 'Done with your key.');
+    },
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.fireworks.ai/inference/v1/chat/completions');
+  assert.equal(calls[0].auth, 'Bearer fw_manual_key');
+  assert.equal(calls[0].body.model, 'auto');
+  assert.equal(guard.guard.state.globalUsed, 0);
+  assert.equal(guard.guard.state.sessions[sid].used, 0);
+
+  await withFetch(
+    async () => new Response(JSON.stringify({ message: 'Account quota exhausted.' }), { status: 402 }),
+    async () => {
+      const quotaRes = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: { room: defaultRoom(), message: 'hello again' },
+          headers: { 'X-Fitwright-Byok-Key': 'fw_manual_key', 'X-Fitwright-Byok-Grant': body.grant },
+        }),
+        env,
+      );
+      assert.equal(quotaRes.status, 503);
+      const quotaBody = await quotaRes.json();
+      assert.equal(quotaBody.code, 'provider_quota');
+      assert.match(quotaBody.error, /open Settings to forget it/i);
+      assert.equal(quotaBody.byok, undefined);
+    },
+  );
+});
+
 test('provider error classification separates quota, transient limits and generic failures', async () => {
   const provider = { baseUrl: 'https://nexus.example.test/v1', apiKey: 'test-key', model: 'auto' };
   const call = async (status, message) => {
