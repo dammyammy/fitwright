@@ -14,7 +14,7 @@ npm run check      # lint + node --check + tests
 node --test tests/geometry.test.mjs   # single suite
 ```
 
-Chat provider: in-app **Power up Wright** Settings posts `{baseUrl, apiKey, model}` to the local server, which stores it as JSON in the OS credential store (`src/keychain.js` / `src/provider-store.js`). The browser never stores or receives the key; `GET /api/config` returns only a status projection. The server runs provider calls for `POST /api/ask`, `POST /api/space` and `POST /api/config/test`. Provider routes require a per-process `HttpOnly; SameSite=Strict` session cookie set on `/`, plus loopback client/Host, same-origin and JSON checks. Without a provider, the messenger and space description point to Settings; templates and the planner still work. All API routes are loopback-only.
+Chat provider: the unified **Provider settings** dialog (header gear, messenger pill, offline notice, hosted quota) defaults to Fireworks with Nexus Auto and asks only for a Fireworks API key; **Use an OpenAI-compatible provider** reveals base URL, model and key fields. In local mode it posts `{baseUrl, apiKey, model}` to the local server, which stores it as JSON in the OS credential store (`src/keychain.js` / `src/provider-store.js`). The browser never stores or receives the key; `GET /api/config` returns only a status projection. The server runs provider calls for `POST /api/ask`, `POST /api/space` and `POST /api/config/test`. Provider routes require a per-process `HttpOnly; SameSite=Strict` session cookie set on `/`, plus loopback client/Host, same-origin and JSON checks. Without a provider, the messenger and space description point to Settings; templates and the planner still work. All API routes are loopback-only.
 
 ## Layout
 
@@ -27,12 +27,15 @@ Chat provider: in-app **Power up Wright** Settings posts `{baseUrl, apiKey, mode
 - `src/keychain.js` — OS credential-store backends; `src/provider-store.js` — keyring-backed provider config and status projection.
 - `src/agent.js` — server-side tool-calling loop, `SYSTEM_PROMPT`, `MAX_TURNS = 8`, summary fallback; `planSpace()` for the wizard's describe path.
 - `src/routes.js` — `/api/health`, `/api/spot`, `/api/config`, `/api/config/test`, `/api/ask`, `/api/space`, session cookie, CSP.
-- `src/server.mjs` — static + API server; `publicFiles` maps URL paths to repo files. `src/agent.js`, `src/provider.js`, `src/errors.js`, `src/keychain.js` and `src/provider-store.js` are server-only and not served.
+- `src/server.mjs` — static + API server; `publicFiles` maps URL paths to repo files. `src/agent.js`, `src/provider.js`, `src/provider-url.js`, `src/errors.js`, `src/keychain.js`, `src/provider-store.js` and `src/csp.js` are server-only and not served.
+- `src/worker.mjs` — hosted Cloudflare Worker chat; shared server-managed key by default, visitor key in tab memory for custom endpoints, quota fallback.
+- `src/provider-url.js` — shared base-URL validation for browser and Worker.
+- `wrangler.jsonc` — Worker deployment config.
 - `src/chat-core.js` — pure browser/test helpers.
 - `public/index.html`, `public/app.js`, `public/styles.css` — shell UI.
 - `public/planner3d.js` — planner entry.
 - `public/planner/` — 20 modules: `config`, `palettes`, `bridge`, `dom`, `mesh-util`, `room-geo`, `state`, `builders`, `stage`, `items`, `selection`, `views`, `busy`, `interact`, `ui`, `actions`, `photo`, `wright`, `wizard`, `settings`.
-- `tests/` — `node:test` suites: geometry, tools, bridge, agent loop, routes, keychain, provider validation, chat helpers, space/templates, repo invariants. 110 tests.
+- `tests/` — `node:test` suites: geometry, tools, bridge, agent loop, routes, keychain, provider validation, chat helpers, space/templates, worker, repo invariants. 136 tests.
 - `media/` — all screenshots, videos and the visual board: `media/screenshot.png`, `media/screenshots/`, `media/videos/`, `media/planner-board.html`.
 
 ## Invariants
