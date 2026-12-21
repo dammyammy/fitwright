@@ -3,7 +3,7 @@ import { normalizeRoom, defaultRoom, roomIssues, itemLabel, formatCm } from './g
 import { normalizePlan, MAX_ROOMS } from './space.js';
 import { templatePromptLines } from './templates.js';
 import { AgentError } from './errors.js';
-import { DEFAULT_MODEL, parseBaseUrl, parseModel } from './provider.js';
+import { DEFAULT_MODEL, parseBaseUrl, parseModel, redactSecrets } from './provider.js';
 
 export { AgentError };
 
@@ -145,6 +145,7 @@ export async function ask({
   provider = null,
   fetchImpl = fetch,
   onEvent = () => {},
+  budget = null,
   maxTurns = MAX_TURNS,
   timeoutMs = 90_000,
   signal = null,
@@ -188,23 +189,26 @@ export async function ask({
     const remaining = deadline - Date.now();
     if (remaining <= 1000)
       throw new AgentError('The model took too long to respond. Try a smaller request.', 504);
+    const requestBody = JSON.stringify({
+      model,
+      messages,
+      tools: TOOL_DEFINITIONS,
+      tool_choice: 'auto',
+      max_tokens: 1200,
+    });
+    const reservation = budget ? await budget.reserve(requestBody) : null;
     let res;
     try {
       res = await fetchImpl(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model,
-          messages,
-          tools: TOOL_DEFINITIONS,
-          tool_choice: 'auto',
-          max_tokens: 1200,
-        }),
+        body: requestBody,
         signal: turnSignal(signal, remaining),
       });
     } catch (e) {
+      if (budget) await budget.settle(reservation, null);
       if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
-      console.error('[agent] model request failed:', e.message);
+      console.error('[agent] model request failed:', redactSecrets(e.message, [apiKey]));
       throw new AgentError(
         'Wright could not reach the model service. Check the base URL and your connection.',
         502,
@@ -214,9 +218,10 @@ export async function ask({
     try {
       text = await readProviderText(res);
     } catch (e) {
+      if (budget) await budget.settle(reservation, null);
       if (e instanceof AgentError) throw e;
       if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
-      console.error('[agent] model response failed:', e.message);
+      console.error('[agent] model response failed:', redactSecrets(e.message, [apiKey]));
       throw new AgentError('Wright could not reach the model service. Try again.', 502);
     }
     if (!res.ok) {
@@ -226,15 +231,18 @@ export async function ask({
       } catch {
 
       }
-      console.error('[agent] provider error', res.status, detail);
+      if (budget) await budget.settle(reservation, null);
+      console.error('[agent] provider error', res.status, redactSecrets(detail, [apiKey]));
       throw new AgentError('The model request failed. Try again.', 502);
     }
     let data;
     try {
       data = JSON.parse(text);
     } catch {
+      if (budget) await budget.settle(reservation, null);
       throw new AgentError('The model returned a non-JSON response.', 502);
     }
+    if (budget) await budget.settle(reservation, data.usage);
     if (data.usage) for (const k of Object.keys(usage)) usage[k] += Number(data.usage[k]) || 0;
     if (data.model) servedModel = data.model;
     const choice = data.choices && data.choices[0];
@@ -284,33 +292,45 @@ export async function ask({
 
   if (!reply) {
     if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
+    let reservation = null;
+    let settled = false;
     try {
       const remaining = Math.max(1000, deadline - Date.now());
+      const requestBody = JSON.stringify({
+        model,
+        messages: [
+          ...messages,
+          {
+            role: 'user',
+            content:
+              'Summarise what you changed in the room in two short sentences, using the tool results above. Do not call tools.',
+          },
+        ],
+        max_tokens: 300,
+      });
+      reservation = budget ? await budget.reserve(requestBody) : null;
       const res = await fetchImpl(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model,
-          messages: [
-            ...messages,
-            {
-              role: 'user',
-              content:
-                'Summarise what you changed in the room in two short sentences, using the tool results above. Do not call tools.',
-            },
-          ],
-          max_tokens: 300,
-        }),
+        body: requestBody,
         signal: turnSignal(signal, remaining),
       });
       if (res.ok) {
         const data = JSON.parse(await readProviderText(res));
+        if (budget) {
+          settled = true;
+          await budget.settle(reservation, data.usage);
+        }
         const text =
           data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
         if (typeof text === 'string' && text.trim()) reply = text.trim();
         if (data.model) servedModel = data.model;
+      } else if (budget) {
+        settled = true;
+        await budget.settle(reservation, null);
       }
     } catch {
+      if (budget && reservation && !settled) await budget.settle(reservation, null).catch(() => {});
       if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
     }
   }
@@ -340,6 +360,7 @@ export async function planSpace({
   description,
   provider = null,
   fetchImpl = fetch,
+  budget = null,
   timeoutMs = 30_000,
   signal = null,
 }) {
@@ -354,24 +375,27 @@ export async function planSpace({
     );
   if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
   const fallback = normalizePlan({ rooms: [{ template: 'living', name: 'Living room' }] });
+  const requestBody = JSON.stringify({
+    model,
+    messages: [
+      { role: 'system', content: SPACE_PROMPT },
+      { role: 'user', content: text },
+    ],
+    max_tokens: 500,
+  });
+  const reservation = budget ? await budget.reserve(requestBody) : null;
   let res;
   try {
     res = await fetchImpl(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: SPACE_PROMPT },
-          { role: 'user', content: text },
-        ],
-        max_tokens: 500,
-      }),
+      body: requestBody,
       signal: turnSignal(signal, timeoutMs),
     });
   } catch (e) {
+    if (budget) await budget.settle(reservation, null);
     if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
-    console.error('[agent] model request failed:', e.message);
+    console.error('[agent] model request failed:', redactSecrets(e.message, [apiKey]));
     throw new AgentError(
       'Wright could not reach the model service. Check the base URL and your connection.',
       502,
@@ -381,9 +405,10 @@ export async function planSpace({
   try {
     raw = await readProviderText(res);
   } catch (e) {
+    if (budget) await budget.settle(reservation, null);
     if (e instanceof AgentError) throw e;
     if (signal && signal.aborted) throw new AgentError('The request was cancelled.', 502);
-    console.error('[agent] model response failed:', e.message);
+    console.error('[agent] model response failed:', redactSecrets(e.message, [apiKey]));
     throw new AgentError('Wright could not reach the model service. Try again.', 502);
   }
   if (!res.ok) {
@@ -393,15 +418,18 @@ export async function planSpace({
     } catch {
 
     }
-    console.error('[agent] provider error', res.status, detail);
+    if (budget) await budget.settle(reservation, null);
+    console.error('[agent] provider error', res.status, redactSecrets(detail, [apiKey]));
     throw new AgentError('The model request failed. Try again.', 502);
   }
   let data;
   try {
     data = JSON.parse(raw);
   } catch {
+    if (budget) await budget.settle(reservation, null);
     return { ...fallback, fallback: true };
   }
+  if (budget) await budget.settle(reservation, data.usage);
   const content =
     data && data.choices && data.choices[0] && data.choices[0].message
       ? data.choices[0].message.content

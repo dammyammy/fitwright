@@ -8,8 +8,9 @@
     "start": "node src/server.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:agent": "node --test tests/agent.test.mjs",
-    "lint": "eslint src public tests public/styles.css media/planner-board.html public/index.html eslint.config.js",
-    "check": "npm run lint && for f in src/*.js src/*.mjs public/*.js public/planner/*.js tests/*.mjs eslint.config.js; do node --check \"$f\" || exit 1; done && node --test tests/*.test.mjs"
+    "assets": "node scripts/build-assets.mjs",
+    "lint": "eslint src public scripts tests public/styles.css media/planner-board.html public/index.html eslint.config.js",
+    "check": "npm run lint && for f in src/*.js src/*.mjs public/*.js public/planner/*.js scripts/*.mjs tests/*.mjs eslint.config.js; do node --check \"$f\" || exit 1; done && node --test tests/*.test.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -255,7 +255,7 @@
       <div><div class="eyebrow">AI provider</div><h2 id="settingsTitle">Power up Wright</h2></div>
       <button class="msg-close" id="settingsClose" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </header>
-    <p class="wizard-lede">Bring your own key from any OpenAI-compatible provider. The key is stored in the operating system credential store (Keychain, Credential Manager or Secret Service) and used only by the local Fitwright server to call your provider. Chat and space planning run through the local server; the key never reaches browser storage.</p>
+    <p class="wizard-lede" id="settingsLede">Bring your own key from any OpenAI-compatible provider. The key is stored in the operating system credential store (Keychain, Credential Manager or Secret Service) and used only by the local Fitwright server to call your provider. Chat and space planning run through the local server; the key never reaches browser storage.</p>
     <p class="settings-state" id="settingsState"></p>
     <form id="settingsForm" class="settings-form" novalidate>
       <label class="field wide" for="settingsBaseUrl"><span>Provider base URL</span><input id="settingsBaseUrl" name="baseUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://api.fireworks.ai/inference/v1"></label>

@@ -7,6 +7,7 @@ let latest = {
   keySet: false,
   persistent: false,
   available: true,
+  readOnly: false,
 };
 
 function stateFrom(cfg) {
@@ -21,6 +22,7 @@ function stateFrom(cfg) {
     keySet: Boolean(data.keySet),
     persistent: Boolean(data.persistent),
     available: data.available !== false,
+    readOnly: Boolean(data.readOnly),
   };
 }
 

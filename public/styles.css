@@ -614,6 +614,7 @@ dialog.wizard::backdrop{background:rgba(0,0,0,.4);-webkit-backdrop-filter:blur(4
 #wizardOpenFileBtn{margin-right:auto}
 .settings-dialog{max-width:min(560px,calc(100vw - 24px))}
 .settings-form{display:flex;flex-direction:column;gap:12px}
+.settings-form[hidden]{display:none}
 .settings-state{margin:0;font-size:12.5px;color:var(--muted);background:var(--sunken);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .settings-state:empty{display:none}
 .settings-state.ok{color:var(--ok)}

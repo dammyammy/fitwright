@@ -27,10 +27,31 @@ function setBusy(busy, action) {
 
 function fillForm() {
   const cfg = cachedConfig();
+  const form = el('settingsForm');
+  const lede = el('settingsLede');
   const base = el('settingsBaseUrl');
   const key = el('settingsApiKey');
   const model = el('settingsModel');
   const state = el('settingsState');
+  if (lede) {
+    if (!lede.dataset.localText) lede.dataset.localText = lede.textContent;
+    lede.textContent = cfg.readOnly
+      ? 'Hosted Fitwright uses a server-managed Nexus Auto connection. Chat and space planning run through the hosted server; no key is stored in your browser.'
+      : lede.dataset.localText;
+  }
+  if (form) form.hidden = Boolean(cfg.readOnly);
+  if (cfg.readOnly) {
+    if (state) {
+      if (cfg.configured) {
+        state.textContent = `Hosted · powered by Nexus Auto · model ${cfg.model}${cfg.baseUrl ? ` · ${cfg.baseUrl}` : ''}`;
+        state.className = 'settings-state ok';
+      } else {
+        state.textContent = 'Hosted AI is not configured on this server yet. The planner and templates still work.';
+        state.className = 'settings-state';
+      }
+    }
+    return;
+  }
   if (base) base.value = cfg.baseUrl || '';
   if (key) {
     key.value = '';
@@ -73,6 +94,11 @@ export function openSettings() {
   if (typeof dlg.showModal === 'function') {
     if (!dlg.open) dlg.showModal();
   } else dlg.setAttribute('open', '');
+  if (cachedConfig().readOnly) {
+    const close = el('settingsClose');
+    if (close) close.focus();
+    return;
+  }
   const base = el('settingsBaseUrl');
   if (base) base.focus();
 }
@@ -123,6 +149,10 @@ export function initSettings() {
   if (form)
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (cachedConfig().readOnly) {
+        setStatus('Provider settings are managed by the server and are read-only.', 'error');
+        return;
+      }
       const v = values();
       if (!v.baseUrl) {
         setStatus('Enter the provider base URL.', 'error');
@@ -149,6 +179,10 @@ export function initSettings() {
   const testBtn = el('settingsTest');
   if (testBtn)
     testBtn.addEventListener('click', async () => {
+      if (cachedConfig().readOnly) {
+        setStatus('Provider settings are managed by the server and are read-only.', 'error');
+        return;
+      }
       const v = values();
       if (!v.baseUrl) {
         setStatus('Enter the provider base URL first.', 'error');
@@ -176,6 +210,10 @@ export function initSettings() {
   const clearBtn = el('settingsClear');
   if (clearBtn)
     clearBtn.addEventListener('click', async () => {
+      if (cachedConfig().readOnly) {
+        setStatus('Provider settings are managed by the server and are read-only.', 'error');
+        return;
+      }
       setBusy(true, 'clear');
       setStatus('Removing the key from the OS keyring…');
       try {

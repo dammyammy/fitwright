@@ -3,6 +3,7 @@ import { AgentError } from './errors.js';
 import { normalizeRoom, defaultRoom, findSpot } from './geometry.js';
 import { ask, planSpace } from './agent.js';
 import { testProviderConnection } from './provider.js';
+import { CSP, cspWithNonce } from './csp.js';
 import {
   configStatus,
   getProviderConfig,
@@ -15,26 +16,7 @@ const ASK_BODY_LIMIT = 9 * 1024 * 1024;
 const SESSION_COOKIE = 'fitwright_session';
 const session = randomBytes(32).toString('base64url');
 
-const CSP_BASE = [
-  "default-src 'self'",
-  "script-src 'self' https://cdn.jsdelivr.net",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  'font-src https://fonts.gstatic.com',
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-];
-
-export const CSP = CSP_BASE.join('; ');
-
-export function cspWithNonce(nonce) {
-  return CSP_BASE.map((part) =>
-    part.startsWith('script-src ') ? `${part} 'nonce-${nonce}'` : part,
-  ).join('; ');
-}
+export { CSP, cspWithNonce };
 
 export function sessionToken() {
   return session;
