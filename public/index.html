@@ -75,7 +75,7 @@
       <button id="redoBtn" disabled title="Redo (⇧⌘/Ctrl Z)" aria-label="Redo"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 3l3 3-3 3"/><path d="M14 6H7a4 4 0 000 8h3"/></svg></button>
     </div>
     <div class="seg sm" role="group" aria-label="Units"><button data-unit="cm" aria-pressed="true">cm</button><button data-unit="in" aria-pressed="false">in</button></div>
-    <button class="btn icon" id="settingsBtn" type="button" aria-label="Power up Wright" title="Power up Wright"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg></button>
+    <button class="btn icon" id="settingsBtn" type="button" aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg></button>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch theme" title="Switch light or dark theme">
       <svg class="moon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M13.5 9.5A6 6 0 016.5 2.5a6 6 0 107 7z"/></svg>
       <svg class="sun" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.2v1.8M8 13v1.8M1.2 8h1.8M13 8h1.8M3.2 3.2l1.3 1.3M11.5 11.5l1.3 1.3M12.8 3.2l-1.3 1.3M4.5 11.5l-1.3 1.3"/></svg>
@@ -250,43 +250,38 @@
     </footer>
   </div>
 </dialog>
-<dialog class="wizard settings-dialog" id="settings" aria-labelledby="settingsTitle">
+<dialog class="wizard settings-dialog" id="providerSettings" aria-labelledby="providerSettingsTitle" aria-describedby="providerSettingsLede">
   <div class="wizard-card">
     <header class="wizard-head">
-      <div><div class="eyebrow">AI provider</div><h2 id="settingsTitle">Power up Wright</h2></div>
-      <button class="msg-close" id="settingsClose" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      <div><div class="eyebrow">AI provider</div><h2 id="providerSettingsTitle">Provider settings</h2></div>
+      <button class="msg-close" id="providerSettingsClose" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </header>
-    <p class="wizard-lede" id="settingsLede">Bring your own key from any OpenAI-compatible provider. The key is stored in the operating system credential store (Keychain, Credential Manager or Secret Service) and used only by the local Fitwright server to call your provider. Chat and space planning run through the local server; the key never reaches browser storage.</p>
-    <p class="settings-state" id="settingsState"></p>
+    <p class="wizard-lede" id="providerSettingsLede">Choose how Wright connects.</p>
+    <p class="settings-state" id="settingsState" role="status" aria-live="polite"></p>
     <form id="settingsForm" class="settings-form" novalidate>
-      <label class="field wide" for="settingsBaseUrl"><span>Provider base URL</span><input id="settingsBaseUrl" name="baseUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://api.fireworks.ai/inference/v1"></label>
-      <label class="field wide" for="settingsApiKey"><span>API key</span><input id="settingsApiKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your provider API key"></label>
-      <label class="field wide" for="settingsModel"><span>Model</span><input id="settingsModel" name="model" type="text" autocomplete="off" spellcheck="false" placeholder="auto"></label>
-      <p class="settings-hint">Examples: Fireworks <code>https://api.fireworks.ai/inference/v1</code> with model <code>auto</code>; OpenAI <code>https://api.openai.com/v1</code> with a model such as <code>gpt-4o-mini</code>.</p>
+      <label class="provider-switch" for="settingsCustom">
+        <input id="settingsCustom" name="customProvider" type="checkbox" role="switch" aria-controls="settingsCustomFields">
+        <span><b>Use an OpenAI-compatible provider</b><small>Leave off to use Fireworks with Nexus Auto.</small></span>
+      </label>
+      <div class="provider-fixed" id="settingsFireworksFields">
+        <p class="settings-hint" id="settingsFireworksHint"></p>
+        <dl class="provider-facts">
+          <div><dt>Endpoint</dt><dd><code>https://api.fireworks.ai/inference/v1</code></dd></div>
+          <div><dt>Model</dt><dd><code>auto</code></dd></div>
+        </dl>
+      </div>
+      <div id="settingsCustomFields" hidden>
+        <label class="field wide" for="settingsBaseUrl"><span>Provider base URL</span><input id="settingsBaseUrl" name="baseUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
+        <label class="field wide" for="settingsModel"><span>Model</span><input id="settingsModel" name="model" type="text" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini"></label>
+        <p class="settings-hint" id="settingsCustomHint"></p>
+      </div>
+      <label class="field wide" for="settingsApiKey"><span id="settingsKeyLabel">Fireworks API key</span><input id="settingsApiKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Fireworks API key"></label>
       <p class="settings-status" id="settingsStatus" role="status" aria-live="polite" hidden></p>
       <footer class="wizard-foot">
-        <button class="btn danger" id="settingsClear" type="button" hidden>Remove key</button>
+        <button class="btn danger" id="settingsClear" type="button" hidden>Forget key</button>
         <button class="btn" id="settingsTest" type="button">Test connection</button>
-        <button class="btn primary" id="settingsSave" type="submit">Save</button>
-      </footer>
-    </form>
-  </div>
-</dialog>
-<dialog class="wizard byok-dialog" id="byokDialog" aria-labelledby="byokTitle" aria-describedby="byokConsent">
-  <div class="wizard-card">
-    <header class="wizard-head">
-      <div><div class="eyebrow">AI key source</div><h2 id="byokTitle">Use your own Fireworks key</h2></div>
-      <button class="msg-close" id="byokClose" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-    </header>
-    <p class="settings-state" id="byokSource" role="status">Key source: Shared Fitwright key</p>
-    <p class="wizard-lede" id="byokConsent">Using your own Fireworks key bills Fireworks usage to your Fireworks account. Your key stays in this tab's memory only — never saved to browser storage or logged — and is sent through the Fitwright Worker only to Fireworks' fixed endpoint for this session. Reload the page or choose Forget key to return to the shared key.</p>
-    <form id="byokForm" class="settings-form" novalidate>
-      <label class="field wide" for="byokKey"><span>Fireworks API key</span><input id="byokKey" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Fireworks API key"></label>
-      <p class="settings-status" id="byokStatus" role="status" aria-live="polite" hidden></p>
-      <footer class="wizard-foot">
-        <button class="btn danger" id="byokForget" type="button" hidden>Forget key</button>
-        <button class="btn" id="byokLater" type="button">Cancel</button>
-        <button class="btn primary" id="byokSave" type="submit">Use my key</button>
+        <button class="btn" id="settingsCancel" type="button">Cancel</button>
+        <button class="btn primary" id="settingsSave" type="submit">Use my key</button>
       </footer>
     </form>
   </div>

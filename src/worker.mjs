@@ -1,10 +1,17 @@
 import { ask, planSpace, AgentError } from './agent.js';
 import { CSP, cspWithNonce } from './csp.js';
-import { DEFAULT_MODEL, parseBaseUrl, parseModel, publicBaseUrl, validApiKey } from './provider.js';
+import {
+  DEFAULT_MODEL,
+  FIREWORKS_BASE_URL,
+  parseBaseUrl,
+  parseModel,
+  publicBaseUrl,
+  requireHostedBaseUrl,
+  validApiKey,
+} from './provider.js';
 
 const SESSION_COOKIE = '__Host-fitwright_session';
 const SESSION_PREFIX = 'fitwright-session-v1';
-const DEFAULT_BASE_URL = 'https://api.fireworks.ai/inference/v1';
 const MAX_ASK_BODY = 9 * 1024 * 1024;
 const MAX_SPACE_BODY = 64 * 1024;
 const MAX_RESPONSE_BODY = 4 * 1024 * 1024;
@@ -15,9 +22,9 @@ const BYOK_TTL_SECONDS = 600;
 const BYOK_KEY_HEADER = 'x-fitwright-byok-key';
 const BYOK_GRANT_HEADER = 'x-fitwright-byok-grant';
 const HOSTED_QUOTA_MESSAGE =
-  'The shared Fitwright AI budget is out of credits right now, so hosted chat is paused. You can keep going with your own Fireworks key for this session, or try again later.';
+  'The shared Fitwright AI budget is out of credits right now, so hosted chat is paused. You can keep going with your own Fireworks key or any OpenAI-compatible provider for this session, or try again later.';
 const VISITOR_QUOTA_MESSAGE =
-  'Your Fireworks key is out of credits or over its quota. Check your Fireworks account, or open Settings to forget it and go back to the shared key.';
+  'Your provider key is out of credits or over its quota. Check your provider account, or open Settings to forget it and go back to the shared key.';
 
 const DEFAULT_LIMITS = {
   globalTokenLimit: 5_000_000,
@@ -166,10 +173,10 @@ function sessionCookieHeader(token, ttl) {
 
 function providerFromEnv(env) {
   const apiKey = typeof env?.NEXUS_API_KEY === 'string' ? env.NEXUS_API_KEY.trim() : '';
-  const baseUrl = parseBaseUrl(env?.NEXUS_BASE_URL || DEFAULT_BASE_URL);
+  const baseUrl = parseBaseUrl(env?.NEXUS_BASE_URL || FIREWORKS_BASE_URL);
   const model = parseModel(env?.NEXUS_MODEL || DEFAULT_MODEL);
   if (!baseUrl || !baseUrl.startsWith('https://') || !model || !validApiKey(apiKey)) return null;
-  return { baseUrl, apiKey, model };
+  return { baseUrl, apiKey, model, redirect: 'manual' };
 }
 
 function hostedConfigStatus(provider) {
@@ -746,15 +753,47 @@ function byokFromRequest(request) {
   return { key, grant: (request.headers.get(BYOK_GRANT_HEADER) || '').trim() };
 }
 
-async function resolveProvider(request, env, provider, sid) {
+function byokChoice(bodyByok) {
+  if (bodyByok === undefined || bodyByok === null || bodyByok === '') return { mode: 'fireworks' };
+  if (!bodyByok || typeof bodyByok !== 'object' || Array.isArray(bodyByok))
+    throw new AgentError('Send provider settings as JSON.', 400);
+  const mode = bodyByok.mode;
+  if (mode === undefined || mode === null || mode === '' || mode === 'fireworks')
+    return { mode: 'fireworks' };
+  if (mode === 'openai-compatible')
+    return { mode: 'openai-compatible', baseUrl: bodyByok.baseUrl, model: bodyByok.model };
+  throw new AgentError('Choose Fireworks or an OpenAI-compatible provider.', 400);
+}
+
+async function resolveProvider(request, env, provider, sid, bodyByok) {
   const byok = byokFromRequest(request);
-  if (!byok.key) return { provider, visitor: false };
+  const choice = byokChoice(bodyByok);
+  if (!byok.key) {
+    if (choice.mode === 'openai-compatible')
+      throw new AgentError('Enter an API key for your provider to use a custom endpoint.', 400);
+    return { provider, visitor: false };
+  }
   if (!byok.grant || !(await verifyByokGrant(env, byok.grant, sid)))
     throw new AgentError('Your own-key offer expired. Try the hosted service again to get a new one.', 403);
   if (!validApiKey(byok.key))
-    throw new AgentError('That Fireworks key does not look valid. Check it and try again.', 400);
+    throw new AgentError('That provider key does not look valid. Check it and try again.', 400);
+  if (choice.mode === 'fireworks')
+    return {
+      provider: {
+        baseUrl: FIREWORKS_BASE_URL,
+        apiKey: byok.key,
+        model: DEFAULT_MODEL,
+        redirect: 'manual',
+      },
+      visitor: true,
+    };
+  const baseUrl = requireHostedBaseUrl(choice.baseUrl);
+  if (typeof choice.model !== 'string' || !choice.model.trim())
+    throw new AgentError('Enter a model name for your provider.', 400);
+  const model = parseModel(choice.model);
+  if (!model) throw new AgentError('Enter a valid model name for your provider.', 400);
   return {
-    provider: { baseUrl: provider.baseUrl, apiKey: byok.key, model: provider.model },
+    provider: { baseUrl, apiKey: byok.key, model, redirect: 'manual' },
     visitor: true,
   };
 }
@@ -800,7 +839,7 @@ async function handleAsk(request, env, url) {
   if (!sid) return jsonResponse(401, { error: 'Session expired. Reload the page and try again.' });
   const { stub, limits } = await admitRequest(request, env, sid, MAX_ASK_BODY);
   const body = await readJsonBody(request, MAX_ASK_BODY);
-  const active = await resolveProvider(request, env, provider, sid);
+  const active = await resolveProvider(request, env, provider, sid, body.byok);
   const requestId = randomToken();
   const gate = active.visitor
     ? createShapeGate(limits.requestTokenLimit)
@@ -827,7 +866,7 @@ async function handleSpace(request, env, url) {
   if (!sid) return jsonResponse(401, { error: 'Session expired. Reload the page and try again.' });
   const { stub, limits } = await admitRequest(request, env, sid, MAX_SPACE_BODY);
   const body = await readJsonBody(request, MAX_SPACE_BODY);
-  const active = await resolveProvider(request, env, provider, sid);
+  const active = await resolveProvider(request, env, provider, sid, body.byok);
   const requestId = randomToken();
   const gate = active.visitor
     ? createShapeGate(limits.requestTokenLimit)

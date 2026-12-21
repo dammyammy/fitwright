@@ -11,6 +11,7 @@ export const BROWSER_SRC_FILES = [
   'templates.js',
   'space.js',
   'tools.js',
+  'provider-url.js',
 ];
 
 export const ASSETS_DIR = join(root, 'dist', 'assets');

@@ -308,6 +308,18 @@ test('config routes save to the keychain, redact the key and remove it', async (
     assert.equal(kept.res.status, 200);
     assert.equal(kept.res.json.model, 'auto-test');
 
+    const changed = await callApi({
+      method: 'POST',
+      url: '/api/config',
+      body: JSON.stringify({ baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini' }),
+      headers: { cookie: SESSION },
+    });
+    assert.equal(changed.res.status, 400);
+    assert.match(changed.res.json.error, /API key/);
+    assert.equal(changed.res.body.includes('secret-key'), false);
+    const still = await callApi({ url: '/api/config', headers: { cookie: SESSION } });
+    assert.equal(still.res.json.baseUrl, 'https://api.example.test/v1');
+
     const removed = await callApi({
       method: 'DELETE',
       url: '/api/config',
@@ -317,6 +329,31 @@ test('config routes save to the keychain, redact the key and remove it', async (
     assert.equal(removed.res.json.configured, false);
     const after = await callApi({ url: '/api/config', headers: { cookie: SESSION } });
     assert.equal(after.res.json.configured, false);
+  } finally {
+    resetKeychainBackend();
+  }
+});
+
+test('local mode keeps supporting http and local-network custom providers', async () => {
+  setKeychainBackend(createMemoryKeychain());
+  try {
+    for (const baseUrl of [
+      'http://127.0.0.1:9000/v1',
+      'http://localhost:11434/v1',
+      'https://192.168.1.20/v1',
+      'https://api.openai.com/v1',
+    ]) {
+      const saved = await callApi({
+        method: 'POST',
+        url: '/api/config',
+        body: JSON.stringify({ baseUrl, apiKey: 'local-key', model: 'local-model' }),
+        headers: { cookie: SESSION },
+      });
+      assert.equal(saved.res.status, 200, baseUrl);
+      assert.equal(saved.res.json.configured, true, baseUrl);
+      assert.equal(saved.res.json.baseUrl, baseUrl);
+      assert.equal(saved.res.body.includes('local-key'), false);
+    }
   } finally {
     resetKeychainBackend();
   }

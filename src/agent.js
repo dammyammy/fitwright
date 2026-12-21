@@ -72,11 +72,13 @@ function normalizeImage(image) {
 }
 
 function apiConfig(provider) {
-  if (!provider || typeof provider !== 'object') return { baseUrl: '', apiKey: '', model: DEFAULT_MODEL };
+  if (!provider || typeof provider !== 'object')
+    return { baseUrl: '', apiKey: '', model: DEFAULT_MODEL, redirect: 'follow' };
   const baseUrl = parseBaseUrl(provider.baseUrl) || '';
   const apiKey = typeof provider.apiKey === 'string' ? provider.apiKey.trim() : '';
   const model = parseModel(provider.model) || DEFAULT_MODEL;
-  return { baseUrl, apiKey, model };
+  const redirect = provider.redirect === 'manual' ? 'manual' : 'follow';
+  return { baseUrl, apiKey, model, redirect };
 }
 
 function turnSignal(signal, ms) {
@@ -138,6 +140,8 @@ function traceSummary(result) {
 }
 
 function providerFailure(status, detail) {
+  if (status >= 300 && status < 400)
+    return new AgentError('The provider tried to redirect the request. Use its direct API base URL.', 502);
   const haystack = `${status} ${detail}`.toLowerCase();
   const quota =
     status === 402 || /quota|credit|billing|payment|insufficient|out of budget|exceeded your/.test(haystack);
@@ -171,7 +175,7 @@ export async function ask({
     throw new AgentError('Say what you want to do with the room, or attach an image.', 400);
   if (text.length > 2000) throw new AgentError('Message is too long (2000 characters max).', 400);
   const userText = text || 'Use the attached image as context.';
-  const { baseUrl, apiKey, model } = apiConfig(provider);
+  const { baseUrl, apiKey, model, redirect } = apiConfig(provider);
   if (!baseUrl || !apiKey)
     throw new AgentError(
       'Wright is not powered up. Power up Wright in Settings to add an AI provider key.',
@@ -219,6 +223,7 @@ export async function ask({
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: requestBody,
         signal: turnSignal(signal, remaining),
+        redirect,
       });
     } catch (e) {
       if (budget) await budget.settle(reservation, null);
@@ -329,6 +334,7 @@ export async function ask({
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: requestBody,
         signal: turnSignal(signal, remaining),
+        redirect,
       });
       if (res.ok) {
         const data = JSON.parse(await readProviderText(res));
@@ -382,7 +388,7 @@ export async function planSpace({
   const text = typeof description === 'string' ? description.trim() : '';
   if (!text) throw new AgentError('Describe the space you want to plan.', 400);
   if (text.length > 600) throw new AgentError('Description is too long (600 characters max).', 400);
-  const { baseUrl, apiKey, model } = apiConfig(provider);
+  const { baseUrl, apiKey, model, redirect } = apiConfig(provider);
   if (!baseUrl || !apiKey)
     throw new AgentError(
       'Space planning is not powered up. Power up Wright in Settings to add an AI provider key.',
@@ -406,6 +412,7 @@ export async function planSpace({
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: requestBody,
       signal: turnSignal(signal, timeoutMs),
+      redirect,
     });
   } catch (e) {
     if (budget) await budget.settle(reservation, null);

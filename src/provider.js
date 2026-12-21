@@ -1,31 +1,25 @@
 import { AgentError } from './errors.js';
+import {
+  DEFAULT_MODEL,
+  FIREWORKS_BASE_URL,
+  hasControl,
+  parseBaseUrl,
+  parseHostedBaseUrl,
+} from './provider-url.js';
 
-export const DEFAULT_MODEL = 'auto';
-const MAX_BASE_URL = 2048;
+export { DEFAULT_MODEL, FIREWORKS_BASE_URL, parseBaseUrl, parseHostedBaseUrl };
+
 const MAX_API_KEY = 4096;
 const MAX_MODEL = 200;
 
-function hasControl(value) {
-  for (const ch of value) {
-    const code = ch.codePointAt(0);
-    if (code < 32 || code === 127) return true;
-  }
-  return false;
-}
-
-export function parseBaseUrl(value) {
-  if (typeof value !== 'string' || hasControl(value)) return null;
-  const raw = value.trim();
-  if (!raw || raw.length > MAX_BASE_URL || /\s/.test(raw)) return null;
-  let url;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  if (url.username || url.password || url.search || url.hash) return null;
-  return url.toString().replace(/\/+$/, '');
+export function requireHostedBaseUrl(value) {
+  const baseUrl = parseHostedBaseUrl(value);
+  if (!baseUrl)
+    throw new AgentError(
+      'Enter a public HTTPS provider base URL, for example https://api.openai.com/v1.',
+      400,
+    );
+  return baseUrl;
 }
 
 export function requireBaseUrl(value) {
@@ -65,7 +59,11 @@ export function normalizeProviderInput(input, existing = null) {
   let apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
   if (apiKey) {
     if (!validApiKey(apiKey)) throw new AgentError('That API key does not look valid.', 400);
-  } else if (existing && validApiKey(existing.apiKey)) {
+  } else if (
+    existing &&
+    validApiKey(existing.apiKey) &&
+    parseBaseUrl(existing.baseUrl) === baseUrl
+  ) {
     apiKey = existing.apiKey;
   } else {
     throw new AgentError('Enter an API key.', 400);
@@ -99,7 +97,12 @@ export async function testProviderConnection(input = {}, options = {}) {
   if (apiKey) {
     if (!validApiKey(apiKey)) throw new AgentError('That API key does not look valid.', 400);
   } else {
-    apiKey = (resolved && resolved.apiKey) || '';
+    const sameEndpoint = Boolean(
+      resolved &&
+        validApiKey(resolved.apiKey) &&
+        parseBaseUrl(resolved.baseUrl) === baseUrl,
+    );
+    apiKey = sameEndpoint ? resolved.apiKey : '';
     if (!apiKey) throw new AgentError('Enter an API key.', 400);
   }
   const timeout = AbortSignal.timeout(timeoutMs);

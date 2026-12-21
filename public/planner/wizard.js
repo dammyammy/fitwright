@@ -3,7 +3,7 @@ import { S, store, hooks, checkpoint, applyPlan, addRoom, MAX_ROOMS, UNDO } from
 import { ROOM_TEMPLATES, templateById } from '/src/templates.js';
 import { goView } from './views.js';
 import { loadConfig } from './config.js';
-import { byokHeaders, offerByok } from './byok.js';
+import { byokHeaders, byokConfig, offerByok } from './settings.js';
 
 let mode = 'new';
 let source = 'template';
@@ -121,10 +121,11 @@ async function describeSpace() {
   const ctl = new AbortController();
   spaceController = ctl;
   try {
+    const providerConfig = byokConfig();
     const res = await fetch('/api/space', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...byokHeaders() },
-      body: JSON.stringify({ description }),
+      body: JSON.stringify({ description, ...(providerConfig ? { byok: providerConfig } : {}) }),
       signal: ctl.signal,
     });
     const data = await res.json().catch(() => null);

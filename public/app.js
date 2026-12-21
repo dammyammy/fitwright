@@ -2,8 +2,7 @@ import { normalizeRoom, roomIssues } from '/src/geometry.js';
 import { fromFitPreserving } from '/planner/bridge.js';
 import { wrightBusy } from '/planner/wright.js';
 import { cachedConfig, loadConfig } from '/planner/config.js';
-import { initSettings, openSettings } from '/planner/settings.js';
-import { byokHeaders, byokSource, offerByok, openByokSettings } from '/planner/byok.js';
+import { initSettings, openSettings, byokHeaders, byokConfig, byokLabel, offerByok } from '/planner/settings.js';
 import {
   ATTACH_ATTEMPTS,
   ATTACH_MAX_CHARS,
@@ -196,10 +195,7 @@ function syncMessengerSettings() {
     button.setAttribute('aria-label', 'Settings');
     return;
   }
-  const label =
-    byokSource() === 'personal'
-      ? 'Settings — using your Fireworks key'
-      : 'Settings — using shared key';
+  const label = byokLabel();
   button.title = label;
   button.setAttribute('aria-label', label);
 }
@@ -312,7 +308,7 @@ function quotaActions(grant, message, image) {
   const use = document.createElement('button');
   use.type = 'button';
   use.className = 'btn';
-  use.textContent = 'Use your own Fireworks key';
+  use.textContent = 'Use your own provider key';
   use.addEventListener('click', () => {
     offerByok(grant, () => {
       restorePrompt(message);
@@ -344,6 +340,7 @@ async function sendPrompt(text, image = null) {
   const ctl = new AbortController();
   askController = ctl;
   try {
+    const providerConfig = byokConfig();
     const res = await fetch('/api/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...byokHeaders() },
@@ -352,6 +349,7 @@ async function sendPrompt(text, image = null) {
         message,
         history,
         image: image ? image.dataUrl : null,
+        ...(providerConfig ? { byok: providerConfig } : {}),
       }),
       signal: ctl.signal,
     });
@@ -427,11 +425,7 @@ async function init() {
   window.addEventListener('wright:open', () => syncRoomLabel());
   initSettings();
   const messengerSettings = $('messengerSettings');
-  if (messengerSettings)
-    messengerSettings.addEventListener('click', () => {
-      if (cachedConfig().readOnly) openByokSettings();
-      else openSettings();
-    });
+  if (messengerSettings) messengerSettings.addEventListener('click', openSettings);
   window.addEventListener('fitwright:byok', syncMessengerSettings);
   window.addEventListener('fitwright:config', (e) => {
     const cfg = (e && e.detail) || {};

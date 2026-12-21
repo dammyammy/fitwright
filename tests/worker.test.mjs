@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import worker, {
@@ -1065,6 +1065,203 @@ test('manual BYOK grant is same-origin, session-bound and enables visitor key us
   );
 });
 
+test('shared hosted provider uses manual redirects', async () => {
+  const { env } = makeHarness();
+  const cookie = await getSession(env);
+  let seen = null;
+  await withFetch(
+    async (url, init) => {
+      seen = { url, init };
+      return providerReply({ content: 'Shared done.' });
+    },
+    async () => {
+      const res = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: { room: defaultRoom(), message: 'hello' },
+        }),
+        env,
+      );
+      assert.equal(res.status, 200);
+    },
+  );
+  assert.equal(seen.init.redirect, 'manual');
+});
+
+test('hosted custom provider requires a visitor key, manual redirects and skips shared budget', async () => {
+  const { env, guard } = makeHarness();
+  const cookie = await getSession(env);
+  const sid = await verifySessionToken(env, cookie.slice(cookie.indexOf('=') + 1));
+  const grantRes = await worker.fetch(
+    apiRequest('/api/byok/grant', { method: 'POST', cookie, body: {} }),
+    env,
+  );
+  assert.equal(grantRes.status, 200);
+  const { grant } = await grantRes.json();
+  const visitorKey = 'sk_visitor_custom_key';
+  const calls = [];
+  const handler = async (url, init, body) => {
+    calls.push({ url, init, auth: init.headers.Authorization, body });
+    return providerReply({ content: 'Custom done.' });
+  };
+  await withFetch(handler, async () => {
+    const noKey = await worker.fetch(
+      apiRequest('/api/ask', {
+        method: 'POST',
+        cookie,
+        body: {
+          room: defaultRoom(),
+          message: 'hello',
+          byok: { mode: 'openai-compatible', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+        },
+      }),
+      env,
+    );
+    assert.equal(noKey.status, 400);
+    assert.match((await noKey.json()).error, /API key/);
+    assert.equal(calls.length, 0);
+
+    for (const baseUrl of [
+      'https://127.0.0.1/v1',
+      'https://10.0.0.8/v1',
+      'http://api.openai.com/v1',
+      'https://metadata.google.internal/v1',
+      'https://api.example.test/v1',
+      'https://user:pass@api.openai.com/v1',
+    ]) {
+      const invalid = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: {
+            room: defaultRoom(),
+            message: 'hello',
+            byok: { mode: 'openai-compatible', baseUrl, model: 'gpt-4o-mini' },
+          },
+          headers: { 'X-Fitwright-Byok-Key': visitorKey, 'X-Fitwright-Byok-Grant': grant },
+        }),
+        env,
+      );
+      assert.equal(invalid.status, 400, baseUrl);
+      assert.match((await invalid.json()).error, /public HTTPS/);
+      assert.equal(calls.length, 0);
+    }
+
+    const res = await worker.fetch(
+      apiRequest('/api/ask', {
+        method: 'POST',
+        cookie,
+        body: {
+          room: defaultRoom(),
+          message: 'hello',
+          byok: {
+            mode: 'openai-compatible',
+            baseUrl: 'https://api.openai.com/v1/',
+            model: 'gpt-4o-mini',
+          },
+        },
+        headers: { 'X-Fitwright-Byok-Key': visitorKey, 'X-Fitwright-Byok-Grant': grant },
+      }),
+      env,
+    );
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    assert.ok(!text.includes(visitorKey));
+    assert.ok(!text.includes(SECRET));
+    assert.equal(JSON.parse(text).reply, 'Custom done.');
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(calls[0].auth, `Bearer ${visitorKey}`);
+  assert.equal(calls[0].body.model, 'gpt-4o-mini');
+  assert.equal(calls[0].init.redirect, 'manual');
+  assert.equal(guard.guard.state.globalUsed, 0);
+  assert.equal(guard.guard.state.sessions[sid].used, 0);
+});
+
+test('hosted Fireworks mode ignores client endpoint and model', async () => {
+  const { env } = makeHarness();
+  const cookie = await getSession(env);
+  const grantRes = await worker.fetch(
+    apiRequest('/api/byok/grant', { method: 'POST', cookie, body: {} }),
+    env,
+  );
+  const { grant } = await grantRes.json();
+  const visitorKey = 'fw_visitor_fixed_key';
+  const calls = [];
+  await withFetch(
+    async (url, init, body) => {
+      calls.push({ url, init, auth: init.headers.Authorization, body });
+      return providerReply({ content: 'Fixed done.' });
+    },
+    async () => {
+      const res = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: {
+            room: defaultRoom(),
+            message: 'hello',
+            byok: { mode: 'fireworks', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+          },
+          headers: { 'X-Fitwright-Byok-Key': visitorKey, 'X-Fitwright-Byok-Grant': grant },
+        }),
+        env,
+      );
+      assert.equal(res.status, 200);
+    },
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.fireworks.ai/inference/v1/chat/completions');
+  assert.equal(calls[0].auth, `Bearer ${visitorKey}`);
+  assert.equal(calls[0].body.model, 'auto');
+  assert.equal(calls[0].init.redirect, 'manual');
+});
+
+test('provider redirects become 502 without following or leaking keys', async () => {
+  const { env } = makeHarness();
+  const cookie = await getSession(env);
+  const grantRes = await worker.fetch(
+    apiRequest('/api/byok/grant', { method: 'POST', cookie, body: {} }),
+    env,
+  );
+  const { grant } = await grantRes.json();
+  const visitorKey = 'sk_visitor_redirect_key';
+  const calls = [];
+  await withFetch(
+    async (url, init) => {
+      calls.push({ url, init });
+      return new Response(null, {
+        status: 302,
+        headers: { Location: 'https://evil.example/collect' },
+      });
+    },
+    async () => {
+      const res = await worker.fetch(
+        apiRequest('/api/ask', {
+          method: 'POST',
+          cookie,
+          body: {
+            room: defaultRoom(),
+            message: 'hello',
+            byok: { mode: 'openai-compatible', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+          },
+          headers: { 'X-Fitwright-Byok-Key': visitorKey, 'X-Fitwright-Byok-Grant': grant },
+        }),
+        env,
+      );
+      assert.equal(res.status, 502);
+      const text = await res.text();
+      assert.match(text, /redirect/i);
+      assert.ok(!text.includes(visitorKey));
+      assert.ok(!text.includes(SECRET));
+    },
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.redirect, 'manual');
+});
+
 test('provider error classification separates quota, transient limits and generic failures', async () => {
   const provider = { baseUrl: 'https://nexus.example.test/v1', apiKey: 'test-key', model: 'auto' };
   const call = async (status, message) => {
@@ -1125,6 +1322,7 @@ test('staged assets include browser modules and exclude server-only files', asyn
       'src/templates.js',
       'src/plan-core.js',
       'src/chat-core.js',
+      'src/provider-url.js',
     ])
       assert.ok(names.has(name), name);
     for (const name of [
@@ -1136,6 +1334,7 @@ test('staged assets include browser modules and exclude server-only files', asyn
       'src/worker.mjs',
       'src/csp.js',
       'planner-board.html',
+      'planner/byok.js',
       'README.md',
     ])
       assert.ok(!names.has(name), name);
@@ -1143,4 +1342,26 @@ test('staged assets include browser modules and exclude server-only files', asyn
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('unified provider settings dialog is the only provider dialog', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.equal((html.match(/id="providerSettings"/g) || []).length, 1);
+  assert.equal((html.match(/id="wizard"/g) || []).length, 1);
+  assert.doesNotMatch(html, /id="byokDialog"|id="settings"/);
+  for (const id of [
+    'settingsBtn',
+    'messengerSettings',
+    'chatOfflineSetup',
+    'wizardOfflineSetup',
+    'settingsCustom',
+    'settingsBaseUrl',
+    'settingsModel',
+    'settingsApiKey',
+    'settingsTest',
+    'settingsClear',
+  ])
+    assert.match(html, new RegExp(`id="${id}"`), id);
+  const settings = await readFile(new URL('../public/planner/settings.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(settings, /localStorage|sessionStorage/);
 });

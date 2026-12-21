@@ -20,6 +20,7 @@ const publicFiles = {
   '/src/templates.js': ['src/templates.js', 'text/javascript; charset=utf-8'],
   '/src/space.js': ['src/space.js', 'text/javascript; charset=utf-8'],
   '/src/tools.js': ['src/tools.js', 'text/javascript; charset=utf-8'],
+  '/src/provider-url.js': ['src/provider-url.js', 'text/javascript; charset=utf-8'],
   '/planner3d.js': ['public/planner3d.js', 'text/javascript; charset=utf-8'],
   '/planner/palettes.js': ['public/planner/palettes.js', 'text/javascript; charset=utf-8'],
   '/planner/mesh-util.js': ['public/planner/mesh-util.js', 'text/javascript; charset=utf-8'],
